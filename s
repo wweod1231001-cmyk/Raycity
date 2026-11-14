@@ -5155,7 +5155,7 @@ do
     title.TextTruncate = Enum.TextTruncate.AtEnd
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.TextColor3 = Color3.fromRGB(255, 70, 70)
-    title.Text = "⚠ ใช้สคริปต์นี้ รับความเสี่ยงโดนแบนเอง"
+    title.Text = "⚠ จะใช้สคริปรับความเสี่ยงโดนแบนไห้ได้นะคับ"
     title.ZIndex = 5
     title.Parent = panel
 
