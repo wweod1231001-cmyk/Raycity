@@ -4697,6 +4697,72 @@ Widgets.CoinRange = SecCoin:Slider({
 })
 local CoinPara = SecCoin:Paragraph({ Name = "เก็บของ: ปิดอยู่", Desc = "-" })
 
+-- ── SLIDE / JUMP (auto) ──────────────────────────────────────────────────────
+-- slide: the game's own side-slide (same call the chase logic uses), alternating
+-- left/right every 5 s. jump: every 6 s, tries a jump function in the game's
+-- Physics module first, otherwise gives the car a small upward velocity.
+local SecWiggle = TabFarm:Section("SLIDE / JUMP")
+local Wiggle = { slide = false, jump = false, left = true }
+local function wigglePhys()
+    local rc = gshared().RCDrive
+    return rc and rc.phys
+end
+local function doSlide()
+    local ph = wigglePhys()
+    if ph and PhysicsMod and PhysicsMod.sideSlide then
+        pcall(PhysicsMod.sideSlide, ph, Wiggle.left)
+        Wiggle.left = not Wiggle.left
+        return true
+    end
+    return false
+end
+local function doJump()
+    local ph = wigglePhys()
+    if ph and PhysicsMod then
+        for _, n in ipairs({ "jump", "Jump", "hop" }) do
+            if type(PhysicsMod[n]) == "function" and pcall(PhysicsMod[n], ph) then return end
+        end
+    end
+    local hull = getPart("Hull")
+    if hull then
+        pcall(function() hull.AssemblyLinearVelocity = hull.AssemblyLinearVelocity + Vector3.new(0, 35, 0) end)
+    end
+end
+task.spawn(function()
+    local tSlide, tJump = os.clock(), os.clock()
+    while alive() do
+        local now = os.clock()
+        if Wiggle.slide and now - tSlide >= 5 then
+            tSlide = now
+            if getCar() and not doSlide() then
+                Wiggle.slide = false
+                notify("KORAKIT X", "หาคำสั่งสไลด์ของเกมไม่เจอ", 3)
+            end
+        elseif not Wiggle.slide then
+            tSlide = now
+        end
+        if Wiggle.jump and now - tJump >= 6 then
+            tJump = now
+            if getCar() then doJump() end
+        elseif not Wiggle.jump then
+            tJump = now
+        end
+        task.wait(0.1)
+    end
+end)
+SecWiggle:Toggle({
+    Name = "สไลด์ซ้าย-ขวา ทุก 5 วิ",
+    Desc = "สไลด์สลับซ้ายขวาด้วยระบบสไลด์ของเกมเอง",
+    Default = false,
+    Callback = function(v) Wiggle.slide = v end,
+})
+SecWiggle:Toggle({
+    Name = "กระโดด ทุก 6 วิ",
+    Desc = "ให้รถกระโดดขึ้นทุก 6 วินาที",
+    Default = false,
+    Callback = function(v) Wiggle.jump = v end,
+})
+
 local SecTraffic = TabFarm:Section("NPC TRAFFIC / PROPS")
 bindToggle(SecTraffic, "NoTraffic", "ลบรถ NPC",
     "รถ NPC หายและชนไม่ได้ (เห็นเฉพาะเครื่องเรา)", function(v)
