@@ -5185,18 +5185,21 @@ do
     title.TextSize = 15
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.TextColor3 = C.white
-    title.Text = "KORAKIT X"
+    title.Text = "⚠️ ก่อนใช้งานสคริปต์ โปรดอ่าน"
     title.Parent = header
 
     local subtitle = Instance.new("TextLabel")
     subtitle.BackgroundTransparency = 1
     subtitle.Position = UDim2.fromOffset(47, 19)
-    subtitle.Size = UDim2.new(1, -160, 0, 15)
+    subtitle.Size = UDim2.new(1, -145, 0, 27)
     subtitle.Font = Enum.Font.GothamMedium
-    subtitle.TextSize = 9
+    subtitle.TextSize = 8
+    subtitle.TextYAlignment = Enum.TextYAlignment.Top
+    subtitle.TextWrapped = true
     subtitle.TextXAlignment = Enum.TextXAlignment.Left
     subtitle.TextColor3 = C.muted
-    subtitle.Text = "✨ MORK PREMIUM  •  RAYCITY EDITION"
+    subtitle.RichText = true
+    subtitle.Text = "ใช้งานมีความเสี่ยงถูกแบน • ซื้อแล้วไม่คืนเงินทุกกรณี\n<font color="#FF3B4F"><b>ไม่ใช่ระบบแบนอัตโนมัติ แต่อาจถูกทีมงานแบนด้วยตนเอง</b></font>"
     subtitle.Parent = header
 
     local status = Instance.new("TextLabel")
