@@ -5144,125 +5144,198 @@ do
     })
     grad.Transparency = NumberSequence.new(0) -- keep the entire panel fill opaque
 
+    -- Neon racing header divider
     local accent = Instance.new("Frame")
     accent.Name = "AccentLine"
     accent.ZIndex = 103
     accent.BorderSizePixel = 0
-    accent.BackgroundColor3 = Color3.fromRGB(0, 195, 255)
-    accent.Size = UDim2.new(1, -40, 0, 3)
-    accent.Position = UDim2.fromOffset(20, 58)
+    accent.BackgroundColor3 = Color3.fromRGB(0, 205, 255)
+    accent.Size = UDim2.new(1, -30, 0, 3)
+    accent.Position = UDim2.fromOffset(15, 58)
     accent.Parent = panel
     Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
 
-    local pad = Instance.new("UIPadding", panel)
-    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 20), UDim.new(0, 20)
-    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 18), UDim.new(0, 16)
+    local accentGlow = Instance.new("UIStroke")
+    accentGlow.Color = Color3.fromRGB(0, 195, 255)
+    accentGlow.Thickness = 3
+    accentGlow.Transparency = 0.55
+    accentGlow.Parent = accent
 
+    local pad = Instance.new("UIPadding", panel)
+    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 14), UDim.new(0, 14)
+    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 12), UDim.new(0, 12)
+
+    -- Header emblem
     local emblem = Instance.new("TextLabel")
     emblem.Name = "Emblem"
-    emblem.ZIndex = 103
-    emblem.BackgroundColor3 = Color3.fromRGB(8, 20, 38)
+    emblem.ZIndex = 104
+    emblem.BackgroundColor3 = Color3.fromRGB(0, 15, 25)
     emblem.BackgroundTransparency = 0
     emblem.BorderSizePixel = 0
     emblem.Position = UDim2.fromOffset(0, 0)
-    emblem.Size = UDim2.fromOffset(38, 36)
+    emblem.Size = UDim2.fromOffset(42, 38)
     emblem.Font = Enum.Font.GothamBlack
-    emblem.Text = "✦"
-    emblem.TextSize = 24
-    emblem.TextColor3 = Color3.fromRGB(113, 204, 255)
+    emblem.Text = "▣"
+    emblem.TextSize = 22
+    emblem.TextColor3 = Color3.fromRGB(0, 220, 255)
     emblem.Parent = panel
-    Instance.new("UICorner", emblem).CornerRadius = UDim.new(0, 7)
+    Instance.new("UICorner", emblem).CornerRadius = UDim.new(0, 9)
+    local emblemStroke = Instance.new("UIStroke", emblem)
+    emblemStroke.Color = Color3.fromRGB(0, 205, 255)
+    emblemStroke.Thickness = 1.4
 
     local title = Instance.new("TextLabel")
-    title.ZIndex = 103
+    title.Name = "HudTitle"
+    title.ZIndex = 104
     title.BackgroundTransparency = 1
-    title.Position = UDim2.fromOffset(50, 4)
-    title.Size = UDim2.new(1, -260, 0, 32)
-    title.Font = Enum.Font.GothamBold
-    title.TextSize = 20
+    title.Position = UDim2.fromOffset(56, 2)
+    title.Size = UDim2.new(0, 310, 0, 34)
+    title.Font = Enum.Font.GothamBlack
+    title.TextSize = 17
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextColor3 = Color3.fromRGB(210, 239, 255)
+    title.TextColor3 = Color3.fromRGB(221, 242, 255)
     title.Text = "KORAKIT X  /  MORK PREMIUM HUD"
     title.Parent = panel
 
-    -- Decorative racing visual: compact car mark in the header (no external asset required).
-    local carMark = Instance.new("TextLabel")
-    carMark.Name = "RacingMark"
-    carMark.ZIndex = 103
-    carMark.BackgroundTransparency = 1
-    carMark.AnchorPoint = Vector2.new(1, 0)
-    carMark.Position = UDim2.new(1, -124, 0, -2)
-    carMark.Size = UDim2.fromOffset(52, 38)
-    carMark.Font = Enum.Font.GothamBlack
-    carMark.Text = "🏎️"
-    carMark.TextSize = 27
-    carMark.TextColor3 = Color3.fromRGB(0, 195, 255)
-    carMark.Parent = panel
+    -- Stylized cyan supercar illustration built from native UI shapes (no missing asset ID).
+    local carArt = Instance.new("Frame")
+    carArt.Name = "NeonCarArtwork"
+    carArt.ZIndex = 103
+    carArt.BackgroundTransparency = 1
+    carArt.Position = UDim2.new(1, -265, 0, 1)
+    carArt.Size = UDim2.fromOffset(165, 54)
+    carArt.Parent = panel
+
+    local function carPart(name, pos, size, color, rotation, radius, z)
+        local part = Instance.new("Frame")
+        part.Name = name
+        part.Position = pos
+        part.Size = size
+        part.Rotation = rotation or 0
+        part.BackgroundColor3 = color
+        part.BackgroundTransparency = 0
+        part.BorderSizePixel = 0
+        part.ZIndex = z or 104
+        part.Parent = carArt
+        if radius then Instance.new("UICorner", part).CornerRadius = UDim.new(0, radius) end
+        return part
+    end
+    -- Speed streaks behind the car
+    for i = 1, 5 do
+        local streak = carPart("SpeedStreak" .. i, UDim2.fromOffset(5 + i * 9, 14 + (i % 2) * 8), UDim2.fromOffset(105 - i * 8, 2), Color3.fromRGB(0, 145 + i * 15, 255), -8, 2, 103)
+        streak.BackgroundTransparency = 0.18 + i * 0.1
+    end
+    -- Roof / windshield / low sports-car body
+    local roof = carPart("CarRoof", UDim2.fromOffset(69, 7), UDim2.fromOffset(54, 19), Color3.fromRGB(0, 105, 170), -10, 8, 105)
+    local glass = carPart("CarGlass", UDim2.fromOffset(78, 9), UDim2.fromOffset(35, 13), Color3.fromRGB(2, 12, 27), -10, 5, 106)
+    local body = carPart("CarBody", UDim2.fromOffset(37, 23), UDim2.fromOffset(112, 16), Color3.fromRGB(0, 165, 235), -3, 8, 107)
+    local nose = carPart("CarNose", UDim2.fromOffset(135, 25), UDim2.fromOffset(24, 10), Color3.fromRGB(0, 205, 255), -12, 5, 108)
+    local sideGlow = carPart("CarSideGlow", UDim2.fromOffset(50, 38), UDim2.fromOffset(93, 2), Color3.fromRGB(0, 225, 255), 0, 2, 109)
+    -- Wheels
+    for i, x in ipairs({62, 126}) do
+        local wheel = carPart("Wheel" .. i, UDim2.fromOffset(x, 32), UDim2.fromOffset(17, 17), Color3.fromRGB(3, 7, 14), 0, 9, 110)
+        local hub = Instance.new("Frame")
+        hub.Name = "WheelHub" .. i
+        hub.AnchorPoint = Vector2.new(0.5, 0.5)
+        hub.Position = UDim2.fromScale(0.5, 0.5)
+        hub.Size = UDim2.fromOffset(6, 6)
+        hub.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
+        hub.BorderSizePixel = 0
+        hub.ZIndex = 111
+        hub.Parent = wheel
+        Instance.new("UICorner", hub).CornerRadius = UDim.new(1, 0)
+        local wheelStroke = Instance.new("UIStroke", wheel)
+        wheelStroke.Color = Color3.fromRGB(0, 190, 255)
+        wheelStroke.Thickness = 1
+    end
 
     local status = Instance.new("TextLabel")
     status.Name = "LiveStatus"
-    status.ZIndex = 103
+    status.ZIndex = 115
     status.AnchorPoint = Vector2.new(1, 0)
-    status.Position = UDim2.new(1, 0, 0, 2)
-    status.Size = UDim2.fromOffset(112, 32)
-    status.BackgroundColor3 = Color3.fromRGB(5, 45, 32)
+    status.Position = UDim2.new(1, 0, 0, 0)
+    status.Size = UDim2.fromOffset(100, 34)
+    status.BackgroundColor3 = Color3.fromRGB(0, 43, 32)
     status.BackgroundTransparency = 0
     status.BorderSizePixel = 0
-    status.Font = Enum.Font.GothamBold
+    status.Font = Enum.Font.GothamBlack
     status.Text = "● LIVE"
     status.TextSize = 14
-    status.TextColor3 = Color3.fromRGB(117, 255, 184)
+    status.TextColor3 = Color3.fromRGB(57, 255, 159)
     status.Parent = panel
     Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
+    local liveStroke = Instance.new("UIStroke", status)
+    liveStroke.Color = Color3.fromRGB(0, 195, 135)
+    liveStroke.Thickness = 1.2
 
-    -- Two independent glass statistic cards
+    -- Two solid-black stat panels with cyan outlines and racing-stripe corner marks.
     local rows = {}
-    local labels = { "⏱️  SESSION TIME", "💰  MONEY EARNED" }
+    local labels = { "⏱  SESSION TIME", "💰  MONEY EARNED" }
     local values = { "00:00:00", "+0" }
     for i, name in ipairs(labels) do
-        local x = (i - 1) * 300
+        local x = 10 + (i - 1) * 304
         local card = Instance.new("Frame")
         card.Name = "GlassStatCard" .. i
-        card.ZIndex = 103
-        card.Position = UDim2.fromOffset(x, 78)
-        card.Size = UDim2.fromOffset(286, 148)
+        card.ZIndex = 104
+        card.Position = UDim2.fromOffset(x, 76)
+        card.Size = UDim2.fromOffset(296, 126)
         card.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-        card.BackgroundTransparency = 0 -- solid black stat cards
+        card.BackgroundTransparency = 0
         card.BorderSizePixel = 0
         card.Parent = panel
-        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
+        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
 
         local cardStroke = Instance.new("UIStroke", card)
-        cardStroke.Color = Color3.fromRGB(0, 174, 235)
-        cardStroke.Transparency = 0.28
-        cardStroke.Thickness = 1
+        cardStroke.Color = Color3.fromRGB(0, 190, 245)
+        cardStroke.Transparency = 0.08
+        cardStroke.Thickness = 1.5
+
+        local cardGrad = Instance.new("UIGradient", card)
+        cardGrad.Rotation = 90
+        cardGrad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(2, 5, 9)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
+        })
 
         local key = Instance.new("TextLabel")
         key.Name = "Label"
-        key.ZIndex = 104
+        key.ZIndex = 106
         key.BackgroundTransparency = 1
-        key.Position = UDim2.fromOffset(20, 18)
-        key.Size = UDim2.new(1, -40, 0, 26)
-        key.Font = Enum.Font.GothamBold
-        key.TextSize = 14
+        key.Position = UDim2.fromOffset(16, 12)
+        key.Size = UDim2.new(1, -30, 0, 25)
+        key.Font = Enum.Font.GothamBlack
+        key.TextSize = 13
         key.TextXAlignment = Enum.TextXAlignment.Left
-        key.TextColor3 = Color3.fromRGB(151, 190, 222)
+        key.TextColor3 = Color3.fromRGB(176, 211, 233)
         key.Text = name
         key.Parent = card
 
         local val = Instance.new("TextLabel")
         val.Name = "Value"
-        val.ZIndex = 104
+        val.ZIndex = 106
         val.BackgroundTransparency = 1
-        val.Position = UDim2.fromOffset(20, 62)
-        val.Size = UDim2.new(1, -40, 0, 62)
-        val.Font = Enum.Font.GothamBold
-        val.TextSize = 34
+        val.Position = UDim2.fromOffset(16, 43)
+        val.Size = UDim2.new(1, -30, 0, 58)
+        val.Font = Enum.Font.GothamBlack
+        val.TextSize = (i == 1) and 35 or 38
         val.TextXAlignment = Enum.TextXAlignment.Left
-        val.TextColor3 = (i == 2) and Color3.fromRGB(105, 242, 169) or Color3.fromRGB(239, 247, 255)
+        val.TextColor3 = (i == 2) and Color3.fromRGB(28, 245, 123) or Color3.fromRGB(245, 249, 255)
         val.Text = values[i]
         val.Parent = card
         rows[i] = val
+
+        for stripeIndex = 1, 3 do
+            local stripe = Instance.new("Frame")
+            stripe.Name = "RacingStripe" .. stripeIndex
+            stripe.ZIndex = 107
+            stripe.AnchorPoint = Vector2.new(1, 1)
+            stripe.Position = UDim2.new(1, -8 - (stripeIndex - 1) * 11, 1, -7)
+            stripe.Size = UDim2.fromOffset(5, 13)
+            stripe.Rotation = 42
+            stripe.BackgroundColor3 = Color3.fromRGB(0, 174 + stripeIndex * 18, 255)
+            stripe.BorderSizePixel = 0
+            stripe.Parent = card
+        end
     end
 
     -- size: UIScale driven by the − / + buttons (and the mouse wheel over the panel)
