@@ -5088,7 +5088,7 @@ do
     hudGui.Name = "TwoK_RaycityMiniHud"
     hudGui.ResetOnSpawn = false
     hudGui.IgnoreGuiInset = true
-    hudGui.DisplayOrder = 9998
+    hudGui.DisplayOrder = 1000000 -- keep the HUD above other in-game/executor interfaces
     hudGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     -- Use one stable parent and remove any HUD left by an earlier script run.
     local hudParent
@@ -5110,9 +5110,24 @@ do
     panel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     panel.BackgroundTransparency = 0 -- fully opaque: never show the game behind the blue frame
     panel.BorderSizePixel = 0
+    panel.ZIndex = 100
     panel.Visible = true
     panel.Active = true
     panel.Parent = hudGui
+
+    -- Dedicated opaque black backing: guarantees that nothing behind the HUD
+    -- can show through the cyan frame, even if another UI effect is layered nearby.
+    local opaqueFill = Instance.new("Frame")
+    opaqueFill.Name = "OpaqueBlackBacking"
+    opaqueFill.Position = UDim2.fromOffset(0, 0)
+    opaqueFill.Size = UDim2.new(1, 0, 1, 0)
+    opaqueFill.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    opaqueFill.BackgroundTransparency = 0
+    opaqueFill.BorderSizePixel = 0
+    opaqueFill.ZIndex = 101
+    opaqueFill.Parent = panel
+    Instance.new("UICorner", opaqueFill).CornerRadius = UDim.new(0, 16)
+
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 16)
 
     local stroke = Instance.new("UIStroke", panel)
@@ -5131,6 +5146,7 @@ do
 
     local accent = Instance.new("Frame")
     accent.Name = "AccentLine"
+    accent.ZIndex = 103
     accent.BorderSizePixel = 0
     accent.BackgroundColor3 = Color3.fromRGB(0, 195, 255)
     accent.Size = UDim2.new(1, -40, 0, 3)
@@ -5144,6 +5160,7 @@ do
 
     local emblem = Instance.new("TextLabel")
     emblem.Name = "Emblem"
+    emblem.ZIndex = 103
     emblem.BackgroundColor3 = Color3.fromRGB(8, 20, 38)
     emblem.BackgroundTransparency = 0
     emblem.BorderSizePixel = 0
@@ -5157,6 +5174,7 @@ do
     Instance.new("UICorner", emblem).CornerRadius = UDim.new(0, 7)
 
     local title = Instance.new("TextLabel")
+    title.ZIndex = 103
     title.BackgroundTransparency = 1
     title.Position = UDim2.fromOffset(50, 4)
     title.Size = UDim2.new(1, -260, 0, 32)
@@ -5170,6 +5188,7 @@ do
     -- Decorative racing visual: compact car mark in the header (no external asset required).
     local carMark = Instance.new("TextLabel")
     carMark.Name = "RacingMark"
+    carMark.ZIndex = 103
     carMark.BackgroundTransparency = 1
     carMark.AnchorPoint = Vector2.new(1, 0)
     carMark.Position = UDim2.new(1, -124, 0, -2)
@@ -5182,6 +5201,7 @@ do
 
     local status = Instance.new("TextLabel")
     status.Name = "LiveStatus"
+    status.ZIndex = 103
     status.AnchorPoint = Vector2.new(1, 0)
     status.Position = UDim2.new(1, 0, 0, 2)
     status.Size = UDim2.fromOffset(112, 32)
@@ -5203,6 +5223,7 @@ do
         local x = (i - 1) * 300
         local card = Instance.new("Frame")
         card.Name = "GlassStatCard" .. i
+        card.ZIndex = 103
         card.Position = UDim2.fromOffset(x, 78)
         card.Size = UDim2.fromOffset(286, 148)
         card.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
@@ -5218,6 +5239,7 @@ do
 
         local key = Instance.new("TextLabel")
         key.Name = "Label"
+        key.ZIndex = 104
         key.BackgroundTransparency = 1
         key.Position = UDim2.fromOffset(20, 18)
         key.Size = UDim2.new(1, -40, 0, 26)
@@ -5230,6 +5252,7 @@ do
 
         local val = Instance.new("TextLabel")
         val.Name = "Value"
+        val.ZIndex = 104
         val.BackgroundTransparency = 1
         val.Position = UDim2.fromOffset(20, 62)
         val.Size = UDim2.new(1, -40, 0, 62)
@@ -5259,6 +5282,7 @@ do
 
     local grip = Instance.new("TextButton")
     grip.Name = "ResizeGrip"
+    grip.ZIndex = 105
     grip.AnchorPoint = Vector2.new(1, 1)
     grip.Position = UDim2.new(1, 2, 1, 2)
     grip.Size = UDim2.fromOffset(16, 16)
