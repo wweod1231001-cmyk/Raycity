@@ -1977,7 +1977,7 @@ end
 local UI = {
     Visible = false,
     Frost = tonumber(saved.Frost) or 6,
-    TintAlpha = tonumber(saved.TintAlpha) or 0.18,
+    TintAlpha = 0, -- Force fully opaque main UI surfaces; ignore saved glass transparency.
     Parallax = saved.Parallax ~= false,
     ToggleKey = (type(saved.ToggleKey) == "string" and Enum.KeyCode:FromName(saved.ToggleKey)) or CONFIG.ToggleKey,
     -- Force the requested startup theme; do not let an older saved theme override it.
@@ -4508,7 +4508,7 @@ settingsSection:Slider({
     Min = 5,
     Max = 70,
     Step = 1,
-    Default = math.floor(UI.TintAlpha * 100 + 0.5),
+    Default = 0,
     Suffix = "%",
     Callback = function(val)
         UI.TintAlpha = val / 100
