@@ -118,8 +118,7 @@ local Config = {
     QuestDelay = 120, -- seconds to wait after a finished quest before taking the next one
     RestAway = true, -- drive somewhere else while waiting, then come back for the next quest
     RestPos = "", -- saved rest spot "x,y,z" (empty = pick another known NPC spot)
-    MacroGo = "", -- recorded route played after a quest (to the rest spot)
-    MacroBack = "", -- recorded route played when the wait is over (back to the NPC)
+    MacroPick = "", -- recorded macro that "play macro" uses
 }
 local NO_PERSIST = { AutoMission = true, AutoCoin = true }
 local CFG_DIR, CFG_FILE = "KORAKIT XScript_Raycity", "KORAKIT XScript_Raycity/config.json"
@@ -1573,32 +1572,20 @@ followMission = function(title, keepGoing)
             end
             local function waitOver() return waitLeft() <= 0 end
             local function stillOn() return alive() and keepGoing() end
-            -- drive to a rest spot first (recorded macro if one is chosen); the next quest
+            -- drive to a rest spot first; the next quest
             -- then starts with a drive back to the NPC
             if Config.RestAway then
-                local goM = macroByName(Config.MacroGo)
-                if goM then
-                    pcall(macroPlay, goM, stillOn, waitLeft)
+                local spot = pickRestSpot()
+                if spot then
+                    pcall(driveNear, spot, 30, waitOver, stillOn)
+                    adStop()
                     clearIn()
-                else
-                    local spot = pickRestSpot()
-                    if spot then
-                        pcall(driveNear, spot, 30, waitOver, stillOn)
-                        adStop()
-                        clearIn()
-                    end
                 end
             end
             while stillOn() and not waitOver() do
                 task.wait(1)
             end
-            -- macro back to the quest NPC
-            local backM = Config.RestAway and macroByName(Config.MacroBack)
-            if backM and stillOn() then
-                Status.Mission = doneMsg .. " | กำลังขับกลับ (มาโคร)"
-                pcall(macroPlay, backM, stillOn)
-                clearIn()
-            end
+
         else
             Status.MissionsFailed += 1
             Status.Mission = "ภารกิจไม่ผ่าน เริ่มใหม่"
@@ -4933,11 +4920,10 @@ do
         clearIn()
     end
 
-    local GoDrop, BackDrop
+    local PickDrop
     local function refreshDrops()
         local o = macroOptions()
-        GoDrop:SetOptions(o)
-        BackDrop:SetOptions(o)
+        PickDrop:SetOptions(o)
     end
 
     SecMacro:Button({
@@ -4987,6 +4973,7 @@ do
             if ok then
                 setPara("บันทึกมาโคร \"" .. res .. "\" แล้ว", string.format("%d จุด", #pts))
                 refreshDrops()
+                PickDrop:Set(res) -- select the macro just saved so it can be played right away
                 notify("KORAKIT X", "บันทึกมาโคร \"" .. res .. "\" แล้ว", 3)
             else
                 setPara("บันทึกไม่ได้", tostring(res))
@@ -4994,53 +4981,45 @@ do
             end
         end,
     })
-    GoDrop = SecMacro:Dropdown({
-        Name = "มาโครขาไป (ไปจุดพักหลังจบเควส)",
+    PickDrop = SecMacro:Dropdown({
+        Name = "มาโครที่จะเล่น",
         Options = macroOptions(),
-        Default = (Config.MacroGo ~= "" and Config.MacroGo) or MACRO_NONE,
+        Default = (Config.MacroPick ~= "" and Config.MacroPick) or MACRO_NONE,
         Callback = function(v)
-            Config.MacroGo = (v ~= MACRO_NONE) and v or ""
-            saveConfig()
-        end,
-    })
-    BackDrop = SecMacro:Dropdown({
-        Name = "มาโครขากลับ (กลับมา NPC ตอนครบเวลา)",
-        Options = macroOptions(),
-        Default = (Config.MacroBack ~= "" and Config.MacroBack) or MACRO_NONE,
-        Callback = function(v)
-            Config.MacroBack = (v ~= MACRO_NONE) and v or ""
+            Config.MacroPick = (v ~= MACRO_NONE) and v or ""
             saveConfig()
         end,
     })
     local testing = false
     SecMacro:Button({
-        Name = "ทดสอบเล่นมาโครขาไป",
-        Desc = "เล่นมาโครที่เลือกไว้ในช่อง ขาไป ทันที (กดซ้ำเพื่อหยุด)",
+        Name = "เล่นมาโคร 1 รอบ",
+        Desc = "เล่นมาโครที่เลือกไว้ 1 รอบ (กดซ้ำเพื่อหยุด)",
         Callback = function()
             if testing then
                 testing = false
                 return
             end
-            local m = macroByName(Config.MacroGo)
+            local m = macroByName(Config.MacroPick)
             if not m then
-                notify("KORAKIT X", "เลือกมาโครขาไปก่อน", 3)
+                notify("KORAKIT X", "เลือกมาโครที่จะเล่นก่อน", 3)
                 return
             end
             testing = true
             pauseAuto()
             task.spawn(function()
                 task.wait(1)
-                setPara("กำลังเล่นมาโคร", Config.MacroGo)
+                setPara("กำลังเล่นมาโคร", Config.MacroPick)
                 local ok = macroPlay(m, function() return testing end)
                 testing = false
-                setPara(ok and "เล่นมาโครจบแล้ว" or "เล่นมาโครไม่จบ", Config.MacroGo)
+                setPara(ok and "เล่นมาโครจบแล้ว" or "เล่นมาโครไม่จบ", Config.MacroPick)
             end)
         end,
     })
     local looping = false
-    SecMacro:Toggle({
+    local LoopToggle
+    LoopToggle = SecMacro:Toggle({
         Name = "เล่นมาโครวนซ้ำ (ไม่ใช้ AutoDrive)",
-        Desc = "ขับตามมาโครที่เลือกในช่อง ขาไป วนไปเรื่อย ๆ ปิดสวิตช์นี้เพื่อหยุด",
+        Desc = "ขับตามมาโครที่เลือก วนไปเรื่อย ๆ ปิดสวิตช์นี้เพื่อหยุด",
         Default = false,
         Callback = function(v)
             looping = v
@@ -5048,10 +5027,12 @@ do
                 clearIn()
                 return
             end
-            local m = macroByName(Config.MacroGo)
+            local m = macroByName(Config.MacroPick)
             if not m then
                 looping = false
-                notify("KORAKIT X", "เลือกมาโครขาไปก่อน", 3)
+                notify("KORAKIT X", "ยังไม่ได้เลือกมาโคร (หรือยังไม่ได้บันทึก)", 4)
+                setPara("เล่นไม่ได้", "เลือกมาโครในช่อง มาโครที่จะเล่น ก่อน แล้วเปิดสวิตช์ใหม่")
+                task.defer(function() if LoopToggle then LoopToggle:Set(false, true) end end)
                 return
             end
             pauseAuto()
@@ -5060,11 +5041,12 @@ do
                 local round = 0
                 while alive() and looping do
                     round += 1
-                    setPara("เล่นมาโครวนซ้ำ", string.format("%s รอบที่ %d", Config.MacroGo, round))
+                    setPara("เล่นมาโครวนซ้ำ", string.format("%s รอบที่ %d", Config.MacroPick, round))
                     macroPlay(m, function() return looping end)
                     task.wait(1)
                 end
-                setPara("หยุดเล่นมาโครแล้ว", Config.MacroGo)
+                setPara("หยุดเล่นมาโครแล้ว", Config.MacroPick)
+                if LoopToggle then LoopToggle:Set(false, true) end
             end)
         end,
     })
