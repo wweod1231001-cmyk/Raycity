@@ -5141,7 +5141,7 @@ do
     accent.BorderSizePixel = 0
     accent.BackgroundColor3 = Color3.fromRGB(61, 190, 255)
     accent.Size = UDim2.new(1, -32, 0, 2)
-    accent.Position = UDim2.fromOffset(16, 58)
+    accent.Position = UDim2.fromOffset(16, 52)
     accent.ZIndex = 3
     accent.Parent = panel
     Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
@@ -5158,7 +5158,7 @@ do
     emblem.Position = UDim2.fromOffset(0, 0)
     emblem.Size = UDim2.fromOffset(28, 25)
     emblem.Font = Enum.Font.GothamBlack
-    emblem.Text = "✦"
+    emblem.Text = "⚠"
     emblem.TextSize = 18
     emblem.TextColor3 = Color3.fromRGB(113, 204, 255)
     emblem.ZIndex = 3
@@ -5167,13 +5167,16 @@ do
 
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
-    title.Position = UDim2.fromOffset(36, 0)
-    title.Size = UDim2.new(1, -160, 0, 24)
+    title.Position = UDim2.fromOffset(36, -1)
+    title.Size = UDim2.new(1, -150, 0, 46)
     title.Font = Enum.Font.GothamBold
-    title.TextSize = 16
+    title.TextSize = 12
+    title.TextWrapped = true
+    title.TextYAlignment = Enum.TextYAlignment.Center
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextColor3 = Color3.fromRGB(173, 218, 255)
-    title.Text = "KORAKIT X  /  MORK PREMIUM HUD"
+    title.RichText = true
+    title.TextColor3 = Color3.fromRGB(235, 242, 250)
+    title.Text = '<font color="#FF5364">คำเตือน:</font> ก่อนใช้งานมีความเสี่ยงโดนแบน\nซื้อแล้วไม่มีคืนเงิน'
     title.ZIndex = 3
     title.Parent = panel
 
@@ -5199,7 +5202,7 @@ do
     -- SESSION TIME card
     local sessionCard = Instance.new("Frame")
     sessionCard.Name = "SessionTimeCard"
-    sessionCard.Position = UDim2.fromOffset(14, 72)
+    sessionCard.Position = UDim2.fromOffset(14, 66)
     sessionCard.Size = UDim2.fromOffset(238, 118)
     sessionCard.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     sessionCard.BackgroundTransparency = 0
@@ -5213,7 +5216,7 @@ do
     sessionStroke.Thickness = 1.1
 
     local clockIcon = Instance.new("TextLabel")
-    clockIcon.Name = "StopwatchIcon"
+    clockIcon.Name = "SessionStopwatchIcon"
     clockIcon.BackgroundTransparency = 1
     clockIcon.Position = UDim2.fromOffset(14, 15)
     clockIcon.Size = UDim2.fromOffset(24, 22)
@@ -5222,6 +5225,59 @@ do
     clockIcon.TextSize = 16
     clockIcon.ZIndex = 4
     clockIcon.Parent = sessionCard
+
+    -- Red orbital rings and moving light around the SESSION TIME stopwatch.
+    local sessionOrbitCenter = Vector2.new(26, 26)
+    local function makeSessionOrbit(name, diameter, thickness, transparency)
+        local ring = Instance.new("Frame")
+        ring.Name = name
+        ring.AnchorPoint = Vector2.new(0.5, 0.5)
+        ring.Position = UDim2.fromOffset(sessionOrbitCenter.X, sessionOrbitCenter.Y)
+        ring.Size = UDim2.fromOffset(diameter, diameter)
+        ring.BackgroundTransparency = 1
+        ring.BorderSizePixel = 0
+        ring.ZIndex = 4
+        ring.Parent = sessionCard
+        Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+        local outline = Instance.new("UIStroke", ring)
+        outline.Color = Color3.fromRGB(255, 48, 75)
+        outline.Thickness = thickness
+        outline.Transparency = transparency
+        return ring
+    end
+
+    local sessionOrbitOuter = makeSessionOrbit("SessionOrbitOuter", 44, 1.5, 0.08)
+    local sessionOrbitInner = makeSessionOrbit("SessionOrbitInner", 34, 1.2, 0.02)
+
+    local sessionOrbitDot = Instance.new("Frame")
+    sessionOrbitDot.Name = "SessionOrbitLight"
+    sessionOrbitDot.AnchorPoint = Vector2.new(0.5, 0.5)
+    sessionOrbitDot.Size = UDim2.fromOffset(6, 6)
+    sessionOrbitDot.BackgroundColor3 = Color3.fromRGB(255, 75, 91)
+    sessionOrbitDot.BorderSizePixel = 0
+    sessionOrbitDot.ZIndex = 6
+    sessionOrbitDot.Parent = sessionCard
+    Instance.new("UICorner", sessionOrbitDot).CornerRadius = UDim.new(1, 0)
+    local sessionDotGlow = Instance.new("UIStroke", sessionOrbitDot)
+    sessionDotGlow.Color = Color3.fromRGB(255, 70, 90)
+    sessionDotGlow.Thickness = 2
+    sessionDotGlow.Transparency = 0.45
+
+    task.spawn(function()
+        local started = os.clock()
+        while alive() and sessionCard.Parent do
+            local t = os.clock() - started
+            local a = t * 1.9
+            local radius = 22
+            sessionOrbitDot.Position = UDim2.fromOffset(
+                sessionOrbitCenter.X + math.cos(a) * radius,
+                sessionOrbitCenter.Y + math.sin(a) * radius
+            )
+            sessionOrbitOuter.Rotation = t * 20
+            sessionOrbitInner.Rotation = -t * 30
+            task.wait(1 / 30)
+        end
+    end)
 
     local sessionLabel = Instance.new("TextLabel")
     sessionLabel.Name = "Label"
@@ -5253,7 +5309,7 @@ do
     -- MONEY EARNED card
     local moneyCard = Instance.new("Frame")
     moneyCard.Name = "MoneyEarnedCard"
-    moneyCard.Position = UDim2.fromOffset(260, 72)
+    moneyCard.Position = UDim2.fromOffset(260, 66)
     moneyCard.Size = UDim2.fromOffset(246, 118)
     moneyCard.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     moneyCard.BackgroundTransparency = 0
