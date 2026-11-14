@@ -1908,7 +1908,7 @@ pcall(function()
 end)
 
 local CONFIG = {
-    Title = "2K SCRIPT",
+    Title = "กำลังฟาร์ม RAYCITY",
     Sub = "RAYCITY RB",
     Theme = "Ice",
     ToggleKey = Enum.KeyCode.RightControl,
@@ -1948,7 +1948,7 @@ end
 local UI = {
     Visible = false,
     Frost = tonumber(saved.Frost) or 6,
-    TintAlpha = tonumber(saved.TintAlpha) or 0.18,
+    TintAlpha = tonumber(saved.TintAlpha) or 0.05,
     Parallax = saved.Parallax ~= false,
     ToggleKey = (type(saved.ToggleKey) == "string" and Enum.KeyCode:FromName(saved.ToggleKey)) or CONFIG.ToggleKey,
     CurrentThemeName = Themes[saved.Theme] and saved.Theme or CONFIG.Theme,
