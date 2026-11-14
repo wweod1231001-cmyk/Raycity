@@ -116,6 +116,10 @@ local Config = {
     AutoEnter = true,
     CoinRange = 600,
     QuestDelay = 120, -- seconds to wait after a finished quest before taking the next one
+    RestAway = true, -- drive somewhere else while waiting, then come back for the next quest
+    RestPos = "", -- saved rest spot "x,y,z" (empty = pick another known NPC spot)
+    MacroGo = "", -- recorded route played after a quest (to the rest spot)
+    MacroBack = "", -- recorded route played when the wait is over (back to the NPC)
 }
 local NO_PERSIST = { AutoMission = true, AutoCoin = true }
 local CFG_DIR, CFG_FILE = "KORAKIT XScript_Raycity", "KORAKIT XScript_Raycity/config.json"
@@ -1172,6 +1176,152 @@ local function runRoadFight(g, keepGoing)
     if Status.MissionsDone == before then g.blockedUntil = os.clock() + 120 end
 end
 
+-- ── 6b. DRIVING MACROS (record a route by driving it, replay it later) ─────────
+-- A macro is the car's path sampled every ~15 studs while you drive by hand.
+-- Replay steers through the points with approach() (AutoThrottle/Brake/Steer),
+-- so it does not use the game's AutoDrive for the macro itself.
+local MACRO_DIR = CFG_DIR .. "/macros"
+local MACRO_NONE = "(ไม่ใช้)"
+local Macro = { recording = false, pts = {}, playing = false }
+onCleanup(function() Macro.recording = false end)
+
+local function macroList()
+    local out = {}
+    pcall(function()
+        if not (listfiles and isfolder and isfolder(MACRO_DIR)) then return end
+        for _, path in ipairs(listfiles(MACRO_DIR)) do
+            local name = tostring(path):match("([^/\\]+)%.json$")
+            if name then out[#out + 1] = name end
+        end
+    end)
+    table.sort(out, function(a, b) return a:lower() < b:lower() end)
+    return out
+end
+
+local function macroOptions()
+    local o = { MACRO_NONE }
+    for _, n in ipairs(macroList()) do o[#o + 1] = n end
+    return o
+end
+
+local function macroRead(name)
+    if not (name and name ~= "" and name ~= MACRO_NONE and readfile and isfile) then return nil end
+    local ok, data = pcall(function()
+        local f = MACRO_DIR .. "/" .. name .. ".json"
+        if not isfile(f) then return nil end
+        return HttpService:JSONDecode(readfile(f))
+    end)
+    if ok and type(data) == "table" and #data >= 2 then return data end
+    return nil
+end
+
+local function macroWrite(name, pts)
+    name = cleanProfileName(name)
+    if not name then return false, "ตั้งชื่อมาโครก่อน" end
+    if not writefile then return false, "executor นี้เขียนไฟล์ไม่ได้" end
+    local ok, e = pcall(function()
+        if makefolder and isfolder then
+            if not isfolder(CFG_DIR) then makefolder(CFG_DIR) end
+            if not isfolder(MACRO_DIR) then makefolder(MACRO_DIR) end
+        end
+        writefile(MACRO_DIR .. "/" .. name .. ".json", HttpService:JSONEncode(pts))
+    end)
+    if not ok then return false, tostring(e):sub(1, 60) end
+    return true, name
+end
+
+local function macroStartRec()
+    if Macro.recording then return end
+    Macro.recording = true
+    Macro.pts = {}
+    task.spawn(function()
+        while alive() and Macro.recording do
+            local hull = getPart("Hull")
+            if hull then
+                local p = hull.Position
+                local last = Macro.pts[#Macro.pts]
+                if not last or (Vector3.new(last[1], last[2], last[3]) - p).Magnitude >= 15 then
+                    Macro.pts[#Macro.pts + 1] = { math.round(p.X * 10) / 10, math.round(p.Y * 10) / 10, math.round(p.Z * 10) / 10 }
+                end
+            end
+            task.wait(0.2)
+        end
+    end)
+end
+
+local function macroStopRec()
+    Macro.recording = false
+    return Macro.pts
+end
+
+-- tick() is called every step (use it to update a status text)
+local function macroPlay(pts, keepGoing, tick)
+    if Macro.playing or type(pts) ~= "table" or #pts < 2 then return false end
+    Macro.playing = true
+    local function go() return alive() and (not keepGoing or keepGoing()) end
+    local function stop()
+        if tick then tick() end
+        return not go()
+    end
+    local function pt(i)
+        local p = pts[i]
+        return Vector3.new(p[1], p[2], p[3])
+    end
+    local ok, res = pcall(function()
+        local hull = getPart("Hull")
+        if not hull then return false end
+        -- get to the start of the route first
+        if flat(pt(1), hull.Position) > 25 then
+            local r = approach(function() return pt(1) end, 20, 25, stop)
+            if r ~= true and go() then driveNear(pt(1), 20, stop, keepGoing) end
+        end
+        local fails, i = 0, 2
+        while i <= #pts and go() do
+            local target = pt(i)
+            local r = approach(function() return target end, 16, 15, stop, i < #pts)
+            if r == true then
+                fails = 0
+            else
+                fails += 1
+                if fails >= 4 then return false end
+            end
+            i += 1
+        end
+        return go()
+    end)
+    Macro.playing = false
+    clearIn()
+    return ok and res
+end
+
+local function macroByName(name)
+    return macroRead(name)
+end
+
+local function savedRestPos()
+    local x, y, z = tostring(Config.RestPos or ""):match("^%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*$")
+    if x then return Vector3.new(tonumber(x), tonumber(y), tonumber(z)) end
+end
+
+-- where to wait: the saved spot, else a random known NPC spot a few hundred
+-- metres away (those are on drivable roads)
+local function pickRestSpot()
+    local saved = savedRestPos()
+    if saved then return saved end
+    scanGivers()
+    local root = getPart("Root")
+    if not root then return nil end
+    local list = {}
+    for _, g in pairs(knownGivers) do
+        if g.pos then
+            local d = flat(g.pos, root.Position)
+            if d > 250 and d < 2000 then list[#list + 1] = g.pos end
+        end
+    end
+    if #list == 0 then return nil end
+    return list[math.random(1, #list)]
+end
+
 local function runMission(keepGoing)
     -- a mission already running (reload, or started by hand): finish it first
     local movFolder = workspace:FindFirstChild("RBRCMissionCars")
@@ -1413,10 +1563,38 @@ followMission = function(title, keepGoing)
             local doneMsg = Status.Mission
             local delay = tonumber(Config.QuestDelay) or 120
             local tWait = os.clock()
-            while alive() and keepGoing() and os.clock() - tWait < delay do
-                local left = math.ceil(delay - (os.clock() - tWait))
+            local function waitLeft()
+                local left = math.max(0, math.ceil(delay - (os.clock() - tWait)))
                 Status.Mission = string.format("%s | รอรับเควสต่อ %d:%02d", doneMsg, left // 60, left % 60)
+                return left
+            end
+            local function waitOver() return waitLeft() <= 0 end
+            local function stillOn() return alive() and keepGoing() end
+            -- drive to a rest spot first (recorded macro if one is chosen); the next quest
+            -- then starts with a drive back to the NPC
+            if Config.RestAway then
+                local goM = macroByName(Config.MacroGo)
+                if goM then
+                    pcall(macroPlay, goM, stillOn, waitLeft)
+                    clearIn()
+                else
+                    local spot = pickRestSpot()
+                    if spot then
+                        pcall(driveNear, spot, 30, waitOver, stillOn)
+                        adStop()
+                        clearIn()
+                    end
+                end
+            end
+            while stillOn() and not waitOver() do
                 task.wait(1)
+            end
+            -- macro back to the quest NPC
+            local backM = Config.RestAway and macroByName(Config.MacroBack)
+            if backM and stillOn() then
+                Status.Mission = doneMsg .. " | กำลังขับกลับ (มาโคร)"
+                pcall(macroPlay, backM, stillOn)
+                clearIn()
             end
         else
             Status.MissionsFailed += 1
@@ -4680,7 +4858,158 @@ bindToggle(SecMission, "AutoBoost", "บูสต์อัตโนมัติ"
     "กดบูสต์ให้ตอนวิ่งทางตรง (ใช้ SP ของเกม เหลือไว้ 20 SP)")
 bindToggle(SecMission, "FastCorners", "เข้าโค้งเร็วขึ้น",
     "ลดการเบรกก่อนเข้าโค้งของระบบขับอัตโนมัติ", function() applyCorners() end)
+Widgets.QuestDelay = SecMission:Slider({
+    Name = "รอก่อนรับเควสถัดไป",
+    Min = 0,
+    Max = 600,
+    Step = 10,
+    Default = Config.QuestDelay,
+    Suffix = " วิ",
+    Callback = function(v)
+        Config.QuestDelay = v
+        saveConfig()
+    end,
+})
+bindToggle(SecMission, "RestAway", "ไปรอที่อื่นระหว่างรอเควส",
+    "ทำเควสเสร็จแล้วขับไปจอดที่จุดพัก พอครบเวลาก็ขับกลับมารับเควสต่อ")
+SecMission:Button({
+    Name = "ตั้งจุดพัก = ตำแหน่งรถตอนนี้",
+    Desc = "ขับรถไปจอดจุดที่ต้องการก่อนแล้วกดปุ่มนี้ (ถ้าไม่ตั้ง จะสุ่มจุด NPC ที่อยู่ห่างออกไป)",
+    Callback = function()
+        local hull = getPart("Hull")
+        if not hull then
+            notify("KORAKIT X", "ไม่เจอรถ", 3)
+            return
+        end
+        local p = hull.Position
+        Config.RestPos = string.format("%.1f,%.1f,%.1f", p.X, p.Y, p.Z)
+        saveConfig()
+        notify("KORAKIT X", "ตั้งจุดพักแล้ว", 3)
+    end,
+})
+SecMission:Button({
+    Name = "ล้างจุดพัก (สุ่มจุดเอง)",
+    Callback = function()
+        Config.RestPos = ""
+        saveConfig()
+        notify("KORAKIT X", "ล้างจุดพักแล้ว", 3)
+    end,
+})
 local MissionPara = SecMission:Paragraph({ Name = "ภารกิจ: ปิดอยู่", Desc = "-" })
+
+local SecMacro = TabFarm:Section("MACRO ขับตามลายที่อัด")
+do
+    local macroTyped = ""
+    local MacroPara = SecMacro:Paragraph({ Name = "มาโคร: ไม่ได้อัด", Desc = "กด เริ่มอัด แล้วขับเองไปตามเส้นทาง จากนั้นกด หยุดอัด+บันทึก" })
+    local function setPara(t, d) MacroPara.SetTitle(t) MacroPara.SetDesc(d or "-") end
+
+    SecMacro:Input({
+        Name = "ชื่อมาโคร",
+        Default = "",
+        Placeholder = "เช่น ไปจุดพัก",
+        Callback = function(text) macroTyped = tostring(text or "") end,
+    })
+
+    local GoDrop, BackDrop
+    local function refreshDrops()
+        local o = macroOptions()
+        GoDrop:SetOptions(o)
+        BackDrop:SetOptions(o)
+    end
+
+    SecMacro:Button({
+        Name = "เริ่มอัด",
+        Desc = "จอดรถที่จุดเริ่มต้นก่อน แล้วกดปุ่มนี้ จากนั้นขับเองไปตามเส้นทางที่ต้องการ",
+        Callback = function()
+            if Macro.recording then
+                notify("KORAKIT X", "กำลังอัดอยู่แล้ว", 2)
+                return
+            end
+            if not getPart("Hull") then
+                notify("KORAKIT X", "ไม่เจอรถ", 3)
+                return
+            end
+            macroStartRec()
+            notify("KORAKIT X", "เริ่มอัดเส้นทางแล้ว ขับได้เลย", 3)
+            task.spawn(function()
+                while alive() and Macro.recording do
+                    setPara("กำลังอัด...", string.format("บันทึกแล้ว %d จุด", #Macro.pts))
+                    task.wait(0.5)
+                end
+            end)
+        end,
+    })
+    SecMacro:Button({
+        Name = "หยุดอัด + บันทึก",
+        Desc = "บันทึกด้วยชื่อที่พิมพ์ไว้ (ชื่อซ้ำจะทับของเดิม)",
+        Callback = function()
+            if not Macro.recording then
+                notify("KORAKIT X", "ยังไม่ได้เริ่มอัด", 2)
+                return
+            end
+            local pts = macroStopRec()
+            if #pts < 2 then
+                setPara("มาโคร: สั้นเกินไป", "ขับให้ไกลกว่านี้แล้วอัดใหม่")
+                notify("KORAKIT X", "เส้นทางสั้นเกินไป ไม่ได้บันทึก", 3)
+                return
+            end
+            local ok, res = macroWrite(macroTyped, pts)
+            if ok then
+                setPara("บันทึกมาโคร \"" .. res .. "\" แล้ว", string.format("%d จุด", #pts))
+                refreshDrops()
+                notify("KORAKIT X", "บันทึกมาโคร \"" .. res .. "\" แล้ว", 3)
+            else
+                setPara("บันทึกไม่ได้", tostring(res))
+                notify("KORAKIT X", tostring(res), 4)
+            end
+        end,
+    })
+    GoDrop = SecMacro:Dropdown({
+        Name = "มาโครขาไป (ไปจุดพักหลังจบเควส)",
+        Options = macroOptions(),
+        Default = (Config.MacroGo ~= "" and Config.MacroGo) or MACRO_NONE,
+        Callback = function(v)
+            Config.MacroGo = (v ~= MACRO_NONE) and v or ""
+            saveConfig()
+        end,
+    })
+    BackDrop = SecMacro:Dropdown({
+        Name = "มาโครขากลับ (กลับมา NPC ตอนครบเวลา)",
+        Options = macroOptions(),
+        Default = (Config.MacroBack ~= "" and Config.MacroBack) or MACRO_NONE,
+        Callback = function(v)
+            Config.MacroBack = (v ~= MACRO_NONE) and v or ""
+            saveConfig()
+        end,
+    })
+    local testing = false
+    SecMacro:Button({
+        Name = "ทดสอบเล่นมาโครขาไป",
+        Desc = "เล่นมาโครที่เลือกไว้ในช่อง ขาไป ทันที (กดซ้ำเพื่อหยุด)",
+        Callback = function()
+            if testing then
+                testing = false
+                return
+            end
+            local m = macroByName(Config.MacroGo)
+            if not m then
+                notify("KORAKIT X", "เลือกมาโครขาไปก่อน", 3)
+                return
+            end
+            testing = true
+            task.spawn(function()
+                setPara("กำลังเล่นมาโคร", Config.MacroGo)
+                local ok = macroPlay(m, function() return testing end)
+                testing = false
+                setPara(ok and "เล่นมาโครจบแล้ว" or "เล่นมาโครไม่จบ", Config.MacroGo)
+            end)
+        end,
+    })
+    SecMacro:Button({
+        Name = "รีเฟรชรายการมาโคร",
+        Callback = function() refreshDrops() end,
+    })
+end
 
 local SecCoin = TabFarm:Section("AUTO PICKUP")
 bindToggle(SecCoin, "AutoCoin", "เก็บของบนถนนอัตโนมัติ",
