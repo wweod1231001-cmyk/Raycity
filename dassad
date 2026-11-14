@@ -490,7 +490,7 @@ end
 -- Steer straight at a point (positive AutoSteer = left). Backs out when the
 -- car stops making progress. rolling = leave the car moving afterwards.
 -- Returns true when reached, false on timeout, "stuck" when it gave up.
-local function approach(getPos, radius, maxT, stopCond, rolling)
+local function approach(getPos, radius, maxT, stopCond, rolling, wantSpeed)
     local hull = getPart("Hull")
     if not hull then return false end
     local t0 = os.clock()
@@ -530,8 +530,28 @@ local function approach(getPos, radius, maxT, stopCond, rolling)
         elseif turn > 30 then
             thr = 0.5
         end
-        -- slow down for tight final turns only
-        if dist < 30 and turn > 25 and speed > 25 then thr, brk = 0, 0.4 end
+        local want = wantSpeed
+        if not want and Config.NoGameAutoDrive and dist > 40 then
+            -- own driving on long legs: cruise at the set speed (capped at 150 km/h),
+            -- slower for turns and when the target is near. km/h = studs/s / 2 * 3.6
+            local cruise = math.min(tonumber(Config.CruiseKmh) or 130, 150) * 2 / 3.6
+            want = cruise
+            if turn > 45 then want = cruise * 0.3 elseif turn > 20 then want = cruise * 0.6 end
+            want = math.min(want, math.max(18, dist * 0.8))
+        end
+        if want then
+            -- hold the wanted speed (macro replay: the recorded one)
+            if speed < want - 2 then
+                thr = (turn > 70) and 0.3 or ((turn > 30) and 0.6 or 1)
+            elseif speed > want * 1.15 + 3 then
+                thr, brk = 0, 0.3
+            else
+                thr = 0.5
+            end
+        elseif dist < 30 and turn > 25 and speed > 25 then
+            -- slow down for tight final turns only
+            thr, brk = 0, 0.4
+        end
         setIn(thr, brk, math.clamp(deg / 25, -1, 1))
         task.wait(0.03)
     end
@@ -1247,7 +1267,8 @@ local function macroStartRec()
                 local p = hull.Position
                 local last = Macro.pts[#Macro.pts]
                 if not last or (Vector3.new(last[1], last[2], last[3]) - p).Magnitude >= 15 then
-                    Macro.pts[#Macro.pts + 1] = { math.round(p.X * 10) / 10, math.round(p.Y * 10) / 10, math.round(p.Z * 10) / 10 }
+                    local spd = math.round(hull.AssemblyLinearVelocity.Magnitude * 10) / 10
+                    Macro.pts[#Macro.pts + 1] = { math.round(p.X * 10) / 10, math.round(p.Y * 10) / 10, math.round(p.Z * 10) / 10, spd }
                 end
             end
             task.wait(0.2)
@@ -1285,7 +1306,10 @@ local function macroPlay(pts, keepGoing, tick)
         local fails, i = 0, 2
         while i <= #pts and go() do
             local target = pt(i)
-            local r = approach(function() return target end, 16, 15, stop, i < #pts)
+            local rec = tonumber(pts[i][4]) -- recorded speed (studs/s); old macros have none
+            local want = rec and math.max(rec, 14) or nil
+            local rad = want and math.clamp(want * 0.45, 16, 35) or 16
+            local r = approach(function() return target end, rad, 15, stop, i < #pts, want)
             if r == true then
                 fails = 0
             else
@@ -1463,7 +1487,10 @@ followMission = function(title, keepGoing)
                     AutoDrive.C.maxSpeed = math.max(stockMaxSpeed, 200 / 3.6)
                 end
                 if d > 70 and Config.NoGameAutoDrive then
-                    approach(function() return tp end, 60, 1.5, function() return missionResult ~= nil or not keepGoing() end, true)
+                    approach(function()
+                        local okQ, q = pcall(function() return movCar:GetPivot().Position end)
+                        return okQ and q or tp
+                    end, 60, 8, function() return missionResult ~= nil or not keepGoing() or not movCar.Parent end, true)
                 elseif d > 70 then
                     if not chaseAt or flat(tp, chaseAt) > 40 or not adActive() then
                         chaseAt = tp
@@ -1551,7 +1578,12 @@ followMission = function(title, keepGoing)
             curVer = nil
         elseif dest and Config.NoGameAutoDrive then
             -- own steering toward the guide point; hands over to the close-range branch within 45
-            approach(function() return dest end, 40, 4, function() return missionResult ~= nil or not keepGoing() end, true)
+            local startVer = ver
+            approach(function() return missionGuideDest() or dest end, 40, 60, function()
+                if missionResult ~= nil or not keepGoing() then return true end
+                local _, v = missionGuideDest()
+                return v ~= startVer
+            end, true)
         elseif dest and (ver ~= curVer or not adActive()) then
             curVer = ver
             adGo(dest)
