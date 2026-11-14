@@ -1487,10 +1487,7 @@ followMission = function(title, keepGoing)
                     AutoDrive.C.maxSpeed = math.max(stockMaxSpeed, 200 / 3.6)
                 end
                 if d > 70 and Config.NoGameAutoDrive then
-                    approach(function()
-                        local okQ, q = pcall(function() return movCar:GetPivot().Position end)
-                        return okQ and q or tp
-                    end, 60, 8, function() return missionResult ~= nil or not keepGoing() or not movCar.Parent end, true)
+                    approach(function() return tp end, 60, 1.5, function() return missionResult ~= nil or not keepGoing() end, true)
                 elseif d > 70 then
                     if not chaseAt or flat(tp, chaseAt) > 40 or not adActive() then
                         chaseAt = tp
@@ -1578,12 +1575,7 @@ followMission = function(title, keepGoing)
             curVer = nil
         elseif dest and Config.NoGameAutoDrive then
             -- own steering toward the guide point; hands over to the close-range branch within 45
-            local startVer = ver
-            approach(function() return missionGuideDest() or dest end, 40, 60, function()
-                if missionResult ~= nil or not keepGoing() then return true end
-                local _, v = missionGuideDest()
-                return v ~= startVer
-            end, true)
+            approach(function() return dest end, 40, 4, function() return missionResult ~= nil or not keepGoing() end, true)
         elseif dest and (ver ~= curVer or not adActive()) then
             curVer = ver
             adGo(dest)
