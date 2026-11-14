@@ -86,7 +86,6 @@ end)
 
 -- ── 3. CONFIG ─────────────────────────────────────────────────────────────────
 local Config = {
-    HopAfterQuest = false,
     AutoMission = false,
     AutoCoin = false,
     PickMoney = true,
@@ -116,6 +115,8 @@ local Config = {
     KeepUploading = true,
     AutoEnter = true,
     CoinRange = 600,
+    AutoJump = true,
+    JumpEvery = 10,
 }
 local NO_PERSIST = { AutoMission = true, AutoCoin = true }
 local CFG_DIR, CFG_FILE = "KORAKIT XScript_Raycity", "KORAKIT XScript_Raycity/config.json"
@@ -948,7 +949,6 @@ local QuestRemotes = ReplicatedStorage:WaitForChild("RBRCQuest"):WaitForChild("R
 local QuestRequest = QuestRemotes:WaitForChild("QuestRequest")
 local QuestPush = QuestRemotes:WaitForChild("QuestPush")
 
-local onQuestDone = function() end -- set by the SLIDE / JUMP section
 local missionLast, missionResult = {}, nil
 trackConn(QuestPush.OnClientEvent:Connect(function(a)
     if type(a) ~= "table" then return end
@@ -1407,7 +1407,6 @@ followMission = function(title, keepGoing)
     if missionResult then
         if missionResult.success ~= false and missionResult.reasonKey ~= "stMissionError" then
             Status.MissionsDone += 1
-            pcall(onQuestDone)
             local items = type(missionResult.items) == "table" and #missionResult.items or 0
             Status.Items = (Status.Items or 0) + items
             Status.Mission = string.format("สำเร็จ %s +%s เงิน +%d ไอเทม", title, tostring(missionResult.money or 0), items)
@@ -1763,6 +1762,27 @@ task.spawn(function()
         end
         if Config.AutoTakeMail then pcall(takeMailStep) end
         task.wait(3)
+    end
+end)
+
+-- ── 6g. AUTO JUMP ─────────────────────────────────────────────────────────────
+-- Jumps every Config.JumpEvery seconds (default 10). Skipped while the player
+-- is seated or the car exists, because jumping out of the seat would break
+-- AutoDrive / AutoMission.
+task.spawn(function()
+    local last = os.clock()
+    while alive() do
+        task.wait(0.5)
+        if Config.AutoJump and os.clock() - last >= (tonumber(Config.JumpEvery) or 10) then
+            last = os.clock()
+            pcall(function()
+                local char = LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if not hum or hum.Health <= 0 then return end
+                if hum.Sit or hum.SeatPart or getCar() then return end
+                hum:ChangeState(Enum.HumanoidStateType.Jumping)
+            end)
+        end
     end
 end)
 
@@ -4700,202 +4720,6 @@ Widgets.CoinRange = SecCoin:Slider({
 })
 local CoinPara = SecCoin:Paragraph({ Name = "เก็บของ: ปิดอยู่", Desc = "-" })
 
--- ── SLIDE / JUMP (auto) ──────────────────────────────────────────────────────
--- slide: the game's own side-slide (same call the chase logic uses), alternating
--- left/right every 5 s. jump: every 6 s, tries a jump function in the game's
--- Physics module first, otherwise gives the car a small upward velocity.
-do
-local SecWiggle = TabFarm:Section("SLIDE / JUMP")
-local Wiggle = { slide = false, jump = false, left = true }
-local function wigglePhys()
-    local rc = gshared().RCDrive
-    return rc and rc.phys
-end
--- Press the game's own on-screen buttons ("Swipe left" / "Swipe right" /
--- "กระโดด"), found by their label text, the same way a finger would.
-local wiggleCache = {}
-local function findLabelTarget(pattern)
-    local c = wiggleCache[pattern]
-    if c and c.Parent then return c end
-    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if not pg then return nil end
-    for _, d in ipairs(pg:GetDescendants()) do
-        if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text and string.find(string.lower(d.Text), pattern, 1, true) then
-            local target = d
-            local p = d
-            while p and not p:IsA("LayerCollector") do
-                if p:IsA("GuiButton") then target = p break end
-                p = p.Parent
-            end
-            if not target:IsA("GuiButton") and d.Parent and d.Parent:IsA("GuiObject") then
-                target = d.Parent
-            end
-            wiggleCache[pattern] = target
-            return target
-        end
-    end
-    return nil
-end
-local function tapGui(obj)
-    if obj:IsA("GuiButton") and pressButton(obj) then return true end
-    return pcall(function()
-        local VIM = game:GetService("VirtualInputManager")
-        local inset = game:GetService("GuiService"):GetGuiInset()
-        local pt = obj.AbsolutePosition + obj.AbsoluteSize / 2 + inset
-        pcall(function() VIM:SendTouchEvent(7, 0, pt.X, pt.Y) end)
-        VIM:SendMouseButtonEvent(pt.X, pt.Y, 0, true, game, 0)
-        task.wait(0.06)
-        VIM:SendMouseButtonEvent(pt.X, pt.Y, 0, false, game, 0)
-        pcall(function() VIM:SendTouchEvent(7, 2, pt.X, pt.Y) end)
-    end)
-end
-local function doSlide()
-    local left = Wiggle.left
-    local obj = findLabelTarget(left and "swipe left" or "swipe right")
-    if obj and tapGui(obj) then
-        Wiggle.left = not Wiggle.left
-        return true
-    end
-    local ph = wigglePhys()
-    if ph and PhysicsMod and PhysicsMod.sideSlide and pcall(PhysicsMod.sideSlide, ph, left) then
-        Wiggle.left = not Wiggle.left
-        return true
-    end
-    return false
-end
-local function doJump()
-    local obj = findLabelTarget("กระโดด")
-    if obj and tapGui(obj) then return true end
-    local ph = wigglePhys()
-    if ph and PhysicsMod then
-        for _, n in ipairs({ "jump", "Jump", "hop" }) do
-            if type(PhysicsMod[n]) == "function" and pcall(PhysicsMod[n], ph) then return true end
-        end
-    end
-    local hull = getPart("Hull")
-    if hull then
-        pcall(function() hull.AssemblyLinearVelocity = hull.AssemblyLinearVelocity + Vector3.new(0, 35, 0) end)
-        return true
-    end
-    return false
-end
-task.spawn(function()
-    local tSlide, tJump = os.clock(), os.clock()
-    while alive() do
-        local now = os.clock()
-        if Wiggle.slide and now - tSlide >= 5 then
-            tSlide = now
-            if getCar() and not doSlide() then
-                Wiggle.slide = false
-                notify("KORAKIT X", "หาคำสั่งสไลด์ของเกมไม่เจอ", 3)
-            end
-        elseif not Wiggle.slide then
-            tSlide = now
-        end
-        if Wiggle.jump and now - tJump >= 6 then
-            tJump = now
-            if getCar() then doJump() end
-        elseif not Wiggle.jump then
-            tJump = now
-        end
-        task.wait(0.1)
-    end
-end)
-SecWiggle:Button({
-    Name = "ทดสอบ สไลด์",
-    Desc = "กดทีเดียว ดูว่ารถสไลด์ไหม",
-    Callback = function() if not doSlide() then notify("KORAKIT X", "สไลด์ไม่สำเร็จ", 3) end end,
-})
-SecWiggle:Button({
-    Name = "ทดสอบ กระโดด",
-    Desc = "กดทีเดียว ดูว่ารถกระโดดไหม",
-    Callback = function() if not doJump() then notify("KORAKIT X", "กระโดดไม่สำเร็จ", 3) end end,
-})
-SecWiggle:Toggle({
-    Name = "สไลด์ซ้าย-ขวา ทุก 5 วิ",
-    Desc = "สไลด์สลับซ้ายขวาด้วยระบบสไลด์ของเกมเอง",
-    Default = false,
-    Callback = function(v) Wiggle.slide = v end,
-})
-SecWiggle:Toggle({
-    Name = "กระโดด ทุก 6 วิ",
-    Desc = "ให้รถกระโดดขึ้นทุก 6 วินาที",
-    Default = false,
-    Callback = function(v) Wiggle.jump = v end,
-})
-
-
--- ── AUTO SERVER HOP (after 1 finished quest) ────────────────────────────────────────────
--- Picks a different public server of this place (needs an executor with
--- request/http_request/HttpGet); if the list can't be fetched it falls back to
--- a plain Teleport to the place. After teleporting, the hub only runs again if
--- it is in the executor's auto-execute folder (or queued by the executor).
-local function fetchServers()
-    local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId)
-    local body
-    local req = (request or http_request or (syn and syn.request))
-    if req then
-        local ok, res = pcall(req, { Url = url, Method = "GET" })
-        if ok and res and res.Body then body = res.Body end
-    end
-    if not body and game.HttpGet then
-        local ok, res = pcall(function() return game:HttpGet(url) end)
-        if ok then body = res end
-    end
-    if not body then return nil end
-    local ok, data = pcall(function() return game:GetService("HttpService"):JSONDecode(body) end)
-    return ok and type(data) == "table" and data.data or nil
-end
-local function hopServer()
-    local TS = game:GetService("TeleportService")
-    local list = fetchServers()
-    local pick
-    if list then
-        local cands = {}
-        for _, sv in ipairs(list) do
-            if sv.id ~= game.JobId and (tonumber(sv.playing) or 0) < (tonumber(sv.maxPlayers) or 0) - 1 then
-                cands[#cands + 1] = sv.id
-            end
-        end
-        if #cands > 0 then pick = cands[math.random(1, #cands)] end
-    end
-    if pick then
-        pcall(TS.TeleportToPlaceInstance, TS, game.PlaceId, pick, LocalPlayer)
-    else
-        pcall(TS.Teleport, TS, game.PlaceId, LocalPlayer)
-    end
-end
--- Fires the moment the server pushes a successful quest result, so the hub
--- cannot go on to accept the next quest first.
-local hopping = false
-onQuestDone = function()
-    if hopping or not Config.HopAfterQuest then return end
-    hopping = true
-    -- stop taking new quests (in memory only; AutoMission is never saved)
-    Config.AutoMission = false
-    pcall(adStop)
-    pcall(clearIn)
-    notify("KORAKIT X", "ทำเควสเสร็จแล้ว กำลังออกจากเซิร์ฟเวอร์...", 4)
-    task.spawn(function()
-        task.wait(1.5)
-        local okKick = pcall(function() LocalPlayer:Kick("ทำเควสเสร็จ 1 รอบ ออกจากเซิร์ฟเวอร์เพื่อเข้าใหม่") end)
-        if not okKick then hopServer() end
-        task.wait(15)
-        Config.AutoMission = true -- did not leave; resume farming
-        hopping = false
-    end)
-end
-bindToggle(SecWiggle, "HopAfterQuest", "ทำเควสเสร็จ 1 อัน แล้วเตะตัวเองออก",
-    "เควสสำเร็จแล้วไม่รับเควสต่อ เตะตัวเองออกจากเซิร์ฟเวอร์ทันที (ต้องเปิดทำภารกิจอัตโนมัติด้วย) ต้องเข้าเกมใหม่เอง หรือใช้ auto rejoin ของ executor", function(v)
-        notify("KORAKIT X", v and "เปิด: เควสสำเร็จแล้วจะเตะตัวเองออก" or "ปิดการเตะตัวเองหลังเควส", 2)
-    end)
-SecWiggle:Button({
-    Name = "ย้ายเซิร์ฟเวอร์ตอนนี้",
-    Desc = "ทดสอบย้ายเซิร์ฟเวอร์ทันที",
-    Callback = function() hopServer() end,
-})
-end
-
 local SecTraffic = TabFarm:Section("NPC TRAFFIC / PROPS")
 bindToggle(SecTraffic, "NoTraffic", "ลบรถ NPC",
     "รถ NPC หายและชนไม่ได้ (เห็นเฉพาะเครื่องเรา)", function(v)
@@ -5205,6 +5029,20 @@ bindToggle(SecSystem, "KeepUploading", "ส่งตำแหน่งรถแ�
     "ปิดแล้วเซิร์ฟเวอร์จะไม่รับเหรียญ/คุย NPC ตอนหน้าต่างไม่ได้อยู่ด้านหน้า", function()
         applyUploadFix()
     end)
+bindToggle(SecSystem, "AutoJump", "กระโดดอัตโนมัติ",
+    "กระโดดทุกๆ กี่วินาทีตามที่ตั้ง (ข้ามถ้านั่งอยู่ในรถ เพื่อไม่ให้ระบบขับอัตโนมัติพัง)")
+Widgets.JumpEvery = SecSystem:Slider({
+    Name = "กระโดดทุก (วินาที)",
+    Min = 3,
+    Max = 60,
+    Step = 1,
+    Default = Config.JumpEvery,
+    Suffix = " วิ",
+    Callback = function(v)
+        Config.JumpEvery = v
+        saveConfig()
+    end,
+})
 SecSystem:Button({
     Name = "หยุดรถทันที",
     Desc = "ยกเลิกขับอัตโนมัติและปล่อยคันเร่ง",
@@ -5611,69 +5449,3 @@ end
 UI.Visible = false
 container.Visible = false
 notify("KORAKIT X", "Raycity RB พร้อมใช้งาน • แสดงโลโก้เท่านั้น", 4)
--- ── 15. AUTO LEAVE TIMER (60 s countdown, cancellable) ───────────────────────
-do
-    local uiParent
-    pcall(function() uiParent = gethui() end)
-    uiParent = uiParent or LocalPlayer:WaitForChild("PlayerGui")
-
-    local oldGui = uiParent:FindFirstChild("AutoLeaveTimer")
-    if oldGui then oldGui:Destroy() end
-
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "AutoLeaveTimer"
-    gui.ResetOnSpawn = false
-    gui.DisplayOrder = 999
-    gui.Parent = uiParent
-
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.fromOffset(280, 120)
-    frame.Position = UDim2.new(0.5, -140, 0.15, 0)
-    frame.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
-    frame.Parent = gui
-    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
-
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -20, 0, 55)
-    label.Position = UDim2.fromOffset(10, 8)
-    label.BackgroundTransparency = 1
-    label.TextColor3 = Color3.new(1, 1, 1)
-    label.TextSize = 18
-    label.Font = Enum.Font.GothamBold
-    label.Parent = frame
-
-    local cancel = Instance.new("TextButton")
-    cancel.Size = UDim2.new(1, -20, 0, 38)
-    cancel.Position = UDim2.fromOffset(10, 70)
-    cancel.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
-    cancel.TextColor3 = Color3.new(1, 1, 1)
-    cancel.TextSize = 16
-    cancel.Font = Enum.Font.GothamBold
-    cancel.Text = "ยกเลิก"
-    cancel.Parent = frame
-    Instance.new("UICorner", cancel).CornerRadius = UDim.new(0, 8)
-
-    local cancelled = false
-    cancel.Activated:Connect(function()
-        cancelled = true
-        gui:Destroy()
-    end)
-    -- closing/stopping the hub also removes the timer and cancels the kick
-    onCleanup(function()
-        cancelled = true
-        pcall(function() gui:Destroy() end)
-    end)
-
-    task.spawn(function()
-        for seconds = 60, 1, -1 do
-            if cancelled or not alive() then return end
-            label.Text = ("เริ่มทำงานแล้ว — ออกใน %d วินาที"):format(seconds)
-            task.wait(1)
-        end
-        if not cancelled and alive() then
-            label.Text = "กำลังออกจากเซิร์ฟเวอร์..."
-            task.wait(0.5)
-            LocalPlayer:Kick("ออกจากเซิร์ฟเวอร์ครบ 1 นาที")
-        end
-    end)
-end
