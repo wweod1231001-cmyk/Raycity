@@ -5154,7 +5154,7 @@ do
     title.TextSize = 13
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.TextColor3 = Color3.fromRGB(225, 240, 255)
-    title.Text = "⚠ คำเตือน : ใช้งานรับความเสี่ยงการโดนแบนด้วยนะครับ"
+    title.Text = "AEK"
     title.ZIndex = 5
     title.Parent = panel
 
