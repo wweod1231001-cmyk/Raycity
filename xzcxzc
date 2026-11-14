@@ -115,8 +115,7 @@ local Config = {
     KeepUploading = true,
     AutoEnter = true,
     CoinRange = 600,
-    AutoJump = true,
-    JumpEvery = 10,
+    QuestDelay = 120, -- seconds to wait after a finished quest before taking the next one
 }
 local NO_PERSIST = { AutoMission = true, AutoCoin = true }
 local CFG_DIR, CFG_FILE = "KORAKIT XScript_Raycity", "KORAKIT XScript_Raycity/config.json"
@@ -1410,11 +1409,20 @@ followMission = function(title, keepGoing)
             local items = type(missionResult.items) == "table" and #missionResult.items or 0
             Status.Items = (Status.Items or 0) + items
             Status.Mission = string.format("สำเร็จ %s +%s เงิน +%d ไอเทม", title, tostring(missionResult.money or 0), items)
+            -- wait before taking the next quest (stops early if AutoMission is turned off)
+            local doneMsg = Status.Mission
+            local delay = tonumber(Config.QuestDelay) or 120
+            local tWait = os.clock()
+            while alive() and keepGoing() and os.clock() - tWait < delay do
+                local left = math.ceil(delay - (os.clock() - tWait))
+                Status.Mission = string.format("%s | รอรับเควสต่อ %d:%02d", doneMsg, left // 60, left % 60)
+                task.wait(1)
+            end
         else
             Status.MissionsFailed += 1
             Status.Mission = "ภารกิจไม่ผ่าน เริ่มใหม่"
+            task.wait(3)
         end
-        task.wait(3)
     elseif not keepGoing() then
         questInvoke({ op = "abandon" })
     end
@@ -1762,27 +1770,6 @@ task.spawn(function()
         end
         if Config.AutoTakeMail then pcall(takeMailStep) end
         task.wait(3)
-    end
-end)
-
--- ── 6g. AUTO JUMP ─────────────────────────────────────────────────────────────
--- Jumps every Config.JumpEvery seconds (default 10). Skipped while the player
--- is seated or the car exists, because jumping out of the seat would break
--- AutoDrive / AutoMission.
-task.spawn(function()
-    local last = os.clock()
-    while alive() do
-        task.wait(0.5)
-        if Config.AutoJump and os.clock() - last >= (tonumber(Config.JumpEvery) or 10) then
-            last = os.clock()
-            pcall(function()
-                local char = LocalPlayer.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                if not hum or hum.Health <= 0 then return end
-                if hum.Sit or hum.SeatPart or getCar() then return end
-                hum:ChangeState(Enum.HumanoidStateType.Jumping)
-            end)
-        end
     end
 end)
 
@@ -5029,20 +5016,6 @@ bindToggle(SecSystem, "KeepUploading", "ส่งตำแหน่งรถแ�
     "ปิดแล้วเซิร์ฟเวอร์จะไม่รับเหรียญ/คุย NPC ตอนหน้าต่างไม่ได้อยู่ด้านหน้า", function()
         applyUploadFix()
     end)
-bindToggle(SecSystem, "AutoJump", "กระโดดอัตโนมัติ",
-    "กระโดดทุกๆ กี่วินาทีตามที่ตั้ง (ข้ามถ้านั่งอยู่ในรถ เพื่อไม่ให้ระบบขับอัตโนมัติพัง)")
-Widgets.JumpEvery = SecSystem:Slider({
-    Name = "กระโดดทุก (วินาที)",
-    Min = 3,
-    Max = 60,
-    Step = 1,
-    Default = Config.JumpEvery,
-    Suffix = " วิ",
-    Callback = function(v)
-        Config.JumpEvery = v
-        saveConfig()
-    end,
-})
 SecSystem:Button({
     Name = "หยุดรถทันที",
     Desc = "ยกเลิกขับอัตโนมัติและปล่อยคันเร่ง",
