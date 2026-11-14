@@ -5148,21 +5148,15 @@ do
 
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
-    title.Position = UDim2.fromOffset(50, 6)
-    title.Size = UDim2.fromOffset(298, 38)
-    title.Font = Enum.Font.GothamBlack
-    title.TextSize = 16
-    title.TextWrapped = true
+    title.Position = UDim2.fromOffset(50, 12)
+    title.Size = UDim2.fromOffset(250, 26)
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 13
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextYAlignment = Enum.TextYAlignment.Center
-    title.TextColor3 = Color3.fromRGB(255, 45, 45)
+    title.TextColor3 = Color3.fromRGB(225, 240, 255)
     title.Text = "⚠ คำเตือน : ใช้งานรับความเสี่ยงการโดนแบนด้วยนะครับ"
     title.ZIndex = 5
     title.Parent = panel
-    local tStroke = Instance.new("UIStroke", title)
-    tStroke.Color = Color3.fromRGB(255, 45, 45)
-    tStroke.Thickness = 0.6
-    tStroke.Transparency = 0.2
 
     local status = Instance.new("TextLabel")
     status.Name = "LiveStatus"
