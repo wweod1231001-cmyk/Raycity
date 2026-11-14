@@ -5108,26 +5108,33 @@ do
     panel.Position = UDim2.new(0.5, -210, 0, 150)
     panel.Size = UDim2.fromOffset(420, 166)
     panel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    panel.BackgroundTransparency = 0 -- fully opaque: never show the game behind the blue frame
+    panel.BackgroundTransparency = 0 -- opaque parent fill
     panel.BorderSizePixel = 0
+    panel.ZIndex = 1
     panel.Visible = true
     panel.Active = true
     panel.Parent = hudGui
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 16)
+
+    -- Dedicated opaque backing layer: guarantees the entire blue-framed area
+    -- is solid black, including the header strip (not only the statistic cards).
+    local backing = Instance.new("Frame")
+    backing.Name = "OpaqueBlackBacking"
+    backing.Size = UDim2.new(1, 0, 1, 0)
+    backing.Position = UDim2.fromOffset(0, 0)
+    backing.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    backing.BackgroundTransparency = 0
+    backing.BorderSizePixel = 0
+    backing.ZIndex = 2
+    backing.Parent = panel
+    Instance.new("UICorner", backing).CornerRadius = UDim.new(0, 16)
 
     local stroke = Instance.new("UIStroke", panel)
     stroke.Color = Color3.fromRGB(75, 185, 255)
     stroke.Transparency = 0.06
     stroke.Thickness = 1.7
 
-    local grad = Instance.new("UIGradient", panel)
-    grad.Rotation = 90
-    grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(5, 5, 8)),
-        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(2, 2, 4)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
-    })
-    grad.Transparency = NumberSequence.new(0) -- keep the entire panel fill opaque
+    -- No panel gradient: keep the backing uniformly black.
 
     local accent = Instance.new("Frame")
     accent.Name = "AccentLine"
@@ -5135,6 +5142,7 @@ do
     accent.BackgroundColor3 = Color3.fromRGB(61, 190, 255)
     accent.Size = UDim2.new(1, -32, 0, 2)
     accent.Position = UDim2.fromOffset(16, 39)
+    accent.ZIndex = 3
     accent.Parent = panel
     Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
 
@@ -5153,6 +5161,7 @@ do
     emblem.Text = "✦"
     emblem.TextSize = 18
     emblem.TextColor3 = Color3.fromRGB(113, 204, 255)
+    emblem.ZIndex = 3
     emblem.Parent = panel
     Instance.new("UICorner", emblem).CornerRadius = UDim.new(0, 7)
 
@@ -5165,6 +5174,7 @@ do
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.TextColor3 = Color3.fromRGB(173, 218, 255)
     title.Text = "KORAKIT X  /  MORK PREMIUM HUD"
+    title.ZIndex = 3
     title.Parent = panel
 
     local status = Instance.new("TextLabel")
@@ -5179,6 +5189,7 @@ do
     status.Text = "● LIVE"
     status.TextSize = 11
     status.TextColor3 = Color3.fromRGB(117, 255, 184)
+    status.ZIndex = 3
     status.Parent = panel
     Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
 
@@ -5195,6 +5206,7 @@ do
         card.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
         card.BackgroundTransparency = 0 -- solid black stat cards
         card.BorderSizePixel = 0
+        card.ZIndex = 3
         card.Parent = panel
         Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
 
@@ -5213,6 +5225,7 @@ do
         key.TextXAlignment = Enum.TextXAlignment.Left
         key.TextColor3 = Color3.fromRGB(151, 190, 222)
         key.Text = name
+        key.ZIndex = 4
         key.Parent = card
 
         local val = Instance.new("TextLabel")
@@ -5225,6 +5238,7 @@ do
         val.TextXAlignment = Enum.TextXAlignment.Left
         val.TextColor3 = (i == 2) and Color3.fromRGB(105, 242, 169) or Color3.fromRGB(239, 247, 255)
         val.Text = values[i]
+        val.ZIndex = 4
         val.Parent = card
         rows[i] = val
     end
@@ -5243,6 +5257,9 @@ do
     -- Final opaque backing guard for the full blue-framed HUD.
     panel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     panel.BackgroundTransparency = 0
+    backing.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    backing.BackgroundTransparency = 0
+    backing.ZIndex = 2
 
     local grip = Instance.new("TextButton")
     grip.Name = "ResizeGrip"
@@ -5256,6 +5273,7 @@ do
     grip.TextColor3 = Color3.fromRGB(186, 198, 220)
     grip.TextTransparency = 0.3
     grip.Text = "◢"
+    grip.ZIndex = 4
     grip.Parent = panel
     local resizing, rsStart, rsScale
     trackConn(grip.InputBegan:Connect(function(input)
