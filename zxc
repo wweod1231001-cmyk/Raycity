@@ -4875,17 +4875,18 @@ trackConn(QuestPush.OnClientEvent:Connect(function(a)
     Config.AutoMission = false
     pcall(adStop)
     pcall(clearIn)
-    notify("KORAKIT X", "ทำเควสเสร็จแล้ว กำลังย้ายเซิร์ฟเวอร์...", 4)
+    notify("KORAKIT X", "ทำเควสเสร็จแล้ว กำลังออกจากเซิร์ฟเวอร์...", 4)
     task.spawn(function()
-        task.wait(2)
-        hopServer()
+        task.wait(1.5)
+        local okKick = pcall(function() LocalPlayer:Kick("ทำเควสเสร็จ 1 รอบ ออกจากเซิร์ฟเวอร์เพื่อเข้าใหม่") end)
+        if not okKick then hopServer() end
         task.wait(15)
         Config.AutoMission = true -- teleport did not happen; resume farming
         hopping = false
     end)
 end))
-bindToggle(SecWiggle, "HopAfterQuest", "ทำเควสเสร็จ 1 อัน แล้วย้ายเซิร์ฟเวอร์",
-    "เควสสำเร็จแล้วย้ายไปเซิร์ฟเวอร์อื่นทันที (ต้องเปิดทำภารกิจอัตโนมัติด้วย) สวิตช์นี้จำค่าไว้ ไม่ต้องเปิดใหม่")
+bindToggle(SecWiggle, "HopAfterQuest", "ทำเควสเสร็จ 1 อัน แล้วเตะตัวเองออก",
+    "เควสสำเร็จแล้วไม่รับเควสต่อ เตะตัวเองออกจากเซิร์ฟเวอร์ทันที (ต้องเปิดทำภารกิจอัตโนมัติด้วย) ต้องเข้าเกมใหม่เอง หรือใช้ auto rejoin ของ executor")
 SecWiggle:Button({
     Name = "ย้ายเซิร์ฟเวอร์ตอนนี้",
     Desc = "ทดสอบย้ายเซิร์ฟเวอร์ทันที",
