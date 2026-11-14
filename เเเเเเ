@@ -1977,7 +1977,7 @@ end
 local UI = {
     Visible = false,
     Frost = tonumber(saved.Frost) or 6,
-    TintAlpha = tonumber(saved.TintAlpha) or 0.18,
+    TintAlpha = 0, -- FIX: opaque black background; ignore old saved glass transparency
     Parallax = saved.Parallax ~= false,
     ToggleKey = (type(saved.ToggleKey) == "string" and Enum.KeyCode:FromName(saved.ToggleKey)) or CONFIG.ToggleKey,
     -- Force the requested startup theme; do not let an older saved theme override it.
@@ -2077,7 +2077,7 @@ local function makeGlass(parent, opts)
     surface.Size = UDim2.new(1, 0, 1, 0)
     surface.Position = UDim2.new(0, 0, 0, 0)
     surface.BackgroundColor3 = Color3.fromRGB(13, 17, 27)
-    surface.BackgroundTransparency = UI.TintAlpha
+    surface.BackgroundTransparency = 0
     surface.BorderSizePixel = 0
     surface.Active = true -- sinks clicks so they never reach the game behind the glass
     surface.Parent = root
@@ -4224,7 +4224,7 @@ function UI:Toggle(targetState)
             slab.Root.Position = UDim2.new(slab.Base.X.Scale, slab.Base.X.Offset + startOffset.X, slab.Base.Y.Scale, slab.Base.Y.Offset + startOffset.Y)
             slab.Root.Rotation = rotSign * 14
             slab.Scale.Scale = 0.90
-            slab.Surface.BackgroundTransparency = UI.TintAlpha
+            slab.Surface.BackgroundTransparency = 0
             for _, layer in ipairs(slab.Layers) do
                 layer.Visible = true
             end
@@ -4504,19 +4504,19 @@ settingsSection:Slider({
 })
 
 settingsSection:Slider({
-    Name = "ความโปร่งใสกระจก (GLASS)",
-    Min = 5,
-    Max = 70,
+    Name = "พื้นหลังสีดำทึบ (OPAQUE BLACK)",
+    Min = 0,
+    Max = 0,
     Step = 1,
-    Default = math.floor(UI.TintAlpha * 100 + 0.5),
+    Default = 0,
     Suffix = "%",
-    Callback = function(val)
-        UI.TintAlpha = val / 100
-        saveSettings()
+    Callback = function(_)
+        UI.TintAlpha = 0
         for _, surf in ipairs(allSurfaces) do
-            surf.BackgroundTransparency = UI.TintAlpha
+            if surf and surf.Parent then surf.BackgroundTransparency = 0 end
         end
-        UI:SetStatus("ปรับระดับความเข้มกระจกเป็น: " .. val .. "%")
+        saveSettings()
+        UI:SetStatus("ล็อกพื้นหลังเป็นสีดำทึบแล้ว")
     end,
 })
 
@@ -5090,125 +5090,254 @@ do
     hudGui.IgnoreGuiInset = true
     hudGui.DisplayOrder = 9998
     hudGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    local okParent = pcall(function() hudGui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
-    if not okParent or not hudGui.Parent then hudGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    -- Use one stable parent and remove any HUD left by an earlier script run.
+    local hudParent
+    local okParent = pcall(function() hudParent = (gethui and gethui()) or game:GetService("CoreGui") end)
+    if not okParent or not hudParent then hudParent = LocalPlayer:WaitForChild("PlayerGui") end
+    for _, oldHud in ipairs(hudParent:GetChildren()) do
+        if oldHud.Name == "TwoK_RaycityMiniHud" then
+            pcall(function() oldHud:Destroy() end)
+        end
+    end
+    hudGui.Parent = hudParent
     onCleanup(function() hudGui:Destroy() end)
+
+    -- ── NEON GLASS HUD (car-banner style) ─────────────────────────────────────
+    -- Optional: put a car picture here, e.g. "rbxassetid://123456789" (or a
+    -- getcustomasset(...) path). Left empty = neon speed-line banner only.
+    local CAR_IMAGE = ""
+
+    local CYAN      = Color3.fromRGB(34, 211, 255)
+    local CYAN_SOFT = Color3.fromRGB(70, 170, 235)
+    local GREEN     = Color3.fromRGB(63, 255, 120)
+    local RED       = Color3.fromRGB(255, 96, 96)
 
     local panel = Instance.new("Frame")
     panel.Name = "Panel"
     panel.AnchorPoint = Vector2.new(0, 0)
-    panel.Position = UDim2.new(0.5, -185, 0, 150)
-    panel.Size = UDim2.fromOffset(370, 146)
-    panel.BackgroundColor3 = Color3.fromRGB(9, 12, 19)
-    panel.BackgroundTransparency = 0.08
+    panel.Position = UDim2.new(0.5, -220, 0, 150)
+    panel.Size = UDim2.fromOffset(440, 188)
+    panel.BackgroundColor3 = Color3.fromRGB(4, 8, 16)
+    panel.BackgroundTransparency = 0
     panel.BorderSizePixel = 0
+    panel.ClipsDescendants = true
     panel.Visible = true
     panel.Active = true
     panel.Parent = hudGui
-    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 16)
+    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 18)
 
     local stroke = Instance.new("UIStroke", panel)
-    stroke.Color = Color3.fromRGB(45, 155, 255)
-    stroke.Transparency = 0.12
-    stroke.Thickness = 1.8
+    stroke.Color = CYAN
+    stroke.Transparency = 0.08
+    stroke.Thickness = 2
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
     local grad = Instance.new("UIGradient", panel)
     grad.Rotation = 90
     grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 23, 35)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 7, 12)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(8, 22, 40)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(4, 10, 20)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(2, 5, 10)),
     })
-    grad.Transparency = NumberSequence.new(0.04)
 
-    local accent = Instance.new("Frame")
-    accent.Name = "AccentLine"
-    accent.BorderSizePixel = 0
-    accent.BackgroundColor3 = Color3.fromRGB(0, 174, 255)
-    accent.Size = UDim2.new(1, -32, 0, 2)
-    accent.Position = UDim2.fromOffset(16, 39)
-    accent.Parent = panel
-    Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
+    -- right-hand banner: neon glow + speed lines (+ optional car image)
+    local banner = Instance.new("Frame")
+    banner.Name = "Banner"
+    banner.BackgroundTransparency = 1
+    banner.ClipsDescendants = true
+    banner.Position = UDim2.fromOffset(170, 0)
+    banner.Size = UDim2.fromOffset(270, 96)
+    banner.ZIndex = 1
+    banner.Parent = panel
 
-    local pad = Instance.new("UIPadding", panel)
-    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 16), UDim.new(0, 16)
-    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 12), UDim.new(0, 10)
+    local glow = Instance.new("Frame")
+    glow.BorderSizePixel = 0
+    glow.BackgroundColor3 = Color3.fromRGB(20, 120, 220)
+    glow.Size = UDim2.fromScale(1, 1)
+    glow.ZIndex = 1
+    glow.Parent = banner
+    local glowGrad = Instance.new("UIGradient", glow)
+    glowGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.6, 0.82),
+        NumberSequenceKeypoint.new(1, 0.6),
+    })
 
+    local streaks = {
+        { y = 52, w = 220, h = 3, a = 0.15 },
+        { y = 62, w = 170, h = 2, a = 0.35 },
+        { y = 72, w = 240, h = 2, a = 0.5 },
+        { y = 40, w = 130, h = 2, a = 0.55 },
+    }
+    for _, s in ipairs(streaks) do
+        local line = Instance.new("Frame")
+        line.BorderSizePixel = 0
+        line.BackgroundColor3 = CYAN
+        line.AnchorPoint = Vector2.new(1, 0.5)
+        line.Position = UDim2.new(1, 0, 0, s.y)
+        line.Size = UDim2.fromOffset(s.w, s.h)
+        line.Rotation = -8
+        line.ZIndex = 2
+        line.Parent = banner
+        Instance.new("UICorner", line).CornerRadius = UDim.new(1, 0)
+        local lg = Instance.new("UIGradient", line)
+        lg.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(1, s.a),
+        })
+    end
+
+    if CAR_IMAGE ~= "" then
+        local car = Instance.new("ImageLabel")
+        car.Name = "Car"
+        car.BackgroundTransparency = 1
+        car.Image = CAR_IMAGE
+        car.ScaleType = Enum.ScaleType.Fit
+        car.AnchorPoint = Vector2.new(1, 0)
+        car.Position = UDim2.new(1, -4, 0, 6)
+        car.Size = UDim2.fromOffset(190, 80)
+        car.ZIndex = 3
+        car.Parent = banner
+    end
+
+    -- header: emblem · title · LIVE pill
     local emblem = Instance.new("TextLabel")
     emblem.Name = "Emblem"
-    emblem.BackgroundColor3 = Color3.fromRGB(13, 55, 91)
-    emblem.BackgroundTransparency = 0.08
+    emblem.BackgroundColor3 = Color3.fromRGB(6, 22, 40)
     emblem.BorderSizePixel = 0
-    emblem.Position = UDim2.fromOffset(0, 0)
-    emblem.Size = UDim2.fromOffset(28, 25)
+    emblem.Position = UDim2.fromOffset(14, 12)
+    emblem.Size = UDim2.fromOffset(26, 26)
     emblem.Font = Enum.Font.GothamBlack
-    emblem.Text = "✦"
-    emblem.TextSize = 18
-    emblem.TextColor3 = Color3.fromRGB(113, 204, 255)
+    emblem.Text = "0"
+    emblem.TextSize = 15
+    emblem.TextColor3 = CYAN
+    emblem.ZIndex = 5
     emblem.Parent = panel
     Instance.new("UICorner", emblem).CornerRadius = UDim.new(0, 7)
+    local emStroke = Instance.new("UIStroke", emblem)
+    emStroke.Color = CYAN
+    emStroke.Thickness = 2
 
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
-    title.Position = UDim2.fromOffset(36, 0)
-    title.Size = UDim2.new(1, -144, 0, 24)
+    title.Position = UDim2.fromOffset(50, 12)
+    title.Size = UDim2.fromOffset(250, 26)
     title.Font = Enum.Font.GothamBold
-    title.TextSize = 16
+    title.TextSize = 13
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextColor3 = Color3.fromRGB(173, 218, 255)
-    title.Text = "MORKKKKKKKKKKKKK"
+    title.TextColor3 = Color3.fromRGB(225, 240, 255)
+    title.Text = "KORAKIT X  /  MORK PREMIUM HUD"
+    title.ZIndex = 5
     title.Parent = panel
 
     local status = Instance.new("TextLabel")
     status.Name = "LiveStatus"
     status.AnchorPoint = Vector2.new(1, 0)
-    status.Position = UDim2.new(1, 0, 0, 1)
-    status.Size = UDim2.fromOffset(82, 22)
-    status.BackgroundColor3 = Color3.fromRGB(12, 67, 49)
-    status.BackgroundTransparency = 0.04
+    status.Position = UDim2.new(1, -14, 0, 14)
+    status.Size = UDim2.fromOffset(62, 22)
+    status.BackgroundColor3 = Color3.fromRGB(4, 40, 28)
     status.BorderSizePixel = 0
     status.Font = Enum.Font.GothamBold
     status.Text = "● LIVE"
     status.TextSize = 11
-    status.TextColor3 = Color3.fromRGB(117, 255, 184)
+    status.TextColor3 = GREEN
+    status.ZIndex = 5
     status.Parent = panel
     Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
+    local stStroke = Instance.new("UIStroke", status)
+    stStroke.Color = GREEN
+    stStroke.Transparency = 0.45
+    stStroke.Thickness = 1.2
 
+    -- two neon stat cards
     local rows = {}
-    local labels = { "เวลารัน", "เงินที่เพิ่มมา" }
+    local labels = { "SESSION TIME", "MONEY EARNED" }
+    local icons  = { "⏱", "💰" }
+    local values = { "00:00:00", "+0" }
     for i, name in ipairs(labels) do
-        local key = Instance.new("TextLabel")
-        key.BackgroundTransparency = 1
-        local rowBg = Instance.new("Frame")
-        rowBg.Name = "InfoRow" .. i
-        rowBg.Position = UDim2.fromOffset(-4, 47 + (i - 1) * 38)
-        rowBg.Size = UDim2.new(1, 8, 0, 32)
-        rowBg.BackgroundColor3 = Color3.fromRGB(22, 29, 43)
-        rowBg.BackgroundTransparency = 0.18
-        rowBg.BorderSizePixel = 0
-        rowBg.Parent = panel
-        Instance.new("UICorner", rowBg).CornerRadius = UDim.new(0, 9)
+        local card = Instance.new("Frame")
+        card.Name = "GlassStatCard" .. i
+        card.Position = UDim2.fromOffset(14 + (i - 1) * 208, 52)
+        card.Size = UDim2.fromOffset(200, 122)
+        card.BackgroundColor3 = Color3.fromRGB(2, 6, 12)
+        card.BackgroundTransparency = 0.05
+        card.BorderSizePixel = 0
+        card.ClipsDescendants = true
+        card.ZIndex = 4
+        card.Parent = panel
+        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
 
-        key.Position = UDim2.fromOffset(8, 52 + (i - 1) * 38)
-        key.Size = UDim2.new(0.5, -8, 0, 22)
-        key.Font = Enum.Font.GothamMedium
-        key.TextSize = 14
+        local cg = Instance.new("UIGradient", card)
+        cg.Rotation = 90
+        cg.Color = ColorSequence.new(Color3.fromRGB(8, 20, 36), Color3.fromRGB(1, 4, 8))
+
+        local cardStroke = Instance.new("UIStroke", card)
+        cardStroke.Color = CYAN_SOFT
+        cardStroke.Transparency = 0.15
+        cardStroke.Thickness = 1.6
+
+        -- icon in an outlined circle
+        local ico = Instance.new("TextLabel")
+        ico.BackgroundColor3 = Color3.fromRGB(8, 28, 50)
+        ico.BorderSizePixel = 0
+        ico.Position = UDim2.fromOffset(12, 12)
+        ico.Size = UDim2.fromOffset(24, 24)
+        ico.Font = Enum.Font.GothamBold
+        ico.Text = icons[i]
+        ico.TextSize = 14
+        ico.TextColor3 = Color3.fromRGB(255, 255, 255)
+        ico.ZIndex = 5
+        ico.Parent = card
+        Instance.new("UICorner", ico).CornerRadius = UDim.new(1, 0)
+        local icoStroke = Instance.new("UIStroke", ico)
+        icoStroke.Color = CYAN
+        icoStroke.Transparency = 0.3
+        icoStroke.Thickness = 1.2
+
+        local key = Instance.new("TextLabel")
+        key.Name = "Label"
+        key.BackgroundTransparency = 1
+        key.Position = UDim2.fromOffset(44, 12)
+        key.Size = UDim2.new(1, -52, 0, 24)
+        key.Font = Enum.Font.GothamBold
+        key.TextSize = 11
         key.TextXAlignment = Enum.TextXAlignment.Left
-        key.TextColor3 = Color3.fromRGB(169, 183, 204)
+        key.TextColor3 = Color3.fromRGB(190, 215, 240)
         key.Text = name
-        key.Parent = panel
-        local val = key:Clone()
-        val.Position = UDim2.new(0.5, 0, 0, 52 + (i - 1) * 38)
-        val.Size = UDim2.new(0.5, -8, 0, 22)
-        val.TextXAlignment = Enum.TextXAlignment.Right
-        val.Font = Enum.Font.GothamBold
-        val.TextSize = 16
-        val.TextColor3 = (i == 2) and Color3.fromRGB(104, 235, 157) or Color3.fromRGB(239, 245, 255)
-        val.Text = "-"
-        val.Parent = panel
+        key.ZIndex = 5
+        key.Parent = card
+
+        local val = Instance.new("TextLabel")
+        val.Name = "Value"
+        val.BackgroundTransparency = 1
+        val.Position = UDim2.fromOffset(12, 46)
+        val.Size = UDim2.new(1, -24, 0, 56)
+        val.Font = Enum.Font.GothamBlack
+        val.TextSize = 36
+        val.TextScaled = false
+        val.TextXAlignment = Enum.TextXAlignment.Left
+        val.TextColor3 = (i == 2) and GREEN or Color3.fromRGB(255, 255, 255)
+        val.Text = values[i]
+        val.ZIndex = 5
+        val.Parent = card
         rows[i] = val
+
+        -- slanted corner stripes (bottom-right)
+        for k = 0, 2 do
+            local stripe = Instance.new("Frame")
+            stripe.BorderSizePixel = 0
+            stripe.BackgroundColor3 = CYAN
+            stripe.BackgroundTransparency = 0.15 + k * 0.2
+            stripe.AnchorPoint = Vector2.new(0.5, 0.5)
+            stripe.Position = UDim2.new(1, -30 + k * 8, 1, -9)
+            stripe.Size = UDim2.fromOffset(3, 13)
+            stripe.Rotation = 40
+            stripe.ZIndex = 5
+            stripe.Parent = card
+        end
     end
 
-    -- size: UIScale driven by the − / + buttons (and the mouse wheel over the panel)
+    -- size: UIScale driven by the grip (and the mouse wheel over the panel)
     local scale = Instance.new("UIScale")
     scale.Scale = math.clamp(tonumber(Config.HudScale) or 1, 0.6, 2.5)
     scale.Parent = panel
@@ -5218,25 +5347,22 @@ do
         Config.HudScale = v
         saveConfig()
     end
-    -- bottom-right grip: drag to resize (width follows the pointer)
+
+    -- invisible resize grip in the bottom-right corner
     local grip = Instance.new("TextButton")
     grip.Name = "ResizeGrip"
     grip.AnchorPoint = Vector2.new(1, 1)
-    grip.Position = UDim2.new(1, 2, 1, 2)
-    grip.Size = UDim2.fromOffset(16, 16)
+    grip.Position = UDim2.new(1, 0, 1, 0)
+    grip.Size = UDim2.fromOffset(18, 18)
     grip.BackgroundTransparency = 1
     grip.AutoButtonColor = false
-    grip.Font = Enum.Font.GothamBold
-    grip.TextSize = 14
-    grip.TextColor3 = Color3.fromRGB(186, 198, 220)
-    grip.TextTransparency = 0.3
-    grip.Text = "◢"
+    grip.Text = ""
+    grip.ZIndex = 10
     grip.Parent = panel
     local resizing, rsStart, rsScale
     trackConn(grip.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             resizing, rsStart, rsScale = true, input.Position, scale.Scale
-            grip.TextTransparency = 0
         end
     end))
     trackConn(game:GetService("UserInputService").InputChanged:Connect(function(input)
@@ -5250,7 +5376,6 @@ do
     trackConn(game:GetService("UserInputService").InputEnded:Connect(function(input)
         if resizing and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
             resizing = false
-            grip.TextTransparency = 0.3
             setScale(scale.Scale)
         end
     end))
@@ -5280,7 +5405,7 @@ do
         end
     end))
 
-    -- Keep the compact status HUD visible and refresh its live values.
+    -- live values
     task.spawn(function()
         while alive() do
             pcall(function()
@@ -5292,9 +5417,7 @@ do
                 panel.Visible = true
                 rows[1].Text = fmtTime(elapsed)
                 rows[2].Text = (gained >= 0 and "+" or "-") .. fmtNum(math.abs(gained))
-                rows[2].TextColor3 = gained >= 0
-                    and Color3.fromRGB(93, 220, 151)
-                    or Color3.fromRGB(255, 112, 112)
+                rows[2].TextColor3 = gained >= 0 and GREEN or RED
             end)
             task.wait(0.5)
         end
