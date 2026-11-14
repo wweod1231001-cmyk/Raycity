@@ -119,6 +119,7 @@ local Config = {
     RestAway = true, -- drive somewhere else while waiting, then come back for the next quest
     RestPos = "", -- saved rest spot "x,y,z" (empty = pick another known NPC spot)
     MacroPick = "", -- recorded macro that "play macro" uses
+    NoGameAutoDrive = true, -- never call the game's AutoDrive (no "ขับอัตโนมัติ" banner); steer with our own inputs
 }
 local NO_PERSIST = { AutoMission = true, AutoCoin = true }
 local CFG_DIR, CFG_FILE = "KORAKIT XScript_Raycity", "KORAKIT XScript_Raycity/config.json"
@@ -452,7 +453,7 @@ end
 local Macro = { recording = false, pts = {}, playing = false }
 local function adGo(dest)
     -- while a macro is recorded / played the game's AutoDrive (and its banner) stays off
-    if Macro.recording or Macro.playing then return false end
+    if Config.NoGameAutoDrive or Macro.recording or Macro.playing then return false end
     if not ADState then return false end
     adStop()
     ADState.pending = { dest = dest }
@@ -547,7 +548,7 @@ end
 local function driveNear(pos, radius, stopCond, keepGoing, rolling)
     local hull = getPart("Hull")
     if not hull then return false end
-    if flat(pos, hull.Position) > 60 then
+    if not Config.NoGameAutoDrive and flat(pos, hull.Position) > 60 then
         adGo(pos)
         local t0 = os.clock()
         -- progress watchdog: AutoDrive keeps warping at roadblocks forever
@@ -574,7 +575,8 @@ local function driveNear(pos, radius, stopCond, keepGoing, rolling)
     if not alive() or (keepGoing and not keepGoing()) then return false end
     if stopCond and stopCond() then return true end
     local dist = flat(pos, hull.Position)
-    return approach(function() return pos end, radius, 3 + dist / 12, stopCond, rolling)
+    local maxT = Config.NoGameAutoDrive and math.min(90, 8 + dist / 6) or (3 + dist / 12)
+    return approach(function() return pos end, radius, maxT, stopCond, rolling)
 end
 
 -- ── 4b. SPEED: auto boost + faster corners ───────────────────────────────────
@@ -781,7 +783,7 @@ local function coinStep(keepGoing)
     local function gone() return best.eatT ~= nil or best.dead == true end
     local res
     local hullNow = getPart("Hull")
-    if hullNow and flat(best.base, hullNow.Position) > 70 then
+    if hullNow and not Config.NoGameAutoDrive and flat(best.base, hullNow.Position) > 70 then
         -- long legs on the road network, stopping short so the finish is precise
         adGo(best.base)
         local t0 = os.clock()
@@ -1460,7 +1462,9 @@ followMission = function(title, keepGoing)
                 if AutoDrive.C and stockMaxSpeed then
                     AutoDrive.C.maxSpeed = math.max(stockMaxSpeed, 200 / 3.6)
                 end
-                if d > 70 then
+                if d > 70 and Config.NoGameAutoDrive then
+                    approach(function() return tp end, 60, 1.5, function() return missionResult ~= nil or not keepGoing() end, true)
+                elseif d > 70 then
                     if not chaseAt or flat(tp, chaseAt) > 40 or not adActive() then
                         chaseAt = tp
                         adGo(tp)
@@ -1545,6 +1549,9 @@ followMission = function(title, keepGoing)
             end
             clearIn()
             curVer = nil
+        elseif dest and Config.NoGameAutoDrive then
+            -- own steering toward the guide point; hands over to the close-range branch within 45
+            approach(function() return dest end, 40, 4, function() return missionResult ~= nil or not keepGoing() end, true)
         elseif dest and (ver ~= curVer or not adActive()) then
             curVer = ver
             adGo(dest)
@@ -4873,6 +4880,13 @@ Widgets.QuestDelay = SecMission:Slider({
         saveConfig()
     end,
 })
+bindToggle(SecMission, "NoGameAutoDrive", "ไม่ใช้ AutoDrive ของเกม (ขับเอง)",
+    "ไม่เรียกระบบขับอัตโนมัติของเกม (แถบ ขับอัตโนมัติ จะไม่ขึ้น) สคริปต์ขับเองตรง ๆ ไปหาเป้าหมาย อาจติดสิ่งกีดขวางบ่อยกว่า", function(v)
+        if v then
+            adStop()
+            clearIn()
+        end
+    end)
 bindToggle(SecMission, "RestAway", "ไปรอที่อื่นระหว่างรอเควส",
     "ทำเควสเสร็จแล้วขับไปจอดที่จุดพัก พอครบเวลาก็ขับกลับมารับเควสต่อ")
 SecMission:Button({
