@@ -5097,8 +5097,8 @@ do
     local panel = Instance.new("Frame")
     panel.Name = "Panel"
     panel.AnchorPoint = Vector2.new(0, 0)
-    panel.Position = UDim2.new(0.5, -170, 0, 150)
-    panel.Size = UDim2.fromOffset(340, 126)
+    panel.Position = UDim2.new(0.5, -185, 0, 150)
+    panel.Size = UDim2.fromOffset(370, 146)
     panel.BackgroundColor3 = Color3.fromRGB(9, 12, 19)
     panel.BackgroundTransparency = 0.08
     panel.BorderSizePixel = 0
@@ -5108,9 +5108,9 @@ do
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 16)
 
     local stroke = Instance.new("UIStroke", panel)
-    stroke.Color = Color3.fromRGB(83, 151, 255)
-    stroke.Transparency = 0.48
-    stroke.Thickness = 1.25
+    stroke.Color = Color3.fromRGB(45, 155, 255)
+    stroke.Transparency = 0.12
+    stroke.Thickness = 1.8
 
     local grad = Instance.new("UIGradient", panel)
     grad.Rotation = 90
@@ -5123,9 +5123,9 @@ do
     local accent = Instance.new("Frame")
     accent.Name = "AccentLine"
     accent.BorderSizePixel = 0
-    accent.BackgroundColor3 = Color3.fromRGB(75, 157, 255)
+    accent.BackgroundColor3 = Color3.fromRGB(0, 174, 255)
     accent.Size = UDim2.new(1, -32, 0, 2)
-    accent.Position = UDim2.fromOffset(16, 37)
+    accent.Position = UDim2.fromOffset(16, 39)
     accent.Parent = panel
     Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
 
@@ -5133,23 +5133,63 @@ do
     pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 16), UDim.new(0, 16)
     pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 12), UDim.new(0, 10)
 
+    local emblem = Instance.new("TextLabel")
+    emblem.Name = "Emblem"
+    emblem.BackgroundColor3 = Color3.fromRGB(13, 55, 91)
+    emblem.BackgroundTransparency = 0.08
+    emblem.BorderSizePixel = 0
+    emblem.Position = UDim2.fromOffset(0, 0)
+    emblem.Size = UDim2.fromOffset(28, 25)
+    emblem.Font = Enum.Font.GothamBlack
+    emblem.Text = "✦"
+    emblem.TextSize = 18
+    emblem.TextColor3 = Color3.fromRGB(113, 204, 255)
+    emblem.Parent = panel
+    Instance.new("UICorner", emblem).CornerRadius = UDim.new(0, 7)
+
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
-    title.Size = UDim2.new(1, -8, 0, 22)
+    title.Position = UDim2.fromOffset(36, 0)
+    title.Size = UDim2.new(1, -144, 0, 24)
     title.Font = Enum.Font.GothamBold
-    title.TextSize = 15
+    title.TextSize = 16
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextColor3 = Color3.fromRGB(151, 199, 255)
+    title.TextColor3 = Color3.fromRGB(173, 218, 255)
     title.Text = "MORKKKKKKKKKKKKK"
     title.Parent = panel
+
+    local status = Instance.new("TextLabel")
+    status.Name = "LiveStatus"
+    status.AnchorPoint = Vector2.new(1, 0)
+    status.Position = UDim2.new(1, 0, 0, 1)
+    status.Size = UDim2.fromOffset(82, 22)
+    status.BackgroundColor3 = Color3.fromRGB(12, 67, 49)
+    status.BackgroundTransparency = 0.04
+    status.BorderSizePixel = 0
+    status.Font = Enum.Font.GothamBold
+    status.Text = "● LIVE"
+    status.TextSize = 11
+    status.TextColor3 = Color3.fromRGB(117, 255, 184)
+    status.Parent = panel
+    Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
 
     local rows = {}
     local labels = { "เวลารัน", "เงินที่เพิ่มมา" }
     for i, name in ipairs(labels) do
         local key = Instance.new("TextLabel")
         key.BackgroundTransparency = 1
-        key.Position = UDim2.fromOffset(0, 48 + (i - 1) * 30)
-        key.Size = UDim2.new(0.5, 0, 0, 22)
+        local rowBg = Instance.new("Frame")
+        rowBg.Name = "InfoRow" .. i
+        rowBg.Position = UDim2.fromOffset(-4, 47 + (i - 1) * 38)
+        rowBg.Size = UDim2.new(1, 8, 0, 32)
+        rowBg.BackgroundColor3 = Color3.fromRGB(22, 29, 43)
+        rowBg.BackgroundTransparency = 0.18
+        rowBg.BorderSizePixel = 0
+        rowBg.Parent = panel
+        Instance.new("UICorner", rowBg).CornerRadius = UDim.new(0, 9)
+
+        key.Position = UDim2.fromOffset(8, 52 + (i - 1) * 38)
+        key.Size = UDim2.new(0.5, -8, 0, 22)
         key.Font = Enum.Font.GothamMedium
         key.TextSize = 14
         key.TextXAlignment = Enum.TextXAlignment.Left
@@ -5157,12 +5197,12 @@ do
         key.Text = name
         key.Parent = panel
         local val = key:Clone()
-        val.Position = UDim2.new(0.5, 0, 0, 48 + (i - 1) * 30)
-        val.Size = UDim2.new(0.5, 0, 0, 22)
+        val.Position = UDim2.new(0.5, 0, 0, 52 + (i - 1) * 38)
+        val.Size = UDim2.new(0.5, -8, 0, 22)
         val.TextXAlignment = Enum.TextXAlignment.Right
         val.Font = Enum.Font.GothamBold
         val.TextSize = 16
-        val.TextColor3 = Color3.fromRGB(239, 245, 255)
+        val.TextColor3 = (i == 2) and Color3.fromRGB(104, 235, 157) or Color3.fromRGB(239, 245, 255)
         val.Text = "-"
         val.Parent = panel
         rows[i] = val
@@ -5182,7 +5222,7 @@ do
     local grip = Instance.new("TextButton")
     grip.Name = "ResizeGrip"
     grip.AnchorPoint = Vector2.new(1, 1)
-    grip.Position = UDim2.new(1, 8, 1, 6)
+    grip.Position = UDim2.new(1, 2, 1, 2)
     grip.Size = UDim2.fromOffset(16, 16)
     grip.BackgroundTransparency = 1
     grip.AutoButtonColor = false
