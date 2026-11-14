@@ -449,7 +449,10 @@ local function adActive()
     local ok, v = pcall(AutoDrive.isActive)
     return ok and v
 end
+local Macro = { recording = false, pts = {}, playing = false }
 local function adGo(dest)
+    -- while a macro is recorded / played the game's AutoDrive (and its banner) stays off
+    if Macro.recording or Macro.playing then return false end
     if not ADState then return false end
     adStop()
     ADState.pending = { dest = dest }
@@ -626,7 +629,7 @@ task.spawn(function()
                 local okSp, sp = pcall(D.sp)
                 sp = okSp and tonumber(sp) or 0
                 -- only on fast straight stretches, keeping some SP in reserve
-                if kmh > 60 and cap >= 40 and sp >= (tonumber(Config.BoostKeepSP) or 20) then
+                if kmh > 60 and cap >= 40 and sp >= math.max(tonumber(Config.BoostKeepSP) or 20, 50) then -- the game refuses boost below 50 SP and prints a warning
                     local fn = findBoostFn()
                     if fn then pcall(fn) end
                 end
@@ -1181,7 +1184,6 @@ end
 -- so it does not use the game's AutoDrive for the macro itself.
 local MACRO_DIR = CFG_DIR .. "/macros"
 local MACRO_NONE = "(ไม่ใช้)"
-local Macro = { recording = false, pts = {}, playing = false }
 onCleanup(function() Macro.recording = false end)
 
 local function macroList()
@@ -1273,9 +1275,10 @@ local function macroPlay(pts, keepGoing, tick)
         local hull = getPart("Hull")
         if not hull then return false end
         -- get to the start of the route first
-        if flat(pt(1), hull.Position) > 25 then
-            local r = approach(function() return pt(1) end, 20, 25, stop)
-            if r ~= true and go() then driveNear(pt(1), 20, stop, keepGoing) end
+        local d0 = flat(pt(1), hull.Position)
+        if d0 > 25 then
+            local r = approach(function() return pt(1) end, 20, math.min(60, 6 + d0 / 8), stop)
+            if r ~= true then return false end
         end
         local fails, i = 0, 2
         while i <= #pts and go() do
