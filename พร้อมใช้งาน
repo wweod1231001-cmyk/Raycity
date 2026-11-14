@@ -5087,10 +5087,10 @@ do
     end
 
     local C = {
-        bg = Color3.fromRGB(0, 0, 0),
-        top = Color3.fromRGB(0, 0, 0),
-        card = Color3.fromRGB(5, 5, 7),
-        card2 = Color3.fromRGB(5, 5, 7),
+        bg = Color3.fromRGB(8, 48, 105),
+        top = Color3.fromRGB(10, 65, 135),
+        card = Color3.fromRGB(9, 57, 119),
+        card2 = Color3.fromRGB(7, 70, 139),
         cyan = Color3.fromRGB(65, 222, 255),
         purple = Color3.fromRGB(166, 111, 255),
         white = Color3.fromRGB(241, 247, 255),
@@ -5130,9 +5130,9 @@ do
     local panelGrad = Instance.new("UIGradient", panel)
     panelGrad.Rotation = 25
     panelGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
-        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(0, 0, 0)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(13, 86, 166)),
+        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(7, 52, 112)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 35, 82)),
     })
 
     local glow = Instance.new("Frame")
@@ -5251,8 +5251,8 @@ do
         local cardGrad = Instance.new("UIGradient", card)
         cardGrad.Rotation = 90
         cardGrad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(8, 8, 10)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(15, 91, 166)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 43, 95)),
         })
 
         local icon = Instance.new("TextLabel")
@@ -5261,7 +5261,7 @@ do
         icon.Size = UDim2.fromOffset(25, 22)
         icon.Font = Enum.Font.GothamBold
         icon.TextSize = 16
-        icon.Text = i == 1 and "⏱️" or "🪙"
+        icon.Text = i == 1 and "⏱️" or "💰"
         icon.Parent = card
 
         local key = Instance.new("TextLabel")
