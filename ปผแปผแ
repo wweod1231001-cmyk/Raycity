@@ -5102,11 +5102,7 @@ do
     hudGui.Parent = hudParent
     onCleanup(function() hudGui:Destroy() end)
 
-    -- ── NEON GLASS HUD (car-banner style) ─────────────────────────────────────
-    -- Optional: put a car picture here, e.g. "rbxassetid://123456789" (or a
-    -- getcustomasset(...) path). Left empty = neon speed-line banner only.
-    local CAR_IMAGE = ""
-
+    -- ── NEON HUD (pure black, running blue light frame) ─────────────────────────────────────
     local CYAN      = Color3.fromRGB(34, 211, 255)
     local CYAN_SOFT = Color3.fromRGB(70, 170, 235)
     local GREEN     = Color3.fromRGB(63, 255, 120)
@@ -5117,7 +5113,7 @@ do
     panel.AnchorPoint = Vector2.new(0, 0)
     panel.Position = UDim2.new(0.5, -220, 0, 150)
     panel.Size = UDim2.fromOffset(440, 188)
-    panel.BackgroundColor3 = Color3.fromRGB(4, 8, 16)
+    panel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     panel.BackgroundTransparency = 0
     panel.BorderSizePixel = 0
     panel.ClipsDescendants = true
@@ -5132,78 +5128,10 @@ do
     stroke.Thickness = 2
     stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
-    local grad = Instance.new("UIGradient", panel)
-    grad.Rotation = 90
-    grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(8, 22, 40)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(4, 10, 20)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(2, 5, 10)),
-    })
-
-    -- right-hand banner: neon glow + speed lines (+ optional car image)
-    local banner = Instance.new("Frame")
-    banner.Name = "Banner"
-    banner.BackgroundTransparency = 1
-    banner.ClipsDescendants = true
-    banner.Position = UDim2.fromOffset(170, 0)
-    banner.Size = UDim2.fromOffset(270, 96)
-    banner.ZIndex = 1
-    banner.Parent = panel
-
-    local glow = Instance.new("Frame")
-    glow.BorderSizePixel = 0
-    glow.BackgroundColor3 = Color3.fromRGB(20, 120, 220)
-    glow.Size = UDim2.fromScale(1, 1)
-    glow.ZIndex = 1
-    glow.Parent = banner
-    local glowGrad = Instance.new("UIGradient", glow)
-    glowGrad.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 1),
-        NumberSequenceKeypoint.new(0.6, 0.82),
-        NumberSequenceKeypoint.new(1, 0.6),
-    })
-
-    local streaks = {
-        { y = 52, w = 220, h = 3, a = 0.15 },
-        { y = 62, w = 170, h = 2, a = 0.35 },
-        { y = 72, w = 240, h = 2, a = 0.5 },
-        { y = 40, w = 130, h = 2, a = 0.55 },
-    }
-    for _, s in ipairs(streaks) do
-        local line = Instance.new("Frame")
-        line.BorderSizePixel = 0
-        line.BackgroundColor3 = CYAN
-        line.AnchorPoint = Vector2.new(1, 0.5)
-        line.Position = UDim2.new(1, 0, 0, s.y)
-        line.Size = UDim2.fromOffset(s.w, s.h)
-        line.Rotation = -8
-        line.ZIndex = 2
-        line.Parent = banner
-        Instance.new("UICorner", line).CornerRadius = UDim.new(1, 0)
-        local lg = Instance.new("UIGradient", line)
-        lg.Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 1),
-            NumberSequenceKeypoint.new(1, s.a),
-        })
-    end
-
-    if CAR_IMAGE ~= "" then
-        local car = Instance.new("ImageLabel")
-        car.Name = "Car"
-        car.BackgroundTransparency = 1
-        car.Image = CAR_IMAGE
-        car.ScaleType = Enum.ScaleType.Fit
-        car.AnchorPoint = Vector2.new(1, 0)
-        car.Position = UDim2.new(1, -4, 0, 6)
-        car.Size = UDim2.fromOffset(190, 80)
-        car.ZIndex = 3
-        car.Parent = banner
-    end
-
     -- header: emblem · title · LIVE pill
     local emblem = Instance.new("TextLabel")
     emblem.Name = "Emblem"
-    emblem.BackgroundColor3 = Color3.fromRGB(6, 22, 40)
+    emblem.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     emblem.BorderSizePixel = 0
     emblem.Position = UDim2.fromOffset(14, 12)
     emblem.Size = UDim2.fromOffset(26, 26)
@@ -5259,17 +5187,13 @@ do
         card.Name = "GlassStatCard" .. i
         card.Position = UDim2.fromOffset(14 + (i - 1) * 208, 52)
         card.Size = UDim2.fromOffset(200, 122)
-        card.BackgroundColor3 = Color3.fromRGB(2, 6, 12)
-        card.BackgroundTransparency = 0.05
+        card.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        card.BackgroundTransparency = 0
         card.BorderSizePixel = 0
         card.ClipsDescendants = true
         card.ZIndex = 4
         card.Parent = panel
         Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
-
-        local cg = Instance.new("UIGradient", card)
-        cg.Rotation = 90
-        cg.Color = ColorSequence.new(Color3.fromRGB(8, 20, 36), Color3.fromRGB(1, 4, 8))
 
         local cardStroke = Instance.new("UIStroke", card)
         cardStroke.Color = CYAN_SOFT
@@ -5278,7 +5202,7 @@ do
 
         -- icon in an outlined circle
         local ico = Instance.new("TextLabel")
-        ico.BackgroundColor3 = Color3.fromRGB(8, 28, 50)
+        ico.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
         ico.BorderSizePixel = 0
         ico.Position = UDim2.fromOffset(12, 12)
         ico.Size = UDim2.fromOffset(24, 24)
@@ -5335,6 +5259,37 @@ do
             stripe.ZIndex = 5
             stripe.Parent = card
         end
+    end
+
+    -- running blue light around the panel frame and both cards
+    do
+        local RunService = game:GetService("RunService")
+        local BASE   = Color3.fromRGB(22, 105, 175)
+        local BRIGHT = Color3.fromRGB(150, 240, 255)
+        local runners = {}
+        for idx, target in ipairs({ panel, panel:FindFirstChild("GlassStatCard1"), panel:FindFirstChild("GlassStatCard2") }) do
+            local st = target and target:FindFirstChildOfClass("UIStroke")
+            if st then
+                st.Color = Color3.new(1, 1, 1)
+                st.Transparency = 0
+                local g = Instance.new("UIGradient")
+                g.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, BASE),
+                    ColorSequenceKeypoint.new(0.38, BASE),
+                    ColorSequenceKeypoint.new(0.5, BRIGHT),
+                    ColorSequenceKeypoint.new(0.62, BASE),
+                    ColorSequenceKeypoint.new(1, BASE),
+                })
+                g.Parent = st
+                runners[#runners + 1] = { g = g, off = (idx - 1) * 60 }
+            end
+        end
+        trackConn(RunService.Heartbeat:Connect(function()
+            local t = os.clock() * 140 -- degrees per second (raise = faster)
+            for _, r in ipairs(runners) do
+                r.g.Rotation = (t + r.off) % 360
+            end
+        end))
     end
 
     -- size: UIScale driven by the grip (and the mouse wheel over the panel)
