@@ -5113,7 +5113,7 @@ do
     panel.Name = "Panel"
     panel.AnchorPoint = Vector2.new(0, 0)
     panel.Position = UDim2.new(0.5, -235, 0, 135)
-    panel.Size = UDim2.fromOffset(470, 184)
+    panel.Size = UDim2.fromOffset(470, 210)
     panel.BackgroundColor3 = C.bg
     panel.BackgroundTransparency = 0
     panel.BorderSizePixel = 0
@@ -5156,7 +5156,7 @@ do
     header.Name = "Header"
     header.BackgroundTransparency = 1
     header.Position = UDim2.fromOffset(17, 12)
-    header.Size = UDim2.new(1, -34, 0, 37)
+    header.Size = UDim2.new(1, -34, 0, 60)
     header.Parent = panel
 
     local emblem = Instance.new("TextLabel")
@@ -5185,21 +5185,21 @@ do
     title.TextSize = 15
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.TextColor3 = C.white
-    title.Text = "⚠️ ก่อนใช้งานสคริปต์ โปรดอ่าน"
+    title.Text = "KORAKIT X"
     title.Parent = header
 
     local subtitle = Instance.new("TextLabel")
     subtitle.BackgroundTransparency = 1
-    subtitle.Position = UDim2.fromOffset(47, 19)
-    subtitle.Size = UDim2.new(1, -145, 0, 27)
+    subtitle.Position = UDim2.fromOffset(47, 20)
+    subtitle.Size = UDim2.new(1, -145, 0, 38)
     subtitle.Font = Enum.Font.GothamMedium
-    subtitle.TextSize = 8
+    subtitle.TextSize = 9
     subtitle.TextYAlignment = Enum.TextYAlignment.Top
     subtitle.TextWrapped = true
     subtitle.TextXAlignment = Enum.TextXAlignment.Left
     subtitle.TextColor3 = C.muted
     subtitle.RichText = true
-    subtitle.Text = "ใช้งานมีความเสี่ยงถูกแบน • ซื้อแล้วไม่คืนเงินทุกกรณี\n<font color="#FF3B4F"><b>ไม่ใช่ระบบแบนอัตโนมัติ แต่อาจถูกทีมงานแบนด้วยตนเอง</b></font>"
+    subtitle.Text = "MORK PREMIUM • RAYCITY EDITION\n⚠️ ก่อนใช้งาน: สคริปต์มีความเสี่ยงถูกแบน • ซื้อแล้วไม่คืนเงินทุกกรณี\n<font color="#FF303F"><b>ไม่ใช่ระบบแบนอัตโนมัติ แต่อาจถูกทีมงานแบนด้วยตนเอง</b></font>"
     subtitle.Parent = header
 
     local status = Instance.new("TextLabel")
@@ -5223,7 +5223,7 @@ do
 
     local divider = Instance.new("Frame")
     divider.Name = "HeaderDivider"
-    divider.Position = UDim2.fromOffset(18, 57)
+    divider.Position = UDim2.fromOffset(18, 77)
     divider.Size = UDim2.new(1, -36, 0, 1)
     divider.BackgroundColor3 = C.cyan
     divider.BackgroundTransparency = 0.52
@@ -5238,7 +5238,7 @@ do
         local x = 18 + (i - 1) * 223
         local card = Instance.new("Frame")
         card.Name = i == 1 and "SessionCard" or "MoneyCard"
-        card.Position = UDim2.fromOffset(x, 70)
+        card.Position = UDim2.fromOffset(x, 88)
         card.Size = UDim2.fromOffset(cardWidth, 94)
         card.BackgroundColor3 = i == 1 and C.card or C.card2
         card.BackgroundTransparency = 0
@@ -5295,7 +5295,7 @@ do
 
     local footer = Instance.new("TextLabel")
     footer.BackgroundTransparency = 1
-    footer.Position = UDim2.new(0, 20, 1, -17)
+    footer.Position = UDim2.new(0, 20, 1, -16)
     footer.Size = UDim2.new(1, -40, 0, 12)
     footer.Font = Enum.Font.GothamMedium
     footer.TextSize = 8
