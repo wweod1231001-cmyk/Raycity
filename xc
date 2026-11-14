@@ -948,6 +948,7 @@ local QuestRemotes = ReplicatedStorage:WaitForChild("RBRCQuest"):WaitForChild("R
 local QuestRequest = QuestRemotes:WaitForChild("QuestRequest")
 local QuestPush = QuestRemotes:WaitForChild("QuestPush")
 
+local onQuestDone = function() end -- set by the SLIDE / JUMP section
 local missionLast, missionResult = {}, nil
 trackConn(QuestPush.OnClientEvent:Connect(function(a)
     if type(a) ~= "table" then return end
@@ -1406,6 +1407,7 @@ followMission = function(title, keepGoing)
     if missionResult then
         if missionResult.success ~= false and missionResult.reasonKey ~= "stMissionError" then
             Status.MissionsDone += 1
+            pcall(onQuestDone)
             local items = type(missionResult.items) == "table" and #missionResult.items or 0
             Status.Items = (Status.Items or 0) + items
             Status.Mission = string.format("สำเร็จ %s +%s เงิน +%d ไอเทม", title, tostring(missionResult.money or 0), items)
@@ -4866,10 +4868,8 @@ end
 -- Fires the moment the server pushes a successful quest result, so the hub
 -- cannot go on to accept the next quest first.
 local hopping = false
-trackConn(QuestPush.OnClientEvent:Connect(function(a)
+onQuestDone = function()
     if hopping or not Config.HopAfterQuest then return end
-    if type(a) ~= "table" or a.op ~= "result" then return end
-    if a.success == false or a.reasonKey == "stMissionError" then return end
     hopping = true
     -- stop taking new quests (in memory only; AutoMission is never saved)
     Config.AutoMission = false
@@ -4881,12 +4881,14 @@ trackConn(QuestPush.OnClientEvent:Connect(function(a)
         local okKick = pcall(function() LocalPlayer:Kick("ทำเควสเสร็จ 1 รอบ ออกจากเซิร์ฟเวอร์เพื่อเข้าใหม่") end)
         if not okKick then hopServer() end
         task.wait(15)
-        Config.AutoMission = true -- teleport did not happen; resume farming
+        Config.AutoMission = true -- did not leave; resume farming
         hopping = false
     end)
-end))
+end
 bindToggle(SecWiggle, "HopAfterQuest", "ทำเควสเสร็จ 1 อัน แล้วเตะตัวเองออก",
-    "เควสสำเร็จแล้วไม่รับเควสต่อ เตะตัวเองออกจากเซิร์ฟเวอร์ทันที (ต้องเปิดทำภารกิจอัตโนมัติด้วย) ต้องเข้าเกมใหม่เอง หรือใช้ auto rejoin ของ executor")
+    "เควสสำเร็จแล้วไม่รับเควสต่อ เตะตัวเองออกจากเซิร์ฟเวอร์ทันที (ต้องเปิดทำภารกิจอัตโนมัติด้วย) ต้องเข้าเกมใหม่เอง หรือใช้ auto rejoin ของ executor", function(v)
+        notify("KORAKIT X", v and "เปิด: เควสสำเร็จแล้วจะเตะตัวเองออก" or "ปิดการเตะตัวเองหลังเควส", 2)
+    end)
 SecWiggle:Button({
     Name = "ย้ายเซิร์ฟเวอร์ตอนนี้",
     Desc = "ทดสอบย้ายเซิร์ฟเวอร์ทันที",
