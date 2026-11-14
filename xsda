@@ -4701,32 +4701,80 @@ local CoinPara = SecCoin:Paragraph({ Name = "เก็บของ: ปิดอ
 -- slide: the game's own side-slide (same call the chase logic uses), alternating
 -- left/right every 5 s. jump: every 6 s, tries a jump function in the game's
 -- Physics module first, otherwise gives the car a small upward velocity.
+do
 local SecWiggle = TabFarm:Section("SLIDE / JUMP")
 local Wiggle = { slide = false, jump = false, left = true }
 local function wigglePhys()
     local rc = gshared().RCDrive
     return rc and rc.phys
 end
+-- Press the game's own on-screen buttons ("Swipe left" / "Swipe right" /
+-- "กระโดด"), found by their label text, the same way a finger would.
+local wiggleCache = {}
+local function findLabelTarget(pattern)
+    local c = wiggleCache[pattern]
+    if c and c.Parent then return c end
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if not pg then return nil end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text and string.find(string.lower(d.Text), pattern, 1, true) then
+            local target = d
+            local p = d
+            while p and not p:IsA("LayerCollector") do
+                if p:IsA("GuiButton") then target = p break end
+                p = p.Parent
+            end
+            if not target:IsA("GuiButton") and d.Parent and d.Parent:IsA("GuiObject") then
+                target = d.Parent
+            end
+            wiggleCache[pattern] = target
+            return target
+        end
+    end
+    return nil
+end
+local function tapGui(obj)
+    if obj:IsA("GuiButton") and pressButton(obj) then return true end
+    return pcall(function()
+        local VIM = game:GetService("VirtualInputManager")
+        local inset = game:GetService("GuiService"):GetGuiInset()
+        local pt = obj.AbsolutePosition + obj.AbsoluteSize / 2 + inset
+        pcall(function() VIM:SendTouchEvent(7, 0, pt.X, pt.Y) end)
+        VIM:SendMouseButtonEvent(pt.X, pt.Y, 0, true, game, 0)
+        task.wait(0.06)
+        VIM:SendMouseButtonEvent(pt.X, pt.Y, 0, false, game, 0)
+        pcall(function() VIM:SendTouchEvent(7, 2, pt.X, pt.Y) end)
+    end)
+end
 local function doSlide()
+    local left = Wiggle.left
+    local obj = findLabelTarget(left and "swipe left" or "swipe right")
+    if obj and tapGui(obj) then
+        Wiggle.left = not Wiggle.left
+        return true
+    end
     local ph = wigglePhys()
-    if ph and PhysicsMod and PhysicsMod.sideSlide then
-        pcall(PhysicsMod.sideSlide, ph, Wiggle.left)
+    if ph and PhysicsMod and PhysicsMod.sideSlide and pcall(PhysicsMod.sideSlide, ph, left) then
         Wiggle.left = not Wiggle.left
         return true
     end
     return false
 end
 local function doJump()
+    local obj = findLabelTarget("กระโดด")
+    if obj and tapGui(obj) then return true end
     local ph = wigglePhys()
     if ph and PhysicsMod then
         for _, n in ipairs({ "jump", "Jump", "hop" }) do
-            if type(PhysicsMod[n]) == "function" and pcall(PhysicsMod[n], ph) then return end
+            if type(PhysicsMod[n]) == "function" and pcall(PhysicsMod[n], ph) then return true end
         end
     end
     local hull = getPart("Hull")
     if hull then
         pcall(function() hull.AssemblyLinearVelocity = hull.AssemblyLinearVelocity + Vector3.new(0, 35, 0) end)
+        return true
     end
+    return false
 end
 task.spawn(function()
     local tSlide, tJump = os.clock(), os.clock()
@@ -4750,6 +4798,16 @@ task.spawn(function()
         task.wait(0.1)
     end
 end)
+SecWiggle:Button({
+    Name = "ทดสอบ สไลด์",
+    Desc = "กดทีเดียว ดูว่ารถสไลด์ไหม",
+    Callback = function() if not doSlide() then notify("KORAKIT X", "สไลด์ไม่สำเร็จ", 3) end end,
+})
+SecWiggle:Button({
+    Name = "ทดสอบ กระโดด",
+    Desc = "กดทีเดียว ดูว่ารถกระโดดไหม",
+    Callback = function() if not doJump() then notify("KORAKIT X", "กระโดดไม่สำเร็จ", 3) end end,
+})
 SecWiggle:Toggle({
     Name = "สไลด์ซ้าย-ขวา ทุก 5 วิ",
     Desc = "สไลด์สลับซ้ายขวาด้วยระบบสไลด์ของเกมเอง",
@@ -4762,6 +4820,75 @@ SecWiggle:Toggle({
     Default = false,
     Callback = function(v) Wiggle.jump = v end,
 })
+
+
+-- ── AUTO SERVER HOP (after 1 finished quest) ────────────────────────────────────────────
+-- Picks a different public server of this place (needs an executor with
+-- request/http_request/HttpGet); if the list can't be fetched it falls back to
+-- a plain Teleport to the place. After teleporting, the hub only runs again if
+-- it is in the executor's auto-execute folder (or queued by the executor).
+local Hop = { on = false, base = 0 }
+local function fetchServers()
+    local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId)
+    local body
+    local req = (request or http_request or (syn and syn.request))
+    if req then
+        local ok, res = pcall(req, { Url = url, Method = "GET" })
+        if ok and res and res.Body then body = res.Body end
+    end
+    if not body and game.HttpGet then
+        local ok, res = pcall(function() return game:HttpGet(url) end)
+        if ok then body = res end
+    end
+    if not body then return nil end
+    local ok, data = pcall(function() return game:GetService("HttpService"):JSONDecode(body) end)
+    return ok and type(data) == "table" and data.data or nil
+end
+local function hopServer()
+    local TS = game:GetService("TeleportService")
+    local list = fetchServers()
+    local pick
+    if list then
+        local cands = {}
+        for _, sv in ipairs(list) do
+            if sv.id ~= game.JobId and (tonumber(sv.playing) or 0) < (tonumber(sv.maxPlayers) or 0) - 1 then
+                cands[#cands + 1] = sv.id
+            end
+        end
+        if #cands > 0 then pick = cands[math.random(1, #cands)] end
+    end
+    if pick then
+        pcall(TS.TeleportToPlaceInstance, TS, game.PlaceId, pick, LocalPlayer)
+    else
+        pcall(TS.Teleport, TS, game.PlaceId, LocalPlayer)
+    end
+end
+task.spawn(function()
+    while alive() do
+        if Hop.on and (Status.MissionsDone or 0) > Hop.base then
+            Hop.on = false
+            notify("KORAKIT X", "ทำเควสเสร็จแล้ว กำลังย้ายเซิร์ฟเวอร์...", 4)
+            task.wait(4) -- let the mission wrap-up finish first
+            hopServer()
+        end
+        task.wait(0.5)
+    end
+end)
+SecWiggle:Toggle({
+    Name = "ทำเควสเสร็จ 1 อัน แล้วย้ายเซิร์ฟเวอร์",
+    Desc = "นับจากตอนเปิดสวิตช์ เควสสำเร็จ 1 อันแล้วย้ายไปเซิร์ฟเวอร์อื่น (ต้องเปิดทำภารกิจอัตโนมัติด้วย)",
+    Default = false,
+    Callback = function(v)
+        Hop.on = v
+        Hop.base = Status.MissionsDone or 0
+    end,
+})
+SecWiggle:Button({
+    Name = "ย้ายเซิร์ฟเวอร์ตอนนี้",
+    Desc = "ทดสอบย้ายเซิร์ฟเวอร์ทันที",
+    Callback = function() hopServer() end,
+})
+end
 
 local SecTraffic = TabFarm:Section("NPC TRAFFIC / PROPS")
 bindToggle(SecTraffic, "NoTraffic", "ลบรถ NPC",
