@@ -5105,8 +5105,8 @@ do
     local panel = Instance.new("Frame")
     panel.Name = "Panel"
     panel.AnchorPoint = Vector2.new(0, 0)
-    panel.Position = UDim2.new(0.5, -250, 0, 150)
-    panel.Size = UDim2.fromOffset(500, 178)
+    panel.Position = UDim2.new(0.5, -210, 0, 150)
+    panel.Size = UDim2.fromOffset(420, 166)
     panel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     panel.BackgroundTransparency = 0 -- fully opaque: never show the game behind the blue frame
     panel.BorderSizePixel = 0
@@ -5114,10 +5114,6 @@ do
     panel.Active = true
     panel.Parent = hudGui
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 16)
-
-    -- Fully opaque black backing across the entire blue frame, including the header.
-    panel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    panel.BackgroundTransparency = 0
 
     local stroke = Instance.new("UIStroke", panel)
     stroke.Color = Color3.fromRGB(75, 185, 255)
@@ -5138,7 +5134,7 @@ do
     accent.BorderSizePixel = 0
     accent.BackgroundColor3 = Color3.fromRGB(61, 190, 255)
     accent.Size = UDim2.new(1, -32, 0, 2)
-    accent.Position = UDim2.fromOffset(16, 45)
+    accent.Position = UDim2.fromOffset(16, 39)
     accent.Parent = panel
     Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
 
@@ -5163,18 +5159,18 @@ do
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
     title.Position = UDim2.fromOffset(36, 0)
-    title.Size = UDim2.new(1, -160, 0, 28)
+    title.Size = UDim2.new(1, -160, 0, 24)
     title.Font = Enum.Font.GothamBold
-    title.TextSize = 13
+    title.TextSize = 16
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.TextColor3 = Color3.fromRGB(173, 218, 255)
-    title.Text = "คำเตือน ก่อนใช้งานรับความเสี่ยงการถูกแบน"
+    title.Text = "KORAKIT X  /  MORK PREMIUM HUD"
     title.Parent = panel
 
     local status = Instance.new("TextLabel")
     status.Name = "LiveStatus"
     status.AnchorPoint = Vector2.new(1, 0)
-    status.Position = UDim2.new(1, 0, 0, 2)
+    status.Position = UDim2.new(1, 0, 0, 1)
     status.Size = UDim2.fromOffset(82, 22)
     status.BackgroundColor3 = Color3.fromRGB(5, 45, 32)
     status.BackgroundTransparency = 0
@@ -5188,14 +5184,14 @@ do
 
     -- Two independent glass statistic cards
     local rows = {}
-    local labels = { "SESSION TIME", "MONEY EARNED" }
+    local labels = { "⏱️  SESSION TIME", "💰  MONEY EARNED" }
     local values = { "00:00:00", "+0" }
     for i, name in ipairs(labels) do
-        local x = (i - 1) * 226
+        local x = (i - 1) * 194
         local card = Instance.new("Frame")
         card.Name = "GlassStatCard" .. i
-        card.Position = UDim2.fromOffset(x, 57)
-        card.Size = UDim2.fromOffset(218, 103)
+        card.Position = UDim2.fromOffset(x, 51)
+        card.Size = UDim2.fromOffset(186, 94)
         card.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
         card.BackgroundTransparency = 0 -- solid black stat cards
         card.BorderSizePixel = 0
@@ -5207,27 +5203,13 @@ do
         cardStroke.Transparency = 0.66
         cardStroke.Thickness = 1
 
-        local icon = Instance.new("TextLabel")
-        icon.Name = "StatIcon"
-        icon.BackgroundTransparency = 1
-        icon.Position = UDim2.fromOffset(12, 8)
-        icon.Size = UDim2.fromOffset(30, 32)
-        icon.Font = Enum.Font.GothamBold
-        icon.Text = (i == 1) and "⏱" or "💰"
-        icon.TextSize = 25
-        icon.TextScaled = false
-        icon.TextXAlignment = Enum.TextXAlignment.Center
-        icon.TextYAlignment = Enum.TextYAlignment.Center
-        icon.TextColor3 = (i == 2) and Color3.fromRGB(255, 204, 91) or Color3.fromRGB(112, 202, 255)
-        icon.Parent = card
-
         local key = Instance.new("TextLabel")
         key.Name = "Label"
         key.BackgroundTransparency = 1
-        key.Position = UDim2.fromOffset(48, 13)
-        key.Size = UDim2.new(1, -58, 0, 22)
+        key.Position = UDim2.fromOffset(12, 10)
+        key.Size = UDim2.new(1, -24, 0, 20)
         key.Font = Enum.Font.GothamBold
-        key.TextSize = 11
+        key.TextSize = 10
         key.TextXAlignment = Enum.TextXAlignment.Left
         key.TextColor3 = Color3.fromRGB(151, 190, 222)
         key.Text = name
@@ -5236,10 +5218,10 @@ do
         local val = Instance.new("TextLabel")
         val.Name = "Value"
         val.BackgroundTransparency = 1
-        val.Position = UDim2.fromOffset(14, 43)
-        val.Size = UDim2.new(1, -28, 0, 45)
+        val.Position = UDim2.fromOffset(12, 34)
+        val.Size = UDim2.new(1, -24, 0, 42)
         val.Font = Enum.Font.GothamBold
-        val.TextSize = 24
+        val.TextSize = 22
         val.TextXAlignment = Enum.TextXAlignment.Left
         val.TextColor3 = (i == 2) and Color3.fromRGB(105, 242, 169) or Color3.fromRGB(239, 247, 255)
         val.Text = values[i]
