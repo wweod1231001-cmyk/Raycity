@@ -228,7 +228,7 @@ end
 
 -- KORAKIT X requested startup preset: enforce after saved config/profile loading.
 -- Only the explicitly requested features start enabled; all other toggles start off.
-Config.AutoMission = true
+Config.AutoMission = false -- was true: the car started driving by itself on launch (turn it on by hand)
 Config.CruiseKmh = 200
 Config.MissionPick = "S71 ชายหนุ่มผู้โดดเดี่ยว (Lv4)"
 Config.AutoSellAll = true
@@ -1236,6 +1236,9 @@ local function macroStartRec()
     Macro.pts = {}
     task.spawn(function()
         while alive() and Macro.recording do
+            -- manual driving only: keep the game's AutoDrive and our auto inputs off
+            if adActive() then adStop() end
+            clearIn()
             local hull = getPart("Hull")
             if hull then
                 local p = hull.Position
@@ -1954,7 +1957,9 @@ end)
 -- ── 7. MAIN LOOP ──────────────────────────────────────────────────────────────
 task.spawn(function()
     while alive() do
-        if Config.AutoMission then
+        if Macro.recording or Macro.playing then
+            task.wait(0.3)
+        elseif Config.AutoMission then
             Status.Coin = Config.AutoCoin and "พักไว้ระหว่างทำภารกิจ" or "ปิดอยู่"
             local ok, err = pcall(runMission, function() return Config.AutoMission end)
             if not ok then
@@ -4910,6 +4915,16 @@ do
         Callback = function(text) macroTyped = tostring(text or "") end,
     })
 
+    -- turn off the auto features that drive the car, so the player (or a macro) has full control
+    local function pauseAuto()
+        for _, k in ipairs({ "AutoMission", "AutoCoin" }) do
+            Config[k] = false
+            if Widgets[k] then pcall(Widgets[k].Set, Widgets[k], false, true) end
+        end
+        adStop()
+        clearIn()
+    end
+
     local GoDrop, BackDrop
     local function refreshDrops()
         local o = macroOptions()
@@ -4929,9 +4944,16 @@ do
                 notify("KORAKIT X", "ไม่เจอรถ", 3)
                 return
             end
-            macroStartRec()
-            notify("KORAKIT X", "เริ่มอัดเส้นทางแล้ว ขับได้เลย", 3)
+            pauseAuto()
+            Macro.recording = true -- hold the main loop while the car is released
+            notify("KORAKIT X", "ปิดขับออโต้แล้ว กำลังเริ่มอัด...", 2)
             task.spawn(function()
+                task.wait(1.2) -- let a running mission loop finish and let go of the car
+                adStop()
+                clearIn()
+                Macro.recording = false
+                macroStartRec()
+                notify("KORAKIT X", "เริ่มอัดเส้นทางแล้ว ขับเองได้เลย", 3)
                 while alive() and Macro.recording do
                     setPara("กำลังอัด...", string.format("บันทึกแล้ว %d จุด", #Macro.pts))
                     task.wait(0.5)
@@ -4997,11 +5019,44 @@ do
                 return
             end
             testing = true
+            pauseAuto()
             task.spawn(function()
+                task.wait(1)
                 setPara("กำลังเล่นมาโคร", Config.MacroGo)
                 local ok = macroPlay(m, function() return testing end)
                 testing = false
                 setPara(ok and "เล่นมาโครจบแล้ว" or "เล่นมาโครไม่จบ", Config.MacroGo)
+            end)
+        end,
+    })
+    local looping = false
+    SecMacro:Toggle({
+        Name = "เล่นมาโครวนซ้ำ (ไม่ใช้ AutoDrive)",
+        Desc = "ขับตามมาโครที่เลือกในช่อง ขาไป วนไปเรื่อย ๆ ปิดสวิตช์นี้เพื่อหยุด",
+        Default = false,
+        Callback = function(v)
+            looping = v
+            if not v then
+                clearIn()
+                return
+            end
+            local m = macroByName(Config.MacroGo)
+            if not m then
+                looping = false
+                notify("KORAKIT X", "เลือกมาโครขาไปก่อน", 3)
+                return
+            end
+            pauseAuto()
+            task.spawn(function()
+                task.wait(1)
+                local round = 0
+                while alive() and looping do
+                    round += 1
+                    setPara("เล่นมาโครวนซ้ำ", string.format("%s รอบที่ %d", Config.MacroGo, round))
+                    macroPlay(m, function() return looping end)
+                    task.wait(1)
+                end
+                setPara("หยุดเล่นมาโครแล้ว", Config.MacroGo)
             end)
         end,
     })
