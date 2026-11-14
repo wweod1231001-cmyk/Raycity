@@ -5284,12 +5284,17 @@ do
                 runners[#runners + 1] = { g = g, off = (idx - 1) * 60 }
             end
         end
-        trackConn(RunService.Heartbeat:Connect(function()
-            local t = os.clock() * 140 -- degrees per second (raise = faster)
-            for _, r in ipairs(runners) do
-                r.g.Rotation = (t + r.off) % 360
+        local runLight = true
+        onCleanup(function() runLight = false end)
+        task.spawn(function()
+            while runLight and panel.Parent do
+                local t = os.clock() * 140 -- degrees per second (raise = faster)
+                for _, r in ipairs(runners) do
+                    r.g.Rotation = (t + r.off) % 360
+                end
+                RunService.RenderStepped:Wait()
             end
-        end))
+        end)
     end
 
     -- size: UIScale driven by the grip (and the mouse wheel over the panel)
