@@ -5611,3 +5611,69 @@ end
 UI.Visible = false
 container.Visible = false
 notify("KORAKIT X", "Raycity RB พร้อมใช้งาน • แสดงโลโก้เท่านั้น", 4)
+-- ── 15. AUTO LEAVE TIMER (60 s countdown, cancellable) ───────────────────────
+do
+    local uiParent
+    pcall(function() uiParent = gethui() end)
+    uiParent = uiParent or LocalPlayer:WaitForChild("PlayerGui")
+
+    local oldGui = uiParent:FindFirstChild("AutoLeaveTimer")
+    if oldGui then oldGui:Destroy() end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "AutoLeaveTimer"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 999
+    gui.Parent = uiParent
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.fromOffset(280, 120)
+    frame.Position = UDim2.new(0.5, -140, 0.15, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    frame.Parent = gui
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -20, 0, 55)
+    label.Position = UDim2.fromOffset(10, 8)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.TextSize = 18
+    label.Font = Enum.Font.GothamBold
+    label.Parent = frame
+
+    local cancel = Instance.new("TextButton")
+    cancel.Size = UDim2.new(1, -20, 0, 38)
+    cancel.Position = UDim2.fromOffset(10, 70)
+    cancel.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
+    cancel.TextColor3 = Color3.new(1, 1, 1)
+    cancel.TextSize = 16
+    cancel.Font = Enum.Font.GothamBold
+    cancel.Text = "ยกเลิก"
+    cancel.Parent = frame
+    Instance.new("UICorner", cancel).CornerRadius = UDim.new(0, 8)
+
+    local cancelled = false
+    cancel.Activated:Connect(function()
+        cancelled = true
+        gui:Destroy()
+    end)
+    -- closing/stopping the hub also removes the timer and cancels the kick
+    onCleanup(function()
+        cancelled = true
+        pcall(function() gui:Destroy() end)
+    end)
+
+    task.spawn(function()
+        for seconds = 60, 1, -1 do
+            if cancelled or not alive() then return end
+            label.Text = ("เริ่มทำงานแล้ว — ออกใน %d วินาที"):format(seconds)
+            task.wait(1)
+        end
+        if not cancelled and alive() then
+            label.Text = "กำลังออกจากเซิร์ฟเวอร์..."
+            task.wait(0.5)
+            LocalPlayer:Kick("ออกจากเซิร์ฟเวอร์ครบ 1 นาที")
+        end
+    end)
+end
