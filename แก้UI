@@ -225,7 +225,7 @@ end
 -- Only the explicitly requested features start enabled; all other toggles start off.
 Config.AutoMission = true
 Config.CruiseKmh = 200
-Config.MissionPick = "S71 ชายหนุ่มผู้โดดเดี่ยว (Lv4)"
+Config.MissionPick = "วน 2 เควส: Road Fight Derix + ชายหนุ่มผู้โดดเดี่ยว"
 Config.AutoSellAll = true
 Config.AutoSell = false
 Config.AutoStore = false
@@ -1092,8 +1092,16 @@ local function staticNpcPos(id)
 end
 
 -- dropdown entries: missions verified with this hub (rf = Road Fight npcId)
+local TWO_QUEST_MODE = "วน 2 เควส: Road Fight Derix + ชายหนุ่มผู้โดดเดี่ยว"
+local TWO_QUEST_LABELS = {
+    "Road Fight: Derix (Lv4)",
+    "S71 ชายหนุ่มผู้โดดเดี่ยว (Lv4)",
+}
+local twoQuestIndex = 1
+
 local MISSION_CHOICES = {
     { label = "อัตโนมัติ (วนทุกภารกิจ)" },
+    { label = TWO_QUEST_MODE },
     { label = "Road Fight: Derix (Lv4)", rf = 1676 },
     { label = "Road Fight: Do young (Lv7)", rf = 1681 },
     { label = "S70 คนข้างถนน (Lv4)", npc = "mission24:70" },
@@ -1172,17 +1180,32 @@ local function runRoadFight(g, keepGoing)
 end
 
 local function runMission(keepGoing)
+    local twoQuestMode = Config.MissionPick == TWO_QUEST_MODE
+    local doneBefore = Status.MissionsDone
+    local failedBefore = Status.MissionsFailed
+
+    local function advanceTwoQuestIfCompleted()
+        if twoQuestMode and (
+            Status.MissionsDone > doneBefore
+            or Status.MissionsFailed > failedBefore
+        ) then
+            twoQuestIndex = (twoQuestIndex % #TWO_QUEST_LABELS) + 1
+        end
+    end
+
     -- a mission already running (reload, or started by hand): finish it first
     local movFolder = workspace:FindFirstChild("RBRCMissionCars")
     local chaseLive = movFolder and movFolder:FindFirstChild("MovCar") and os.clock() - (Status.UpdateAt or 0) < 3
     if missionGuideDest() or chaseLive then
         missionResult = nil
         followMission("ภารกิจที่ค้างอยู่", keepGoing)
+        advanceTwoQuestIfCompleted()
         return
     end
 
-    -- a mission picked in the dropdown: always go to that one NPC
-    local choice = MISSION_BY_LABEL[Config.MissionPick]
+    -- In two-quest mode, alternate only after the previous mission has ended.
+    local selectedMissionLabel = twoQuestMode and TWO_QUEST_LABELS[twoQuestIndex] or Config.MissionPick
+    local choice = MISSION_BY_LABEL[selectedMissionLabel]
     if choice and choice.rf then
         local g = rfGiverById(choice.rf)
         -- a picked NPC has no alternative, so never sit out the long backoff
@@ -1195,6 +1218,7 @@ local function runMission(keepGoing)
             task.wait(1)
         else
             runRoadFight(g, keepGoing)
+            advanceTwoQuestIfCompleted()
         end
         return
     end
@@ -1279,6 +1303,7 @@ local function runMission(keepGoing)
     end
 
     followMission(tostring(offer.title or offer.questId), keepGoing)
+    advanceTwoQuestIfCompleted()
 end
 
 -- Drives the active mission's guide until the server sends its result.
@@ -5096,76 +5121,42 @@ do
 
     local panel = Instance.new("Frame")
     panel.Name = "Panel"
-    panel.AnchorPoint = Vector2.new(0.5, 0.5)
-    panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-    panel.Size = UDim2.fromOffset(500, 156)
-    panel.BackgroundColor3 = Color3.fromRGB(2, 5, 12)
-    panel.BackgroundTransparency = 0.025
+    panel.AnchorPoint = Vector2.new(0, 0)
+    panel.Position = UDim2.new(0.5, -185, 0, 150)
+    panel.Size = UDim2.fromOffset(370, 146)
+    panel.BackgroundColor3 = Color3.fromRGB(9, 12, 19)
+    panel.BackgroundTransparency = 0.08
     panel.BorderSizePixel = 0
     panel.Visible = true
     panel.Active = true
     panel.Parent = hudGui
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 16)
-    local panelLimit = Instance.new("UISizeConstraint")
-    panelLimit.MinSize = Vector2.new(360, 156)
-    panelLimit.MaxSize = Vector2.new(520, 156)
-    panelLimit.Parent = panel
-
-    -- Rotating neon rim placed just outside the panel.
-    local orbit = Instance.new("Frame")
-    orbit.Name = "RotatingNeonRim"
-    orbit.AnchorPoint = Vector2.new(0.5, 0.5)
-    orbit.Position = UDim2.new(0.5, 0, 0.5, 0)
-    orbit.Size = UDim2.new(1, 14, 1, 14)
-    orbit.BackgroundTransparency = 1
-    orbit.BorderSizePixel = 0
-    orbit.ZIndex = 0
-    orbit.Parent = hudGui
-    Instance.new("UICorner", orbit).CornerRadius = UDim.new(0, 20)
-    local orbitStroke = Instance.new("UIStroke", orbit)
-    orbitStroke.Thickness = 3
-    orbitStroke.Transparency = 0.08
-    local orbitGradient = Instance.new("UIGradient")
-    orbitGradient.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 255, 255)),
-        ColorSequenceKeypoint.new(0.28, Color3.fromRGB(0, 110, 255)),
-        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(150, 55, 255)),
-        ColorSequenceKeypoint.new(0.76, Color3.fromRGB(0, 110, 255)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 255, 255)),
-    })
-    orbitGradient.Parent = orbitStroke
-    trackConn(game:GetService("RunService").RenderStepped:Connect(function(dt)
-        orbit.Position = panel.Position
-        orbit.Size = UDim2.new(panel.Size.X.Scale, panel.Size.X.Offset + 14, panel.Size.Y.Scale, panel.Size.Y.Offset + 14)
-        orbitGradient.Rotation = (orbitGradient.Rotation + dt * 105) % 360
-    end))
 
     local stroke = Instance.new("UIStroke", panel)
-    stroke.Color = Color3.fromRGB(0, 180, 255)
-    stroke.Transparency = 0.05
-    stroke.Thickness = 2
+    stroke.Color = Color3.fromRGB(45, 155, 255)
+    stroke.Transparency = 0.12
+    stroke.Thickness = 1.8
 
     local grad = Instance.new("UIGradient", panel)
-    grad.Rotation = 0
+    grad.Rotation = 90
     grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(5, 18, 34)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(1, 4, 10)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(4, 15, 29)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 23, 35)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 7, 12)),
     })
-    grad.Transparency = NumberSequence.new(0.01)
+    grad.Transparency = NumberSequence.new(0.04)
 
     local accent = Instance.new("Frame")
     accent.Name = "AccentLine"
     accent.BorderSizePixel = 0
-    accent.BackgroundColor3 = Color3.fromRGB(0, 195, 255)
+    accent.BackgroundColor3 = Color3.fromRGB(0, 174, 255)
     accent.Size = UDim2.new(1, -32, 0, 2)
-    accent.Position = UDim2.fromOffset(16, 43)
+    accent.Position = UDim2.fromOffset(16, 39)
     accent.Parent = panel
     Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
 
     local pad = Instance.new("UIPadding", panel)
-    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 20), UDim.new(0, 20)
-    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 14), UDim.new(0, 12)
+    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 16), UDim.new(0, 16)
+    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 12), UDim.new(0, 10)
 
     local emblem = Instance.new("TextLabel")
     emblem.Name = "Emblem"
@@ -5173,70 +5164,70 @@ do
     emblem.BackgroundTransparency = 0.08
     emblem.BorderSizePixel = 0
     emblem.Position = UDim2.fromOffset(0, 0)
-    emblem.Size = UDim2.fromOffset(32, 29)
+    emblem.Size = UDim2.fromOffset(28, 25)
     emblem.Font = Enum.Font.GothamBlack
-    emblem.Text = "👑"
-    emblem.TextSize = 21
+    emblem.Text = "✦"
+    emblem.TextSize = 18
     emblem.TextColor3 = Color3.fromRGB(113, 204, 255)
     emblem.Parent = panel
     Instance.new("UICorner", emblem).CornerRadius = UDim.new(0, 7)
 
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
-    title.Position = UDim2.fromOffset(42, 1)
-    title.Size = UDim2.new(1, -160, 0, 28)
+    title.Position = UDim2.fromOffset(36, 0)
+    title.Size = UDim2.new(1, -144, 0, 24)
     title.Font = Enum.Font.GothamBold
-    title.TextSize = 19
+    title.TextSize = 16
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextColor3 = Color3.fromRGB(105, 202, 255)
-    title.Text = "MORK"
+    title.TextColor3 = Color3.fromRGB(173, 218, 255)
+    title.Text = "MORKKKKKKKKKKKKK"
     title.Parent = panel
 
     local status = Instance.new("TextLabel")
     status.Name = "LiveStatus"
     status.AnchorPoint = Vector2.new(1, 0)
-    status.Position = UDim2.new(1, 0, 0, 2)
-    status.Size = UDim2.fromOffset(94, 25)
+    status.Position = UDim2.new(1, 0, 0, 1)
+    status.Size = UDim2.fromOffset(82, 22)
     status.BackgroundColor3 = Color3.fromRGB(12, 67, 49)
     status.BackgroundTransparency = 0.04
     status.BorderSizePixel = 0
     status.Font = Enum.Font.GothamBold
-    status.Text = "🟢 LIVE"
-    status.TextSize = 12
+    status.Text = "● LIVE"
+    status.TextSize = 11
     status.TextColor3 = Color3.fromRGB(117, 255, 184)
     status.Parent = panel
     Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
 
     local rows = {}
-    local labels = { "⏱️ เวลารัน", "💵 เงินที่เพิ่มมา" }
+    local labels = { "เวลารัน", "เงินที่เพิ่มมา" }
     for i, name in ipairs(labels) do
         local key = Instance.new("TextLabel")
         key.BackgroundTransparency = 1
         local rowBg = Instance.new("Frame")
         rowBg.Name = "InfoRow" .. i
-        rowBg.Position = UDim2.fromOffset(-4, 53 + (i - 1) * 43)
-        rowBg.Size = UDim2.new(1, 8, 0, 36)
+        rowBg.Position = UDim2.fromOffset(-4, 47 + (i - 1) * 38)
+        rowBg.Size = UDim2.new(1, 8, 0, 32)
         rowBg.BackgroundColor3 = Color3.fromRGB(22, 29, 43)
         rowBg.BackgroundTransparency = 0.18
         rowBg.BorderSizePixel = 0
         rowBg.Parent = panel
         Instance.new("UICorner", rowBg).CornerRadius = UDim.new(0, 9)
 
-        key.Position = UDim2.fromOffset(12, 59 + (i - 1) * 43)
-        key.Size = UDim2.new(0.5, -12, 0, 25)
+        key.Position = UDim2.fromOffset(8, 52 + (i - 1) * 38)
+        key.Size = UDim2.new(0.5, -8, 0, 22)
         key.Font = Enum.Font.GothamMedium
-        key.TextSize = 16
+        key.TextSize = 14
         key.TextXAlignment = Enum.TextXAlignment.Left
         key.TextColor3 = Color3.fromRGB(169, 183, 204)
         key.Text = name
         key.Parent = panel
         local val = key:Clone()
-        val.Position = UDim2.new(0.5, 0, 0, 59 + (i - 1) * 43)
-        val.Size = UDim2.new(0.5, -12, 0, 25)
+        val.Position = UDim2.new(0.5, 0, 0, 52 + (i - 1) * 38)
+        val.Size = UDim2.new(0.5, -8, 0, 22)
         val.TextXAlignment = Enum.TextXAlignment.Right
         val.Font = Enum.Font.GothamBold
-        val.TextSize = 19
-        val.TextColor3 = (i == 2) and Color3.fromRGB(0, 255, 91) or Color3.fromRGB(239, 245, 255)
+        val.TextSize = 16
+        val.TextColor3 = (i == 2) and Color3.fromRGB(104, 235, 157) or Color3.fromRGB(239, 245, 255)
         val.Text = "-"
         val.Parent = panel
         rows[i] = val
@@ -5327,7 +5318,7 @@ do
                 rows[1].Text = fmtTime(elapsed)
                 rows[2].Text = (gained >= 0 and "+" or "-") .. fmtNum(math.abs(gained))
                 rows[2].TextColor3 = gained >= 0
-                    and Color3.fromRGB(0, 255, 91)
+                    and Color3.fromRGB(93, 220, 151)
                     or Color3.fromRGB(255, 112, 112)
             end)
             task.wait(0.5)
