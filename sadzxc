@@ -5105,44 +5105,36 @@ do
     local panel = Instance.new("Frame")
     panel.Name = "Panel"
     panel.AnchorPoint = Vector2.new(0, 0)
-    panel.Position = UDim2.new(0.5, -260, 0, 120)
-    panel.Size = UDim2.fromOffset(520, 210)
+    panel.Position = UDim2.new(0.5, -210, 0, 150)
+    panel.Size = UDim2.fromOffset(420, 166)
     panel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    panel.BackgroundTransparency = 0 -- opaque parent fill
+    panel.BackgroundTransparency = 0 -- fully opaque: never show the game behind the blue frame
     panel.BorderSizePixel = 0
-    panel.ZIndex = 1
     panel.Visible = true
     panel.Active = true
     panel.Parent = hudGui
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 16)
-
-    -- Dedicated opaque backing layer: guarantees the entire blue-framed area
-    -- is solid black, including the header strip (not only the statistic cards).
-    local backing = Instance.new("Frame")
-    backing.Name = "OpaqueBlackBacking"
-    backing.Size = UDim2.new(1, 0, 1, 0)
-    backing.Position = UDim2.fromOffset(0, 0)
-    backing.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    backing.BackgroundTransparency = 0
-    backing.BorderSizePixel = 0
-    backing.ZIndex = 2
-    backing.Parent = panel
-    Instance.new("UICorner", backing).CornerRadius = UDim.new(0, 16)
 
     local stroke = Instance.new("UIStroke", panel)
     stroke.Color = Color3.fromRGB(75, 185, 255)
     stroke.Transparency = 0.06
     stroke.Thickness = 1.7
 
-    -- No panel gradient: keep the backing uniformly black.
+    local grad = Instance.new("UIGradient", panel)
+    grad.Rotation = 90
+    grad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(5, 5, 8)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(2, 2, 4)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
+    })
+    grad.Transparency = NumberSequence.new(0) -- keep the entire panel fill opaque
 
     local accent = Instance.new("Frame")
     accent.Name = "AccentLine"
     accent.BorderSizePixel = 0
     accent.BackgroundColor3 = Color3.fromRGB(61, 190, 255)
     accent.Size = UDim2.new(1, -32, 0, 2)
-    accent.Position = UDim2.fromOffset(16, 52)
-    accent.ZIndex = 3
+    accent.Position = UDim2.fromOffset(16, 39)
     accent.Parent = panel
     Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
 
@@ -5158,26 +5150,21 @@ do
     emblem.Position = UDim2.fromOffset(0, 0)
     emblem.Size = UDim2.fromOffset(28, 25)
     emblem.Font = Enum.Font.GothamBlack
-    emblem.Text = "⚠"
+    emblem.Text = "✦"
     emblem.TextSize = 18
     emblem.TextColor3 = Color3.fromRGB(113, 204, 255)
-    emblem.ZIndex = 3
     emblem.Parent = panel
     Instance.new("UICorner", emblem).CornerRadius = UDim.new(0, 7)
 
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
-    title.Position = UDim2.fromOffset(36, -1)
-    title.Size = UDim2.new(1, -150, 0, 46)
+    title.Position = UDim2.fromOffset(36, 0)
+    title.Size = UDim2.new(1, -160, 0, 24)
     title.Font = Enum.Font.GothamBold
-    title.TextSize = 12
-    title.TextWrapped = true
-    title.TextYAlignment = Enum.TextYAlignment.Center
+    title.TextSize = 16
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.RichText = true
-    title.TextColor3 = Color3.fromRGB(235, 242, 250)
-    title.Text = '<font color="#FF5364">คำเตือน:</font> ก่อนใช้งานมีความเสี่ยงโดนแบน\nซื้อแล้วไม่มีคืนเงิน'
-    title.ZIndex = 3
+    title.TextColor3 = Color3.fromRGB(173, 218, 255)
+    title.Text = "KORAKIT X  /  MORK PREMIUM HUD"
     title.Parent = panel
 
     local status = Instance.new("TextLabel")
@@ -5192,228 +5179,55 @@ do
     status.Text = "● LIVE"
     status.TextSize = 11
     status.TextColor3 = Color3.fromRGB(117, 255, 184)
-    status.ZIndex = 3
     status.Parent = panel
     Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
 
-    -- Premium statistic cards, matching the wide black/cyan reference HUD.
+    -- Two independent glass statistic cards
     local rows = {}
+    local labels = { "⏱️  SESSION TIME", "💰  MONEY EARNED" }
+    local values = { "00:00:00", "+0" }
+    for i, name in ipairs(labels) do
+        local x = (i - 1) * 194
+        local card = Instance.new("Frame")
+        card.Name = "GlassStatCard" .. i
+        card.Position = UDim2.fromOffset(x, 51)
+        card.Size = UDim2.fromOffset(186, 94)
+        card.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        card.BackgroundTransparency = 0 -- solid black stat cards
+        card.BorderSizePixel = 0
+        card.Parent = panel
+        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
 
-    -- SESSION TIME card
-    local sessionCard = Instance.new("Frame")
-    sessionCard.Name = "SessionTimeCard"
-    sessionCard.Position = UDim2.fromOffset(14, 66)
-    sessionCard.Size = UDim2.fromOffset(238, 118)
-    sessionCard.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    sessionCard.BackgroundTransparency = 0
-    sessionCard.BorderSizePixel = 0
-    sessionCard.ZIndex = 3
-    sessionCard.Parent = panel
-    Instance.new("UICorner", sessionCard).CornerRadius = UDim.new(0, 15)
-    local sessionStroke = Instance.new("UIStroke", sessionCard)
-    sessionStroke.Color = Color3.fromRGB(67, 145, 198)
-    sessionStroke.Transparency = 0.28
-    sessionStroke.Thickness = 1.1
+        local cardStroke = Instance.new("UIStroke", card)
+        cardStroke.Color = Color3.fromRGB(91, 166, 220)
+        cardStroke.Transparency = 0.66
+        cardStroke.Thickness = 1
 
-    local clockIcon = Instance.new("TextLabel")
-    clockIcon.Name = "SessionStopwatchIcon"
-    clockIcon.BackgroundTransparency = 1
-    clockIcon.Position = UDim2.fromOffset(14, 15)
-    clockIcon.Size = UDim2.fromOffset(24, 22)
-    clockIcon.Font = Enum.Font.Gotham
-    clockIcon.Text = "⏱️"
-    clockIcon.TextSize = 16
-    clockIcon.ZIndex = 4
-    clockIcon.Parent = sessionCard
+        local key = Instance.new("TextLabel")
+        key.Name = "Label"
+        key.BackgroundTransparency = 1
+        key.Position = UDim2.fromOffset(12, 10)
+        key.Size = UDim2.new(1, -24, 0, 20)
+        key.Font = Enum.Font.GothamBold
+        key.TextSize = 10
+        key.TextXAlignment = Enum.TextXAlignment.Left
+        key.TextColor3 = Color3.fromRGB(151, 190, 222)
+        key.Text = name
+        key.Parent = card
 
-    -- Red orbital rings and moving light around the SESSION TIME stopwatch.
-    local sessionOrbitCenter = Vector2.new(26, 26)
-    local function makeSessionOrbit(name, diameter, thickness, transparency)
-        local ring = Instance.new("Frame")
-        ring.Name = name
-        ring.AnchorPoint = Vector2.new(0.5, 0.5)
-        ring.Position = UDim2.fromOffset(sessionOrbitCenter.X, sessionOrbitCenter.Y)
-        ring.Size = UDim2.fromOffset(diameter, diameter)
-        ring.BackgroundTransparency = 1
-        ring.BorderSizePixel = 0
-        ring.ZIndex = 4
-        ring.Parent = sessionCard
-        Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
-        local outline = Instance.new("UIStroke", ring)
-        outline.Color = Color3.fromRGB(255, 48, 75)
-        outline.Thickness = thickness
-        outline.Transparency = transparency
-        return ring
+        local val = Instance.new("TextLabel")
+        val.Name = "Value"
+        val.BackgroundTransparency = 1
+        val.Position = UDim2.fromOffset(12, 34)
+        val.Size = UDim2.new(1, -24, 0, 42)
+        val.Font = Enum.Font.GothamBold
+        val.TextSize = 22
+        val.TextXAlignment = Enum.TextXAlignment.Left
+        val.TextColor3 = (i == 2) and Color3.fromRGB(105, 242, 169) or Color3.fromRGB(239, 247, 255)
+        val.Text = values[i]
+        val.Parent = card
+        rows[i] = val
     end
-
-    local sessionOrbitOuter = makeSessionOrbit("SessionOrbitOuter", 44, 1.5, 0.08)
-    local sessionOrbitInner = makeSessionOrbit("SessionOrbitInner", 34, 1.2, 0.02)
-
-    local sessionOrbitDot = Instance.new("Frame")
-    sessionOrbitDot.Name = "SessionOrbitLight"
-    sessionOrbitDot.AnchorPoint = Vector2.new(0.5, 0.5)
-    sessionOrbitDot.Size = UDim2.fromOffset(6, 6)
-    sessionOrbitDot.BackgroundColor3 = Color3.fromRGB(255, 75, 91)
-    sessionOrbitDot.BorderSizePixel = 0
-    sessionOrbitDot.ZIndex = 6
-    sessionOrbitDot.Parent = sessionCard
-    Instance.new("UICorner", sessionOrbitDot).CornerRadius = UDim.new(1, 0)
-    local sessionDotGlow = Instance.new("UIStroke", sessionOrbitDot)
-    sessionDotGlow.Color = Color3.fromRGB(255, 70, 90)
-    sessionDotGlow.Thickness = 2
-    sessionDotGlow.Transparency = 0.45
-
-    task.spawn(function()
-        local started = os.clock()
-        while alive() and sessionCard.Parent do
-            local t = os.clock() - started
-            local a = t * 1.9
-            local radius = 22
-            sessionOrbitDot.Position = UDim2.fromOffset(
-                sessionOrbitCenter.X + math.cos(a) * radius,
-                sessionOrbitCenter.Y + math.sin(a) * radius
-            )
-            sessionOrbitOuter.Rotation = t * 20
-            sessionOrbitInner.Rotation = -t * 30
-            task.wait(1 / 30)
-        end
-    end)
-
-    local sessionLabel = Instance.new("TextLabel")
-    sessionLabel.Name = "Label"
-    sessionLabel.BackgroundTransparency = 1
-    sessionLabel.Position = UDim2.fromOffset(42, 15)
-    sessionLabel.Size = UDim2.new(1, -54, 0, 22)
-    sessionLabel.Font = Enum.Font.GothamBold
-    sessionLabel.TextSize = 11
-    sessionLabel.TextXAlignment = Enum.TextXAlignment.Left
-    sessionLabel.TextColor3 = Color3.fromRGB(166, 204, 233)
-    sessionLabel.Text = "SESSION TIME"
-    sessionLabel.ZIndex = 4
-    sessionLabel.Parent = sessionCard
-
-    local sessionValue = Instance.new("TextLabel")
-    sessionValue.Name = "Value"
-    sessionValue.BackgroundTransparency = 1
-    sessionValue.Position = UDim2.fromOffset(15, 61)
-    sessionValue.Size = UDim2.new(1, -30, 0, 42)
-    sessionValue.Font = Enum.Font.GothamBold
-    sessionValue.TextSize = 24
-    sessionValue.TextXAlignment = Enum.TextXAlignment.Left
-    sessionValue.TextColor3 = Color3.fromRGB(239, 247, 255)
-    sessionValue.Text = "00:00:00"
-    sessionValue.ZIndex = 4
-    sessionValue.Parent = sessionCard
-    rows[1] = sessionValue
-
-    -- MONEY EARNED card
-    local moneyCard = Instance.new("Frame")
-    moneyCard.Name = "MoneyEarnedCard"
-    moneyCard.Position = UDim2.fromOffset(260, 66)
-    moneyCard.Size = UDim2.fromOffset(246, 118)
-    moneyCard.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    moneyCard.BackgroundTransparency = 0
-    moneyCard.BorderSizePixel = 0
-    moneyCard.ZIndex = 3
-    moneyCard.Parent = panel
-    Instance.new("UICorner", moneyCard).CornerRadius = UDim.new(0, 15)
-    local moneyStroke = Instance.new("UIStroke", moneyCard)
-    moneyStroke.Color = Color3.fromRGB(67, 145, 198)
-    moneyStroke.Transparency = 0.28
-    moneyStroke.Thickness = 1.1
-
-    -- Red orbital rings around the money-bag icon.
-    local orbitCenter = Vector2.new(57, 58)
-    local function makeOrbit(name, diameter, thickness, transparency)
-        local ring = Instance.new("Frame")
-        ring.Name = name
-        ring.AnchorPoint = Vector2.new(0.5, 0.5)
-        ring.Position = UDim2.fromOffset(orbitCenter.X, orbitCenter.Y)
-        ring.Size = UDim2.fromOffset(diameter, diameter)
-        ring.BackgroundTransparency = 1
-        ring.BorderSizePixel = 0
-        ring.ZIndex = 4
-        ring.Parent = moneyCard
-        Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
-        local outline = Instance.new("UIStroke", ring)
-        outline.Color = Color3.fromRGB(255, 48, 75)
-        outline.Thickness = thickness
-        outline.Transparency = transparency
-        return ring
-    end
-
-    local orbitOuter = makeOrbit("MoneyOrbitOuter", 82, 1.8, 0.08)
-    local orbitInner = makeOrbit("MoneyOrbitInner", 62, 1.5, 0.02)
-
-    local moneyBag = Instance.new("TextLabel")
-    moneyBag.Name = "MoneyBagIcon"
-    moneyBag.AnchorPoint = Vector2.new(0.5, 0.5)
-    moneyBag.Position = UDim2.fromOffset(orbitCenter.X, orbitCenter.Y)
-    moneyBag.Size = UDim2.fromOffset(42, 42)
-    moneyBag.BackgroundTransparency = 1
-    moneyBag.Font = Enum.Font.Gotham
-    moneyBag.Text = "💰"
-    moneyBag.TextSize = 29
-    moneyBag.ZIndex = 5
-    moneyBag.Parent = moneyCard
-
-    local orbitDot = Instance.new("Frame")
-    orbitDot.Name = "MoneyOrbitLight"
-    orbitDot.AnchorPoint = Vector2.new(0.5, 0.5)
-    orbitDot.Size = UDim2.fromOffset(8, 8)
-    orbitDot.BackgroundColor3 = Color3.fromRGB(255, 75, 91)
-    orbitDot.BorderSizePixel = 0
-    orbitDot.ZIndex = 6
-    orbitDot.Parent = moneyCard
-    Instance.new("UICorner", orbitDot).CornerRadius = UDim.new(1, 0)
-    local dotGlow = Instance.new("UIStroke", orbitDot)
-    dotGlow.Color = Color3.fromRGB(255, 70, 90)
-    dotGlow.Thickness = 3
-    dotGlow.Transparency = 0.45
-
-    local moneyLabel = Instance.new("TextLabel")
-    moneyLabel.Name = "Label"
-    moneyLabel.BackgroundTransparency = 1
-    moneyLabel.Position = UDim2.fromOffset(112, 20)
-    moneyLabel.Size = UDim2.new(1, -124, 0, 22)
-    moneyLabel.Font = Enum.Font.GothamBold
-    moneyLabel.TextSize = 11
-    moneyLabel.TextXAlignment = Enum.TextXAlignment.Left
-    moneyLabel.TextColor3 = Color3.fromRGB(166, 204, 233)
-    moneyLabel.Text = "MONEY EARNED"
-    moneyLabel.ZIndex = 4
-    moneyLabel.Parent = moneyCard
-
-    local moneyValue = Instance.new("TextLabel")
-    moneyValue.Name = "Value"
-    moneyValue.BackgroundTransparency = 1
-    moneyValue.Position = UDim2.fromOffset(112, 59)
-    moneyValue.Size = UDim2.new(1, -124, 0, 42)
-    moneyValue.Font = Enum.Font.GothamBold
-    moneyValue.TextSize = 25
-    moneyValue.TextXAlignment = Enum.TextXAlignment.Left
-    moneyValue.TextColor3 = Color3.fromRGB(93, 220, 151)
-    moneyValue.Text = "+0"
-    moneyValue.ZIndex = 4
-    moneyValue.Parent = moneyCard
-    rows[2] = moneyValue
-
-    -- Smooth orbit animation; only affects the decorative money icon.
-    task.spawn(function()
-        local started = os.clock()
-        while alive() and moneyCard.Parent do
-            local t = os.clock() - started
-            local a = t * 1.7
-            local radius = 41
-            orbitDot.Position = UDim2.fromOffset(
-                orbitCenter.X + math.cos(a) * radius,
-                orbitCenter.Y + math.sin(a) * radius
-            )
-            orbitOuter.Rotation = t * 18
-            orbitInner.Rotation = -t * 27
-            task.wait(1 / 30)
-        end
-    end)
 
     -- size: UIScale driven by the − / + buttons (and the mouse wheel over the panel)
     local scale = Instance.new("UIScale")
@@ -5429,9 +5243,6 @@ do
     -- Final opaque backing guard for the full blue-framed HUD.
     panel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     panel.BackgroundTransparency = 0
-    backing.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    backing.BackgroundTransparency = 0
-    backing.ZIndex = 2
 
     local grip = Instance.new("TextButton")
     grip.Name = "ResizeGrip"
@@ -5445,7 +5256,6 @@ do
     grip.TextColor3 = Color3.fromRGB(186, 198, 220)
     grip.TextTransparency = 0.3
     grip.Text = "◢"
-    grip.ZIndex = 4
     grip.Parent = panel
     local resizing, rsStart, rsScale
     trackConn(grip.InputBegan:Connect(function(input)
