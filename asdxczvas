@@ -86,6 +86,7 @@ end)
 
 -- ── 3. CONFIG ─────────────────────────────────────────────────────────────────
 local Config = {
+    HopAfterQuest = false,
     AutoMission = false,
     AutoCoin = false,
     PickMoney = true,
@@ -4827,7 +4828,6 @@ SecWiggle:Toggle({
 -- request/http_request/HttpGet); if the list can't be fetched it falls back to
 -- a plain Teleport to the place. After teleporting, the hub only runs again if
 -- it is in the executor's auto-execute folder (or queued by the executor).
-local Hop = { on = false, base = 0 }
 local function fetchServers()
     local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId)
     local body
@@ -4863,26 +4863,29 @@ local function hopServer()
         pcall(TS.Teleport, TS, game.PlaceId, LocalPlayer)
     end
 end
-task.spawn(function()
-    while alive() do
-        if Hop.on and (Status.MissionsDone or 0) > Hop.base then
-            Hop.on = false
-            notify("KORAKIT X", "ทำเควสเสร็จแล้ว กำลังย้ายเซิร์ฟเวอร์...", 4)
-            task.wait(4) -- let the mission wrap-up finish first
-            hopServer()
-        end
-        task.wait(0.5)
-    end
-end)
-SecWiggle:Toggle({
-    Name = "ทำเควสเสร็จ 1 อัน แล้วย้ายเซิร์ฟเวอร์",
-    Desc = "นับจากตอนเปิดสวิตช์ เควสสำเร็จ 1 อันแล้วย้ายไปเซิร์ฟเวอร์อื่น (ต้องเปิดทำภารกิจอัตโนมัติด้วย)",
-    Default = false,
-    Callback = function(v)
-        Hop.on = v
-        Hop.base = Status.MissionsDone or 0
-    end,
-})
+-- Fires the moment the server pushes a successful quest result, so the hub
+-- cannot go on to accept the next quest first.
+local hopping = false
+trackConn(QuestPush.OnClientEvent:Connect(function(a)
+    if hopping or not Config.HopAfterQuest then return end
+    if type(a) ~= "table" or a.op ~= "result" then return end
+    if a.success == false or a.reasonKey == "stMissionError" then return end
+    hopping = true
+    -- stop taking new quests (in memory only; AutoMission is never saved)
+    Config.AutoMission = false
+    pcall(adStop)
+    pcall(clearIn)
+    notify("KORAKIT X", "ทำเควสเสร็จแล้ว กำลังย้ายเซิร์ฟเวอร์...", 4)
+    task.spawn(function()
+        task.wait(2)
+        hopServer()
+        task.wait(15)
+        Config.AutoMission = true -- teleport did not happen; resume farming
+        hopping = false
+    end)
+end))
+bindToggle(SecWiggle, "HopAfterQuest", "ทำเควสเสร็จ 1 อัน แล้วย้ายเซิร์ฟเวอร์",
+    "เควสสำเร็จแล้วย้ายไปเซิร์ฟเวอร์อื่นทันที (ต้องเปิดทำภารกิจอัตโนมัติด้วย) สวิตช์นี้จำค่าไว้ ไม่ต้องเปิดใหม่")
 SecWiggle:Button({
     Name = "ย้ายเซิร์ฟเวอร์ตอนนี้",
     Desc = "ทดสอบย้ายเซิร์ฟเวอร์ทันที",
