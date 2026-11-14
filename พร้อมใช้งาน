@@ -5087,10 +5087,10 @@ do
     end
 
     local C = {
-        bg = Color3.fromRGB(10, 12, 28),
-        top = Color3.fromRGB(24, 25, 54),
-        card = Color3.fromRGB(23, 27, 54),
-        card2 = Color3.fromRGB(18, 31, 48),
+        bg = Color3.fromRGB(0, 0, 0),
+        top = Color3.fromRGB(0, 0, 0),
+        card = Color3.fromRGB(5, 5, 7),
+        card2 = Color3.fromRGB(5, 5, 7),
         cyan = Color3.fromRGB(65, 222, 255),
         purple = Color3.fromRGB(166, 111, 255),
         white = Color3.fromRGB(241, 247, 255),
@@ -5115,7 +5115,7 @@ do
     panel.Position = UDim2.new(0.5, -235, 0, 135)
     panel.Size = UDim2.fromOffset(470, 184)
     panel.BackgroundColor3 = C.bg
-    panel.BackgroundTransparency = 0.06
+    panel.BackgroundTransparency = 0
     panel.BorderSizePixel = 0
     panel.Visible = true
     panel.Active = true
@@ -5130,9 +5130,9 @@ do
     local panelGrad = Instance.new("UIGradient", panel)
     panelGrad.Rotation = 25
     panelGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 32, 72)),
-        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(12, 22, 42)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(27, 15, 53)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
+        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(0, 0, 0)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
     })
 
     local glow = Instance.new("Frame")
@@ -5238,7 +5238,7 @@ do
         card.Position = UDim2.fromOffset(x, 70)
         card.Size = UDim2.fromOffset(cardWidth, 94)
         card.BackgroundColor3 = i == 1 and C.card or C.card2
-        card.BackgroundTransparency = 0.04
+        card.BackgroundTransparency = 0
         card.BorderSizePixel = 0
         card.Parent = panel
         Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
@@ -5251,8 +5251,8 @@ do
         local cardGrad = Instance.new("UIGradient", card)
         cardGrad.Rotation = 90
         cardGrad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 42, 77)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(15, 24, 43)),
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(8, 8, 10)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
         })
 
         local icon = Instance.new("TextLabel")
@@ -5261,7 +5261,7 @@ do
         icon.Size = UDim2.fromOffset(25, 22)
         icon.Font = Enum.Font.GothamBold
         icon.TextSize = 16
-        icon.Text = i == 1 and "⏱️" or "💎"
+        icon.Text = i == 1 and "⏱️" or "🪙"
         icon.Parent = card
 
         local key = Instance.new("TextLabel")
@@ -5272,7 +5272,7 @@ do
         key.Font = Enum.Font.GothamBold
         key.TextSize = 10
         key.TextXAlignment = Enum.TextXAlignment.Left
-        key.TextColor3 = i == 1 and Color3.fromRGB(190, 166, 255) or Color3.fromRGB(113, 220, 255)
+        key.TextColor3 = i == 1 and Color3.fromRGB(190, 166, 255) or Color3.fromRGB(255, 205, 92)
         key.Text = name
         key.Parent = card
 
@@ -5284,7 +5284,7 @@ do
         val.Font = Enum.Font.GothamBlack
         val.TextSize = 25
         val.TextXAlignment = Enum.TextXAlignment.Left
-        val.TextColor3 = i == 2 and C.green or C.white
+        val.TextColor3 = i == 2 and Color3.fromRGB(255, 210, 95) or C.white
         val.Text = values[i]
         val.Parent = card
         rows[i] = val
@@ -5386,7 +5386,7 @@ do
                 panel.Visible = true
                 rows[1].Text = fmtTime(elapsed)
                 rows[2].Text = (gained >= 0 and "+" or "-") .. fmtNum(math.abs(gained))
-                rows[2].TextColor3 = gained >= 0 and C.green or C.red
+                rows[2].TextColor3 = gained >= 0 and Color3.fromRGB(255, 210, 95) or C.red
             end)
             task.wait(0.5)
         end
