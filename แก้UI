@@ -1125,7 +1125,7 @@ local function chooseRfMission(missions)
     return best
 end
 
-local function runRoadFight(g, keepGoing)
+local function runRoadFight(g, keepGoing, onAccepted)
     Status.Mission = "ขับไปหา Road Fight " .. g.name
     -- talk range is 8 m (16 studs); the NPC body blocks getting much closer
     local arrived = driveNear(g.pos, 8, nil, keepGoing)
@@ -1165,6 +1165,7 @@ local function runRoadFight(g, keepGoing)
         g.blockedUntil = os.clock() + 300
         return
     end
+    if onAccepted then onAccepted() end
     -- the quest client confirms boarding by itself; then free the car
     task.wait(1.5)
     releaseRfHold()
@@ -1181,7 +1182,6 @@ end
 
 local function runMission(keepGoing)
     local twoQuestMode = Config.MissionPick == TWO_QUEST_MODE
-
     -- a mission already running (reload, or started by hand): finish it first
     local movFolder = workspace:FindFirstChild("RBRCMissionCars")
     local chaseLive = movFolder and movFolder:FindFirstChild("MovCar") and os.clock() - (Status.UpdateAt or 0) < 3
@@ -1191,14 +1191,13 @@ local function runMission(keepGoing)
         return
     end
 
-    -- Pick one quest, then reserve the other for the next runMission cycle.
-    -- Advance on dispatch rather than relying on mission counters: Road Fight
-    -- and normal NPC quests report completion through different server paths.
-    local selectedMissionLabel = Config.MissionPick
-    if twoQuestMode then
-        selectedMissionLabel = TWO_QUEST_LABELS[twoQuestIndex]
-        twoQuestIndex = (twoQuestIndex % #TWO_QUEST_LABELS) + 1
-        Status.Mission = "โหมดวน 2 เควส: " .. selectedMissionLabel
+    -- Keep the selected quest until the server confirms acceptance.
+    -- Failed Road Fight talk/accept attempts retry Road Fight instead of skipping.
+    local selectedMissionLabel = twoQuestMode and TWO_QUEST_LABELS[twoQuestIndex] or Config.MissionPick
+    local function advanceTwoQuestAfterAccept()
+        if twoQuestMode then
+            twoQuestIndex = (twoQuestIndex % #TWO_QUEST_LABELS) + 1
+        end
     end
     local choice = MISSION_BY_LABEL[selectedMissionLabel]
     if choice and choice.rf then
@@ -1212,7 +1211,7 @@ local function runMission(keepGoing)
             Status.Mission = string.format("%s: รอ NPC พร้อม ลองใหม่ใน %d วิ", g.name, g.blockedUntil - os.clock())
             task.wait(1)
         else
-            runRoadFight(g, keepGoing)
+            runRoadFight(g, keepGoing, advanceTwoQuestAfterAccept)
         end
         return
     end
@@ -1288,6 +1287,7 @@ local function runMission(keepGoing)
         closeOfferWindow()
         return
     end
+    advanceTwoQuestAfterAccept()
     -- rotate: rest this giver so the next run tries another reward pool
     giver.restUntil = os.clock() + 240
     if accept.needsBoarding then
@@ -1297,6 +1297,7 @@ local function runMission(keepGoing)
     end
 
     followMission(tostring(offer.title or offer.questId), keepGoing)
+    advanceTwoQuestIfCompleted()
 end
 
 -- Drives the active mission's guide until the server sends its result.
