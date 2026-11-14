@@ -1976,12 +1976,12 @@ end
 
 local UI = {
     Visible = false,
-    Frost = tonumber(saved.Frost) or 6,
+    Frost = 0, -- Solid UI: no frost/blur effect.
     TintAlpha = 0, -- Force fully opaque main UI surfaces; ignore saved glass transparency.
     Parallax = saved.Parallax ~= false,
     ToggleKey = (type(saved.ToggleKey) == "string" and Enum.KeyCode:FromName(saved.ToggleKey)) or CONFIG.ToggleKey,
     -- Force the requested startup theme; do not let an older saved theme override it.
-    CurrentThemeName = CONFIG.Theme,
+    CurrentThemeName = "Ice",
 }
 
 local userScaleMultiplier = tonumber(saved.UserScale) or 1.0
@@ -2076,8 +2076,8 @@ local function makeGlass(parent, opts)
     surface.Name = "Surface"
     surface.Size = UDim2.new(1, 0, 1, 0)
     surface.Position = UDim2.new(0, 0, 0, 0)
-    surface.BackgroundColor3 = Color3.fromRGB(13, 17, 27)
-    surface.BackgroundTransparency = UI.TintAlpha
+    surface.BackgroundColor3 = Color3.fromRGB(8, 24, 48)
+    surface.BackgroundTransparency = 0
     surface.BorderSizePixel = 0
     surface.Active = true -- sinks clicks so they never reach the game behind the glass
     surface.Parent = root
@@ -2094,7 +2094,8 @@ local function makeGlass(parent, opts)
     noise.Image = "rbxassetid://9968344227"
     noise.ScaleType = Enum.ScaleType.Tile
     noise.TileSize = UDim2.fromOffset(128, 128)
-    noise.ImageTransparency = 0.93
+    noise.ImageTransparency = 1
+    noise.Visible = false
     noise.Parent = surface
 
     local noiseCorner = Instance.new("UICorner")
@@ -2108,6 +2109,7 @@ local function makeGlass(parent, opts)
     sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     sheen.BackgroundTransparency = 0
     sheen.BorderSizePixel = 0
+    sheen.Visible = false -- Disable glass sheen so the panel stays solid.
     sheen.Parent = surface
 
     local sheenCorner = Instance.new("UICorner")
@@ -2130,6 +2132,7 @@ local function makeGlass(parent, opts)
     specular.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     specular.BackgroundTransparency = 0
     specular.BorderSizePixel = 0
+    specular.Visible = false -- Disable translucent glass reflection.
     specular.Parent = surface
 
     local specularCorner = Instance.new("UICorner")
@@ -2491,7 +2494,7 @@ local function makeChip(name, initialText, order)
     chip.Name = name
     chip.Size = UDim2.fromOffset(68, 24)
     chip.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    chip.BackgroundTransparency = 0.95
+    chip.BackgroundTransparency = 0
     chip.LayoutOrder = order
     chip.Parent = rightControls
 
@@ -2526,7 +2529,7 @@ local function makeTopButton(textChar, order, onClick)
     btn.Name = "Button_" .. textChar
     btn.Size = UDim2.fromOffset(26, 26)
     btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    btn.BackgroundTransparency = 0.95
+    btn.BackgroundTransparency = 0
     btn.Font = Enum.Font.GothamMedium
     btn.Text = textChar
     btn.TextSize = 13
@@ -2546,11 +2549,11 @@ local function makeTopButton(textChar, order, onClick)
     btnStroke.Parent = btn
 
     btn.MouseEnter:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundTransparency = 0.88, TextColor3 = Color3.fromRGB(236, 243, 255) }):Play()
+        TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundTransparency = 0, TextColor3 = Color3.fromRGB(236, 243, 255) }):Play()
     end)
 
     btn.MouseLeave:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundTransparency = 0.95, TextColor3 = Color3.fromRGB(186, 198, 220) }):Play()
+        TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundTransparency = 0, TextColor3 = Color3.fromRGB(186, 198, 220) }):Play()
     end)
 
     btn.MouseButton1Click:Connect(function()
@@ -2709,7 +2712,7 @@ dockLens.Name = "DockLens"
 dockLens.Size = UDim2.new(1, -16, 0, 30)
 dockLens.Position = UDim2.fromOffset(8, 14)
 dockLens.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-dockLens.BackgroundTransparency = 0.94
+dockLens.BackgroundTransparency = 0
 dockLens.Parent = dockSlab.Content
 
 local lensCorner = Instance.new("UICorner")
@@ -2802,7 +2805,7 @@ local pulseDot = Instance.new("Frame")
 pulseDot.Name = "PulseDot"
 pulseDot.Size = UDim2.fromOffset(7, 7)
 pulseDot.BackgroundColor3 = currentTheme.C1
-pulseDot.BackgroundTransparency = 0.2
+pulseDot.BackgroundTransparency = 0
 pulseDot.LayoutOrder = 1
 pulseDot.Parent = activeCounterFrame
 
@@ -2871,7 +2874,7 @@ orb.Name = "PrismOrb"
 orb.Size = UDim2.fromOffset(ORB_SIZE, ORB_SIZE)
 orb.AnchorPoint = Vector2.new(0.5, 0.5)
 orb.BackgroundColor3 = Color3.fromRGB(8, 11, 19)
-orb.BackgroundTransparency = 0.10
+orb.BackgroundTransparency = 0
 orb.Active = true
 orb.ZIndex = 40
 orb.Parent = screenGui
@@ -2925,7 +2928,8 @@ orbNoise.BackgroundTransparency = 1
 orbNoise.Image = "rbxassetid://9968344227"
 orbNoise.ScaleType = Enum.ScaleType.Tile
 orbNoise.TileSize = UDim2.fromOffset(64, 64)
-orbNoise.ImageTransparency = 0.90
+orbNoise.ImageTransparency = 1
+orbNoise.Visible = false
 orbNoise.Parent = orb
 
 local orbNoiseCorner = Instance.new("UICorner")
@@ -3304,7 +3308,7 @@ local function switchTab(tabRecord)
         task.delay((idx - 1) * 0.02, function()
             TweenService:Create(row.Wrapper, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
                 Position = UDim2.new(0, 0, 0, 0),
-                BackgroundTransparency = 0.95,
+                BackgroundTransparency = 0,
             }):Play()
             TweenService:Create(row.Stroke, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
                 Transparency = 0.93,
@@ -3325,7 +3329,7 @@ local function switchTab(tabRecord)
     for idx = 9, #tabRecord.Rows do
         local row = tabRecord.Rows[idx]
         row.Wrapper.Position = UDim2.new(0, 0, 0, 0)
-        row.Wrapper.BackgroundTransparency = 0.95
+        row.Wrapper.BackgroundTransparency = 0
         row.Stroke.Transparency = 0.93
         if row.Title then row.Title.TextTransparency = 0 end
         if row.Desc then row.Desc.TextTransparency = 0 end
@@ -3349,7 +3353,7 @@ local function createRowBase(parent, hasDesc, customHeight)
     inner.Name = "Inner"
     inner.Size = UDim2.new(1, 0, 1, 0)
     inner.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    inner.BackgroundTransparency = 0.95
+    inner.BackgroundTransparency = 0
     inner.Parent = rowContainer
 
     local corner = Instance.new("UICorner")
@@ -3364,11 +3368,11 @@ local function createRowBase(parent, hasDesc, customHeight)
     stroke.Parent = inner
 
     inner.MouseEnter:Connect(function()
-        TweenService:Create(inner, TweenInfo.new(0.15), { BackgroundTransparency = 0.90 }):Play()
+        TweenService:Create(inner, TweenInfo.new(0.15), { BackgroundTransparency = 0 }):Play()
     end)
 
     inner.MouseLeave:Connect(function()
-        TweenService:Create(inner, TweenInfo.new(0.15), { BackgroundTransparency = 0.95 }):Play()
+        TweenService:Create(inner, TweenInfo.new(0.15), { BackgroundTransparency = 0 }):Play()
     end)
 
     return rowContainer, inner, stroke
@@ -3543,7 +3547,7 @@ function UI:Tab(tabTitle)
             capsule.AnchorPoint = Vector2.new(1, 0.5)
             capsule.Position = UDim2.new(1, -12, 0.5, 0)
             capsule.BackgroundColor3 = Color3.fromRGB(20, 24, 35)
-            capsule.BackgroundTransparency = 0.30
+            capsule.BackgroundTransparency = 0
             capsule.Parent = inner
 
             local capCorner = Instance.new("UICorner")
@@ -3680,7 +3684,7 @@ function UI:Tab(tabTitle)
             tube.Size = UDim2.new(1, -24, 0, 6)
             tube.Position = UDim2.fromOffset(12, 32)
             tube.BackgroundColor3 = Color3.fromRGB(30, 35, 48)
-            tube.BackgroundTransparency = 0.50
+            tube.BackgroundTransparency = 0
             tube.Parent = inner
 
             local tubeCorner = Instance.new("UICorner")
@@ -3720,7 +3724,7 @@ function UI:Tab(tabTitle)
             thumb.AnchorPoint = Vector2.new(0.5, 0.5)
             thumb.Position = UDim2.new(initialPct, 0, 0.5, 0)
             thumb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-            thumb.BackgroundTransparency = 0.15
+            thumb.BackgroundTransparency = 0
             thumb.Parent = tube
 
             local thumbCorner = Instance.new("UICorner")
@@ -3947,7 +3951,7 @@ function UI:Tab(tabTitle)
                     optBtn.Name = "Opt_" .. tostring(optName)
                     optBtn.Size = UDim2.new(1, 0, 0, 28)
                     optBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-                    optBtn.BackgroundTransparency = 0.97
+                    optBtn.BackgroundTransparency = 0
                     optBtn.Font = Enum.Font.GothamMedium
                     optBtn.Text = "   " .. tostring(optName)
                     optBtn.TextSize = 12
@@ -3962,11 +3966,11 @@ function UI:Tab(tabTitle)
                     optCorner.Parent = optBtn
 
                     optBtn.MouseEnter:Connect(function()
-                        TweenService:Create(optBtn, TweenInfo.new(0.15), { BackgroundTransparency = 0.90 }):Play()
+                        TweenService:Create(optBtn, TweenInfo.new(0.15), { BackgroundTransparency = 0 }):Play()
                     end)
 
                     optBtn.MouseLeave:Connect(function()
-                        TweenService:Create(optBtn, TweenInfo.new(0.15), { BackgroundTransparency = 0.97 }):Play()
+                        TweenService:Create(optBtn, TweenInfo.new(0.15), { BackgroundTransparency = 0 }):Play()
                     end)
 
                     optBtn.MouseButton1Click:Connect(function()
@@ -4033,7 +4037,7 @@ function UI:Tab(tabTitle)
             chip.AnchorPoint = Vector2.new(1, 0.5)
             chip.Position = UDim2.new(1, -12, 0.5, 0)
             chip.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-            chip.BackgroundTransparency = 0.95
+            chip.BackgroundTransparency = 0
             chip.Parent = inner
 
             local chipCorner = Instance.new("UICorner")
@@ -4057,7 +4061,7 @@ function UI:Tab(tabTitle)
 
             local chipButton = Instance.new("TextButton")
             chipButton.Size = UDim2.new(1, 0, 1, 0)
-            chipButton.BackgroundTransparency = 1
+            chipButton.BackgroundTransparency = 0
             chipButton.Text = ""
             chipButton.Parent = chip
 
@@ -4119,7 +4123,7 @@ function UI:Tab(tabTitle)
             box.Position = UDim2.new(1, -12, 0.5, 0)
             box.Size = UDim2.new(0.5, -12, 0, 26)
             box.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-            box.BackgroundTransparency = 0.94
+            box.BackgroundTransparency = 0
             box.ClearTextOnFocus = false
             box.Font = Enum.Font.GothamMedium
             box.TextSize = 13
@@ -4204,7 +4208,7 @@ function UI:Toggle(targetState)
         container.Visible = true
 
         TweenService:Create(blurEffect, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-            Size = UI.Frost
+            Size = 0
         }):Play()
 
         local containerCenter = Vector2.new(340, 220)
@@ -4224,9 +4228,9 @@ function UI:Toggle(targetState)
             slab.Root.Position = UDim2.new(slab.Base.X.Scale, slab.Base.X.Offset + startOffset.X, slab.Base.Y.Scale, slab.Base.Y.Offset + startOffset.Y)
             slab.Root.Rotation = rotSign * 14
             slab.Scale.Scale = 0.90
-            slab.Surface.BackgroundTransparency = UI.TintAlpha
+            slab.Surface.BackgroundTransparency = 0
             for _, layer in ipairs(slab.Layers) do
-                layer.Visible = true
+                layer.Visible = false -- Keep noise/sheen/specular disabled; no glass overlay.
             end
             slab.Content.Visible = false
             slab.RimStroke.Transparency = 0
@@ -4327,7 +4331,7 @@ function UI:Toggle(targetState)
             for _, layer in ipairs(slab.Layers) do
                 layer.Visible = false
             end
-            TweenService:Create(slab.Surface, fade, { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(slab.Surface, fade, { BackgroundTransparency = 0 }):Play()
             TweenService:Create(slab.RimStroke, fade, { Transparency = 1 }):Play()
             TweenService:Create(slab.InnerStroke, fade, { Transparency = 1 }):Play()
             for _, fStroke in ipairs(slab.FringeStrokes) do
@@ -4396,7 +4400,7 @@ mainMaid:GiveTask(RunService.RenderStepped:Connect(function(dt)
     local activeScale = containerScale.Scale
 
     local wave = 0.50 + 0.50 * math.sin(os.clock() * 4.5)
-    pulseDot.BackgroundTransparency = 0.20 + 0.55 * wave
+    pulseDot.BackgroundTransparency = 00 + 0.55 * wave
 
     for _, slab in ipairs(allSlabs) do
         local lagAlpha = 1 - (1 - slab.Lag) ^ (clampedDt * 60)
@@ -4504,19 +4508,19 @@ settingsSection:Slider({
 })
 
 settingsSection:Slider({
-    Name = "ความโปร่งใสกระจก (GLASS)",
-    Min = 5,
-    Max = 70,
+    Name = "ความโปร่งใสกระจก (ปิดใช้งาน)",
+    Min = 0,
+    Max = 1,
     Step = 1,
     Default = 0,
     Suffix = "%",
     Callback = function(val)
-        UI.TintAlpha = val / 100
-        saveSettings()
+        UI.TintAlpha = 0
         for _, surf in ipairs(allSurfaces) do
-            surf.BackgroundTransparency = UI.TintAlpha
+            surf.BackgroundTransparency = 0
         end
-        UI:SetStatus("ปรับระดับความเข้มกระจกเป็น: " .. val .. "%")
+        saveSettings()
+        UI:SetStatus("พื้นหลังทึบ 100% — ปิด Glass Transparency")
     end,
 })
 
@@ -5138,7 +5142,7 @@ do
     local glow = Instance.new("Frame")
     glow.Name = "TopGlow"
     glow.BackgroundColor3 = C.cyan
-    glow.BackgroundTransparency = 0.08
+    glow.BackgroundTransparency = 0
     glow.BorderSizePixel = 0
     glow.Position = UDim2.fromOffset(18, 0)
     glow.Size = UDim2.new(1, -36, 0, 3)
@@ -5162,7 +5166,7 @@ do
     local emblem = Instance.new("TextLabel")
     emblem.Name = "Emblem"
     emblem.BackgroundColor3 = Color3.fromRGB(37, 49, 91)
-    emblem.BackgroundTransparency = 0.04
+    emblem.BackgroundTransparency = 0
     emblem.BorderSizePixel = 0
     emblem.Size = UDim2.fromOffset(36, 34)
     emblem.Font = Enum.Font.GothamBlack
@@ -5208,7 +5212,7 @@ do
     status.Position = UDim2.new(1, 0, 0, 4)
     status.Size = UDim2.fromOffset(91, 27)
     status.BackgroundColor3 = Color3.fromRGB(12, 72, 61)
-    status.BackgroundTransparency = 0.08
+    status.BackgroundTransparency = 0
     status.BorderSizePixel = 0
     status.Font = Enum.Font.GothamBold
     status.Text = "🟢 LIVE"
@@ -5226,7 +5230,7 @@ do
     divider.Position = UDim2.fromOffset(18, 77)
     divider.Size = UDim2.new(1, -36, 0, 1)
     divider.BackgroundColor3 = C.cyan
-    divider.BackgroundTransparency = 0.52
+    divider.BackgroundTransparency = 0
     divider.BorderSizePixel = 0
     divider.Parent = panel
 
