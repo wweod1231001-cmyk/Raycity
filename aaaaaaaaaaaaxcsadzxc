@@ -5149,12 +5149,13 @@ do
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
     title.Position = UDim2.fromOffset(50, 12)
-    title.Size = UDim2.fromOffset(250, 26)
+    title.Size = UDim2.fromOffset(285, 26)
     title.Font = Enum.Font.GothamBold
-    title.TextSize = 13
+    title.TextSize = 12
+    title.TextTruncate = Enum.TextTruncate.AtEnd
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextColor3 = Color3.fromRGB(225, 240, 255)
-    title.Text = "AEK"
+    title.TextColor3 = Color3.fromRGB(255, 70, 70)
+    title.Text = "⚠ ใช้สคริปต์นี้ รับความเสี่ยงโดนแบนเอง"
     title.ZIndex = 5
     title.Parent = panel
 
