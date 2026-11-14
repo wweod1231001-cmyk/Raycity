@@ -5097,10 +5097,10 @@ do
     local panel = Instance.new("Frame")
     panel.Name = "Panel"
     panel.AnchorPoint = Vector2.new(0, 0)
-    panel.Position = UDim2.new(0.5, -185, 0, 150)
-    panel.Size = UDim2.fromOffset(370, 146)
-    panel.BackgroundColor3 = Color3.fromRGB(9, 12, 19)
-    panel.BackgroundTransparency = 0.08
+    panel.Position = UDim2.new(0.5, -210, 0, 150)
+    panel.Size = UDim2.fromOffset(420, 166)
+    panel.BackgroundColor3 = Color3.fromRGB(9, 15, 27)
+    panel.BackgroundTransparency = 0.16
     panel.BorderSizePixel = 0
     panel.Visible = true
     panel.Active = true
@@ -5108,22 +5108,23 @@ do
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 16)
 
     local stroke = Instance.new("UIStroke", panel)
-    stroke.Color = Color3.fromRGB(45, 155, 255)
-    stroke.Transparency = 0.12
-    stroke.Thickness = 1.8
+    stroke.Color = Color3.fromRGB(75, 185, 255)
+    stroke.Transparency = 0.06
+    stroke.Thickness = 1.7
 
     local grad = Instance.new("UIGradient", panel)
     grad.Rotation = 90
     grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 23, 35)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 7, 12)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 37, 58)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(11, 20, 34)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 9, 17)),
     })
     grad.Transparency = NumberSequence.new(0.04)
 
     local accent = Instance.new("Frame")
     accent.Name = "AccentLine"
     accent.BorderSizePixel = 0
-    accent.BackgroundColor3 = Color3.fromRGB(0, 174, 255)
+    accent.BackgroundColor3 = Color3.fromRGB(61, 190, 255)
     accent.Size = UDim2.new(1, -32, 0, 2)
     accent.Position = UDim2.fromOffset(16, 39)
     accent.Parent = panel
@@ -5150,12 +5151,12 @@ do
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
     title.Position = UDim2.fromOffset(36, 0)
-    title.Size = UDim2.new(1, -144, 0, 24)
+    title.Size = UDim2.new(1, -160, 0, 24)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 16
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.TextColor3 = Color3.fromRGB(173, 218, 255)
-    title.Text = "MORKKKKKKKKKKKKK"
+    title.Text = "KORAKIT X  /  MORK PREMIUM HUD"
     title.Parent = panel
 
     local status = Instance.new("TextLabel")
@@ -5173,38 +5174,50 @@ do
     status.Parent = panel
     Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
 
+    -- Two independent glass statistic cards
     local rows = {}
-    local labels = { "เวลารัน", "เงินที่เพิ่มมา" }
+    local labels = { "SESSION TIME", "MONEY EARNED" }
+    local values = { "00:00:00", "+0" }
     for i, name in ipairs(labels) do
-        local key = Instance.new("TextLabel")
-        key.BackgroundTransparency = 1
-        local rowBg = Instance.new("Frame")
-        rowBg.Name = "InfoRow" .. i
-        rowBg.Position = UDim2.fromOffset(-4, 47 + (i - 1) * 38)
-        rowBg.Size = UDim2.new(1, 8, 0, 32)
-        rowBg.BackgroundColor3 = Color3.fromRGB(22, 29, 43)
-        rowBg.BackgroundTransparency = 0.18
-        rowBg.BorderSizePixel = 0
-        rowBg.Parent = panel
-        Instance.new("UICorner", rowBg).CornerRadius = UDim.new(0, 9)
+        local x = (i - 1) * 194
+        local card = Instance.new("Frame")
+        card.Name = "GlassStatCard" .. i
+        card.Position = UDim2.fromOffset(x, 51)
+        card.Size = UDim2.fromOffset(186, 94)
+        card.BackgroundColor3 = Color3.fromRGB(20, 34, 52)
+        card.BackgroundTransparency = 0.20
+        card.BorderSizePixel = 0
+        card.Parent = panel
+        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
 
-        key.Position = UDim2.fromOffset(8, 52 + (i - 1) * 38)
-        key.Size = UDim2.new(0.5, -8, 0, 22)
-        key.Font = Enum.Font.GothamMedium
-        key.TextSize = 14
+        local cardStroke = Instance.new("UIStroke", card)
+        cardStroke.Color = Color3.fromRGB(91, 166, 220)
+        cardStroke.Transparency = 0.66
+        cardStroke.Thickness = 1
+
+        local key = Instance.new("TextLabel")
+        key.Name = "Label"
+        key.BackgroundTransparency = 1
+        key.Position = UDim2.fromOffset(12, 10)
+        key.Size = UDim2.new(1, -24, 0, 20)
+        key.Font = Enum.Font.GothamBold
+        key.TextSize = 10
         key.TextXAlignment = Enum.TextXAlignment.Left
-        key.TextColor3 = Color3.fromRGB(169, 183, 204)
+        key.TextColor3 = Color3.fromRGB(151, 190, 222)
         key.Text = name
-        key.Parent = panel
-        local val = key:Clone()
-        val.Position = UDim2.new(0.5, 0, 0, 52 + (i - 1) * 38)
-        val.Size = UDim2.new(0.5, -8, 0, 22)
-        val.TextXAlignment = Enum.TextXAlignment.Right
+        key.Parent = card
+
+        local val = Instance.new("TextLabel")
+        val.Name = "Value"
+        val.BackgroundTransparency = 1
+        val.Position = UDim2.fromOffset(12, 34)
+        val.Size = UDim2.new(1, -24, 0, 42)
         val.Font = Enum.Font.GothamBold
-        val.TextSize = 16
-        val.TextColor3 = (i == 2) and Color3.fromRGB(104, 235, 157) or Color3.fromRGB(239, 245, 255)
-        val.Text = "-"
-        val.Parent = panel
+        val.TextSize = 22
+        val.TextXAlignment = Enum.TextXAlignment.Left
+        val.TextColor3 = (i == 2) and Color3.fromRGB(105, 242, 169) or Color3.fromRGB(239, 247, 255)
+        val.Text = values[i]
+        val.Parent = card
         rows[i] = val
     end
 
