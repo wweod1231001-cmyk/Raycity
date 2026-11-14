@@ -3053,7 +3053,7 @@ local function updateActiveCounter(delta)
 end
 
 -- ------------------------------------------------------------------------------
--- Floating KORAKIT X Logo (display only; menu interaction disabled)
+-- Floating KORAKIT X Logo (tap to open the menu, drag to move)
 -- ------------------------------------------------------------------------------
 local crackBurst -- assigned below, the button fires it on press
 
@@ -3290,6 +3290,9 @@ mainMaid:GiveTask(UserInputService.InputEnded:Connect(function(input)
         tweenOrbScale(isHoveringOrb and 1.12 or 1)
         if orbTravelDist > 6 then
             saveSettings()
+        else
+            -- a tap (not a drag) on the logo opens / closes the menu
+            UI:Toggle()
         end
     end
 end))
@@ -4543,8 +4546,13 @@ end
 -- ------------------------------------------------------------------------------
 -- Toggle Key Listener
 -- ------------------------------------------------------------------------------
--- Menu hotkey disabled: the floating logo is display-only.
--- No keyboard input can open the hidden menu.
+-- Tap the floating logo (or press the toggle key on a keyboard) to open / close the menu.
+mainMaid:GiveTask(UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == UI.ToggleKey then
+        UI:Toggle()
+    end
+end))
 
 -- ------------------------------------------------------------------------------
 -- Per-Frame Update (RenderStepped)
