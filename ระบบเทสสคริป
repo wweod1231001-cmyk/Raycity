@@ -1930,7 +1930,7 @@ local UI = {
 local userScale = (saved.ScaleVer == 2 and tonumber(saved.UserScale)) or 1.5
 local currentTheme = Themes[UI.CurrentThemeName]
 local containerPos = Vector2.new(tonumber(saved.PosX) or 0, tonumber(saved.PosY) or 0)
-local orbPos = Vector2.new(tonumber(saved.OrbX) or (vp0.X - 46), tonumber(saved.OrbY) or (vp0.Y * 0.5))
+local orbPos = Vector2.new(tonumber(saved.OrbX) or (vp0.X - 60), tonumber(saved.OrbY) or (vp0.Y * 0.5))
 local quickPos = Vector2.new(tonumber(saved.QuickX) or 12, tonumber(saved.QuickY) or (vp0.Y * 0.28))
 
 local saveQueued = false
@@ -2429,9 +2429,9 @@ end
 -- ------------------------------------------------------------------------------
 -- Floating "S" button
 -- ------------------------------------------------------------------------------
-local ORB = 54
+local ORB = 84
 local orb = new("Frame", {
-    Name = "SButton",
+    Name = "SupportSButton",
     Size = UDim2.fromOffset(ORB, ORB),
     AnchorPoint = Vector2.new(0.5, 0.5),
     BackgroundColor3 = Color3.fromRGB(8, 8, 10),
@@ -2439,51 +2439,52 @@ local orb = new("Frame", {
     ZIndex = 40,
     Parent = screenGui,
 })
-corner(orb, 14)
+corner(orb, ORB / 2)
 local orbScale = new("UIScale", { Parent = orb })
-local orbStroke = stroke(orb, Color3.fromRGB(255, 255, 255), 0, 2)
-local orbStrokeGrad = new("UIGradient", { Parent = orbStroke })
-RegisterAccent(function(t)
-    orbStrokeGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, t.Glow),
-        ColorSequenceKeypoint.new(0.5, t.B),
-        ColorSequenceKeypoint.new(1, t.Glow),
-    })
-end)
 
-local orbRing = new("Frame", {
-    Name = "Ring",
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.new(0.5, 0, 0.5, 0),
-    Size = UDim2.fromOffset(ORB, ORB),
-    BackgroundTransparency = 1,
-    Parent = orb,
+-- dim base ring
+local baseRing = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 41, Parent = orb })
+corner(baseRing, ORB / 2)
+local baseStroke = stroke(baseRing, currentTheme.A, 0.6, 2)
+RegisterAccent(function(t) baseStroke.Color = t.A end)
+
+-- running light: a bright comet that circles the ring
+local runRing = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 42, Parent = orb })
+corner(runRing, ORB / 2)
+local runStroke = stroke(runRing, Color3.fromRGB(255, 255, 255), 0, 4)
+local runGrad = new("UIGradient", {
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.55, 1),
+        NumberSequenceKeypoint.new(0.8, 0.55),
+        NumberSequenceKeypoint.new(0.97, 0),
+        NumberSequenceKeypoint.new(1, 1),
+    }),
+    Parent = runStroke,
 })
-corner(orbRing, 16)
-local orbRingStroke = stroke(orbRing, currentTheme.A, 0.5, 1.5)
-RegisterAccent(function(t) orbRingStroke.Color = t.A end)
+RegisterAccent(function(t) runGrad.Color = ColorSequence.new(t.A, t.Glow) end)
 
 local orbText = label({
-    Size = UDim2.new(1, 0, 1, 0),
+    Size = UDim2.new(1, -14, 1, -14),
+    Position = UDim2.fromOffset(7, 7),
     Font = Enum.Font.GothamBlack,
-    Text = "S",
-    TextSize = 30,
+    Text = 'SUPPORT <font color="#ff5464">S</font>',
+    RichText = true,
+    TextSize = 14,
     TextColor3 = Color3.fromRGB(255, 255, 255),
+    TextWrapped = true,
     TextXAlignment = Enum.TextXAlignment.Center,
-    ZIndex = 41,
+    TextYAlignment = Enum.TextYAlignment.Center,
+    ZIndex = 43,
     Parent = orb,
 })
-local orbTextGrad = new("UIGradient", { Rotation = 90, Parent = orbText })
-RegisterAccent(function(t)
-    orbTextGrad.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), t.Glow)
-end)
 
 orbDot = new("Frame", {
-    Size = UDim2.fromOffset(11, 11),
+    Size = UDim2.fromOffset(12, 12),
     AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.new(1, -4, 0, 4),
+    Position = UDim2.new(0.86, 0, 0.14, 0),
     BackgroundColor3 = C.OFFBAR,
-    ZIndex = 42,
+    ZIndex = 44,
     Parent = orb,
 })
 corner(orbDot, 6)
@@ -2491,7 +2492,8 @@ stroke(orbDot, Color3.fromRGB(8, 8, 10), 0, 2)
 
 local function placeOrb(wanted)
     local vp = camera.ViewportSize
-    orbPos = Vector2.new(math.clamp(wanted.X, 34, vp.X - 34), math.clamp(wanted.Y, 34, vp.Y - 34))
+    local h = ORB / 2 + 4
+    orbPos = Vector2.new(math.clamp(wanted.X, h, vp.X - h), math.clamp(wanted.Y, h, vp.Y - h))
     orb.Position = UDim2.fromOffset(orbPos.X, orbPos.Y)
 end
 placeOrb(orbPos)
@@ -2508,7 +2510,7 @@ do
     end)
     orb.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            tween(orbScale, 0.12, { Scale = 0.9 })
+            tween(orbScale, 0.12, { Scale = 0.92 })
         end
     end)
     makeDrag(orb, function() return orbPos end, placeOrb, function(moved)
@@ -3427,10 +3429,7 @@ do
     conn(RunService.RenderStepped:Connect(function(dt)
         local clock = os.clock()
         -- floating button animation
-        orbStrokeGrad.Rotation = (orbStrokeGrad.Rotation + dt * 140) % 360
-        local phase = (clock / 1.8) % 1
-        orbRing.Size = UDim2.fromOffset(ORB + 26 * phase, ORB + 26 * phase)
-        orbRingStroke.Transparency = 0.35 + 0.65 * phase
+        runGrad.Rotation = (runGrad.Rotation + dt * 220) % 360
 
         quickAcc += dt
         if quickAcc >= 0.25 then
@@ -3572,16 +3571,17 @@ end
 
 -- ── 10. TAB: FARM ─────────────────────────────────────────────────────────────
 local TabFarm = UI:Tab("FARM")
+local TabAuto = UI:Tab("FARM ออโต้")
 
-local SecMission = TabFarm:Section("AUTO MISSION")
-bindToggle(SecMission, "AutoMission", "ทำภารกิจอัตโนมัติ",
+local SecAuto = TabAuto:Section("AUTO MISSION")
+bindToggle(SecAuto, "AutoMission", "ทำภารกิจอัตโนมัติ",
     "ขับไปหา NPC ภารกิจ รับงาน แล้วขับตามเส้นนำทางจนจบ วนไปเรื่อยๆ", function(v)
         if not v then
             adStop()
             clearIn()
         end
     end)
-Widgets.CruiseKmh = SecMission:Slider({
+Widgets.CruiseKmh = SecAuto:Slider({
     Name = "ความเร็วขับอัตโนมัติ",
     Min = 100,
     Max = 200,
@@ -3598,7 +3598,7 @@ do
     local labels = {}
     for _, c in ipairs(MISSION_CHOICES) do labels[#labels + 1] = c.label end
     if not MISSION_BY_LABEL[Config.MissionPick] then Config.MissionPick = labels[1] end
-    Widgets.MissionPick = SecMission:Dropdown({
+    Widgets.MissionPick = SecAuto:Dropdown({
         Name = "เลือกภารกิจ",
         Options = labels,
         Default = Config.MissionPick,
@@ -3608,6 +3608,7 @@ do
         end,
     })
 end
+local SecMission = TabFarm:Section("ITEMS / SELL")
 bindToggle(SecMission, "AutoGetItems", "รับไอเทมอัตโนมัติ (Get All)",
     "กด Get All ในหน้าต่างไอเทมหลังจบภารกิจให้เอง ก่อนหมดเวลา")
 bindToggle(SecMission, "AutoStore", "ฝากของเข้าโกดังเมื่อกระเป๋าใกล้เต็ม",
@@ -3647,7 +3648,7 @@ bindToggle(SecMission, "AutoBoost", "บูสต์อัตโนมัติ"
     "กดบูสต์ให้ตอนวิ่งทางตรง (ใช้ SP ของเกม เหลือไว้ 20 SP)")
 bindToggle(SecMission, "FastCorners", "เข้าโค้งเร็วขึ้น",
     "ลดการเบรกก่อนเข้าโค้งของระบบขับอัตโนมัติ", function() applyCorners() end)
-local MissionPara = SecMission:Paragraph({ Name = "ภารกิจ: ปิดอยู่", Desc = "-" })
+local MissionPara = SecAuto:Paragraph({ Name = "ภารกิจ: ปิดอยู่", Desc = "-" })
 
 local SecCoin = TabFarm:Section("AUTO PICKUP")
 bindToggle(SecCoin, "AutoCoin", "เก็บของบนถนนอัตโนมัติ",
@@ -4085,174 +4086,6 @@ task.spawn(function()
         task.wait(0.5)
     end
 end)
-
--- ── 13b. MINI HUD (shown while the menu is folded) ───────────────────────────
-do
-    local function fmtTime(sec)
-        sec = math.max(0, math.floor(sec))
-        return string.format("%02d:%02d:%02d", sec // 3600, (sec % 3600) // 60, sec % 60)
-    end
-    local function fmtNum(n)
-        n = math.floor(tonumber(n) or 0)
-        local s = tostring(math.abs(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-        return (n < 0 and "-" or "") .. s
-    end
-
-    local hudGui = Instance.new("ScreenGui")
-    hudGui.Name = "TwoK_RaycityMiniHud"
-    hudGui.ResetOnSpawn = false
-    hudGui.IgnoreGuiInset = true
-    hudGui.DisplayOrder = 9998
-    hudGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    local okParent = pcall(function() hudGui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
-    if not okParent or not hudGui.Parent then hudGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
-    onCleanup(function() hudGui:Destroy() end)
-
-    local panel = Instance.new("Frame")
-    panel.Name = "Panel"
-    panel.AnchorPoint = Vector2.new(0, 0)
-    panel.Position = UDim2.new(0.5, -125, 0, 58)
-    panel.Size = UDim2.fromOffset(250, 108)
-    panel.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
-    panel.BackgroundTransparency = 0.25
-    panel.Visible = false
-    panel.Active = true
-    panel.Parent = hudGui
-    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
-    local stroke = Instance.new("UIStroke", panel)
-    stroke.Color = Color3.fromRGB(232, 28, 48)
-    stroke.Transparency = 0.45
-    stroke.Thickness = 1
-    local grad = Instance.new("UIGradient", panel)
-    grad.Rotation = 90
-    grad.Transparency = NumberSequence.new(0, 0.15)
-    local pad = Instance.new("UIPadding", panel)
-    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
-    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
-
-    local title = Instance.new("TextLabel")
-    title.BackgroundTransparency = 1
-    title.Size = UDim2.new(1, 0, 0, 16)
-    title.Font = Enum.Font.GothamBold
-    title.TextSize = 12
-    title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextColor3 = Color3.fromRGB(255, 84, 100)
-    title.Text = "SUPPORT S  •  RAYCITY"
-    title.Parent = panel
-
-    local rows = {}
-    local labels = { "เวลารัน", "เงินเริ่มต้น", "เงินที่เพิ่มมา", "ภารกิจสำเร็จ" }
-    for i, name in ipairs(labels) do
-        local key = Instance.new("TextLabel")
-        key.BackgroundTransparency = 1
-        key.Position = UDim2.fromOffset(0, 18 + (i - 1) * 19)
-        key.Size = UDim2.new(0.5, 0, 0, 18)
-        key.Font = Enum.Font.GothamMedium
-        key.TextSize = 13
-        key.TextXAlignment = Enum.TextXAlignment.Left
-        key.TextColor3 = Color3.fromRGB(186, 198, 220)
-        key.Text = name
-        key.Parent = panel
-        local val = key:Clone()
-        val.Position = UDim2.new(0.5, 0, 0, 18 + (i - 1) * 19)
-        val.TextXAlignment = Enum.TextXAlignment.Right
-        val.Font = Enum.Font.GothamBold
-        val.TextColor3 = Color3.fromRGB(236, 243, 255)
-        val.Text = "-"
-        val.Parent = panel
-        rows[i] = val
-    end
-
-    -- size: UIScale driven by the − / + buttons (and the mouse wheel over the panel)
-    local scale = Instance.new("UIScale")
-    scale.Scale = math.clamp(tonumber(Config.HudScale) or 1, 0.6, 2.5)
-    scale.Parent = panel
-    local function setScale(v)
-        v = math.clamp(math.floor(v * 10 + 0.5) / 10, 0.6, 2.5)
-        scale.Scale = v
-        Config.HudScale = v
-        saveConfig()
-    end
-    -- bottom-right grip: drag to resize (width follows the pointer)
-    local grip = Instance.new("TextButton")
-    grip.Name = "ResizeGrip"
-    grip.AnchorPoint = Vector2.new(1, 1)
-    grip.Position = UDim2.new(1, 8, 1, 6)
-    grip.Size = UDim2.fromOffset(16, 16)
-    grip.BackgroundTransparency = 1
-    grip.AutoButtonColor = false
-    grip.Font = Enum.Font.GothamBold
-    grip.TextSize = 14
-    grip.TextColor3 = Color3.fromRGB(186, 198, 220)
-    grip.TextTransparency = 0.3
-    grip.Text = "◢"
-    grip.Parent = panel
-    local resizing, rsStart, rsScale
-    trackConn(grip.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            resizing, rsStart, rsScale = true, input.Position, scale.Scale
-            grip.TextTransparency = 0
-        end
-    end))
-    trackConn(game:GetService("UserInputService").InputChanged:Connect(function(input)
-        if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local d = input.Position - rsStart
-            local base = panel.Size.X.Offset
-            local s = (base * rsScale + math.max(d.X, d.Y * base / panel.Size.Y.Offset)) / base
-            scale.Scale = math.clamp(s, 0.6, 2.5)
-        end
-    end))
-    trackConn(game:GetService("UserInputService").InputEnded:Connect(function(input)
-        if resizing and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            resizing = false
-            grip.TextTransparency = 0.3
-            setScale(scale.Scale)
-        end
-    end))
-    trackConn(panel.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseWheel then
-            setScale(scale.Scale + (input.Position.Z > 0 and 0.1 or -0.1))
-        end
-    end))
-
-    -- drag to move
-    local UIS = game:GetService("UserInputService")
-    local dragging, dragStart, startPos
-    trackConn(panel.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging, dragStart, startPos = true, input.Position, panel.Position
-        end
-    end))
-    trackConn(UIS.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local d = input.Position - dragStart
-            panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-        end
-    end))
-    trackConn(UIS.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end))
-
-    task.spawn(function()
-        while alive() do
-            pcall(function()
-                panel.Visible = not UI.Visible
-                if panel.Visible then
-                    local money = tonumber(LocalPlayer:GetAttribute("RaycityRain")) or 0
-                    local gain = money - (tonumber(money0) or 0)
-                    rows[1].Text = fmtTime(os.clock() - startedAt)
-                    rows[2].Text = fmtNum(money0)
-                    rows[3].Text = (gain >= 0 and "+" or "") .. fmtNum(gain)
-                    rows[3].TextColor3 = gain >= 0 and Color3.fromRGB(120, 230, 150) or Color3.fromRGB(255, 120, 120)
-                    rows[4].Text = string.format("%d รอบ", Status.MissionsDone or 0)
-                end
-            end)
-            task.wait(0.5)
-        end
-    end)
-end
 
 -- ── 13c. TEXT INPUT FIX ───────────────────────────────────────────────────────
 -- RaycityEscGate keeps an invisible "trap" TextBox focused to swallow Esc and
