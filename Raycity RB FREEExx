@@ -1928,7 +1928,7 @@ local function viewport()
 end
 
 -- ── window ────────────────────────────────────────────────────────────────────
-local window = new("Frame", {
+local window = new("CanvasGroup", {
     Name = "Window",
     AnchorPoint = Vector2.new(0.5, 0),
     Position = UDim2.new(0.5, posX, 0.5, posY),
@@ -1946,7 +1946,7 @@ window.BackgroundTransparency = 0
 do
     local backdrop = new("Frame", {
         Name = "Backdrop", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(12, 12, 14),
-        BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 0, Active = false,
+        BackgroundTransparency = 0, BorderSizePixel = 0, Active = false,
     }, window)
     corner(backdrop, 14)
 end
@@ -1970,7 +1970,7 @@ end
 
 -- header ----------------------------------------------------------------------
 local dragZone = new("Frame", {
-    Name = "DragZone", Size = UDim2.new(1, 0, 0, HEADER_H), BackgroundTransparency = 1, Active = true,
+    Name = "DragZone", Size = UDim2.new(1, 0, 0, HEADER_H), BackgroundColor3 = Color3.fromRGB(12, 12, 14), BackgroundTransparency = 0, BorderSizePixel = 0, Active = true,
 }, window)
 
 local icon = new("Frame", {
@@ -2023,7 +2023,7 @@ new("Frame", {
 
 -- tab bar ---------------------------------------------------------------------
 local tabBar = new("Frame", {
-    Position = UDim2.fromOffset(0, HEADER_H), Size = UDim2.new(1, 0, 0, TAB_H), BackgroundTransparency = 1,
+    Position = UDim2.fromOffset(0, HEADER_H), Size = UDim2.new(1, 0, 0, TAB_H), BackgroundColor3 = Color3.fromRGB(12, 12, 14), BackgroundTransparency = 0, BorderSizePixel = 0,
 }, window)
 new("Frame", {
     Position = UDim2.new(0, 18, 1, -1), Size = UDim2.new(1, -36, 0, 1),
@@ -2037,7 +2037,7 @@ corner(underline, 2)
 
 local body = new("Frame", {
     Position = UDim2.fromOffset(0, HEADER_H + TAB_H), Size = UDim2.new(1, 0, 1, -(HEADER_H + TAB_H)),
-    BackgroundTransparency = 1, ClipsDescendants = true,
+    BackgroundColor3 = Color3.fromRGB(12, 12, 14), BackgroundTransparency = 0, BorderSizePixel = 0, ClipsDescendants = true,
 }, window)
 
 -- ── orb (always visible, click = open / close) ────────────────────────────────
@@ -2251,7 +2251,7 @@ function UI:Tab(tabTitle)
     }, tabBar)
 
     local page = new("ScrollingFrame", {
-        Name = "Page_" .. tabTitle, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+        Name = "Page_" .. tabTitle, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(12, 12, 14), BackgroundTransparency = 0, BorderSizePixel = 0,
         ScrollBarThickness = 4, ScrollBarImageColor3 = C.redDim, CanvasSize = UDim2.new(),
         AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
         Visible = false,
