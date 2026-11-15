@@ -2,6 +2,7 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 
 -- ===== ตั้งค่า =====
 local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
@@ -97,23 +98,92 @@ local function hover(btn, normal, over)
     btn.MouseLeave:Connect(function() tween(btn, 0.15, {BackgroundColor3 = normal}) end)
 end
 
+-- ===== ตั้งค่าแสงวิ่ง =====
+local RUN_HEAD  = C.cyan      -- สีหัวแสง
+local RUN_TAIL  = C.purple    -- สีหางแสง
+local RUN_SPEED = 200         -- องศาต่อวินาที (มาก = วิ่งเร็ว)
+
 -- ===== หน้าต่างหลัก =====
 local gui = new("ScreenGui", {
     Name = "KeySystemGui", ResetOnSpawn = false, DisplayOrder = 999,
 }, guiParent)
 
 local W, H = 400, 490
-local frame = new("Frame", {
+
+-- กรอบโปร่งใสที่ครอบทุกอย่าง (ใช้ลากย้าย และวางแสงฟุ้งนอกกรอบ)
+local holder = new("Frame", {
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.new(0.5, 0, 0.5, 0),
     Size = UDim2.new(0, W, 0, H),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+}, gui)
+
+-- ชั้นแสง: เส้นแสงคม + แสงฟุ้งกระจายออกด้านนอก
+local glowGradients = {}
+local function glowLayer(grow, thick, peak, radius)
+    local f = new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        Size = UDim2.new(1, grow * 2, 1, grow * 2),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = 0,
+    }, holder)
+    round(f, UDim.new(0, radius))
+    local s = new("UIStroke", {
+        Color = Color3.new(1, 1, 1),
+        Thickness = thick,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, f)
+    local g = new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, RUN_TAIL),
+            ColorSequenceKeypoint.new(0.75, RUN_TAIL),
+            ColorSequenceKeypoint.new(1, RUN_HEAD),
+        }),
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.55, 1),
+            NumberSequenceKeypoint.new(0.95, peak),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    }, s)
+    table.insert(glowGradients, g)
+end
+
+glowLayer(0, 3, 0, 20)       -- เส้นแสงคม
+glowLayer(3, 6, 0.65, 23)    -- แสงฟุ้งชั้น 1
+glowLayer(6, 10, 0.82, 26)   -- แสงฟุ้งชั้น 2
+glowLayer(10, 14, 0.92, 30)  -- แสงฟุ้งชั้น 3 (ไกลสุด)
+
+-- กรอบหลัก
+local frame = new("Frame", {
+    Position = UDim2.new(0, 0, 0, 0),
+    Size = UDim2.new(1, 0, 1, 0),
     BackgroundColor3 = C.bg,
     BorderSizePixel = 0,
     Active = true,
     ClipsDescendants = true,
-}, gui)
+}, holder)
 round(frame, UDim.new(0, 20))
 stroke(frame, C.line, 1)
+
+-- แอนิเมชันแสงวิ่ง
+do
+    local rot = 0
+    local conn
+    conn = RunService.RenderStepped:Connect(function(dt)
+        if not gui.Parent then
+            conn:Disconnect()
+            return
+        end
+        rot = (rot + dt * RUN_SPEED) % 360
+        for _, g in ipairs(glowGradients) do
+            g.Rotation = rot
+        end
+    end)
+end
 
 -- แถบสีด้านบน
 box(frame, 0, 0, W / 2, 5, C.purple)
@@ -210,7 +280,7 @@ end)
 
 keyBox.Focused:Connect(function() tween(inputStroke, 0.2, {Color = C.cyan}) end)
 
--- ===== ข้อความสถานะ (ซ่อนไว้ ขึ้นเมื่อกดปุ่มเท่านั้น) =====
+-- ===== ข้อความสถานะ (ซ่อนไว้ ขึ้นเฉพาะตอนกดปุ่ม) =====
 local pill = box(frame, 26, 248, 348, 42, C.chip, 12)
 pill.Visible = false
 local pillText = new("TextLabel", {
@@ -233,7 +303,7 @@ local function showStatus(kind, msg)
     pill.Visible = true
 end
 
--- พิมพ์/วางใหม่ ให้ข้อความเก่าหายไป
+-- พิมพ์/วางใหม่ ให้ข้อความเก่าหายไป (ไม่แสดงอะไรระหว่างพิมพ์)
 keyBox:GetPropertyChangedSignal("Text"):Connect(function()
     pill.Visible = false
 end)
@@ -283,7 +353,6 @@ local discord = sideButton(206, C.chip, Color3.fromRGB(74, 74, 114), Color3.from
 hover(getKey, C.cyanBg, Color3.fromRGB(14, 58, 80))
 hover(discord, C.chip, C.chip2)
 
--- คัดลอกลิงก์
 local function copyLink(link)
     local fn = setclipboard or toclipboard
     if fn then
@@ -308,7 +377,7 @@ do
             if input.Position.Y - frame.AbsolutePosition.Y < 100 then
                 dragging = true
                 dragStart = input.Position
-                startPos = frame.Position
+                startPos = holder.Position
                 input.Changed:Connect(function()
                     if input.UserInputState == Enum.UserInputState.End then
                         dragging = false
@@ -321,8 +390,8 @@ do
         if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
             or input.UserInputType == Enum.UserInputType.Touch) then
             local d = input.Position - dragStart
-            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
-                                       startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            holder.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+                                        startPos.Y.Scale, startPos.Y.Offset + d.Y)
         end
     end)
 end
@@ -345,7 +414,7 @@ local function submitKey()
         return
     end
 
-    -- เช็กรูปแบบก่อนส่ง เพื่อกันโดนเตะจากการวางคีย์ไม่ครบ
+    -- เช็กรูปแบบเฉพาะตอนกดยืนยัน กันโดนเตะจากการวางคีย์ไม่ครบ
     if not isUUID(key) then
         showStatus("bad", "รูปแบบคีย์ไม่ถูกต้อง")
         return
@@ -361,7 +430,7 @@ local function submitKey()
         local ok, err = pcall(function()
             loadstring(game:HttpGet(SCRIPT_URL))()
         end)
-        if not ok then warn("Script error:", err) end -- ดู error จริงใน console (F9)
+        if not ok then warn("Script error:", err) end
     end)
 
     task.wait(1.5)
