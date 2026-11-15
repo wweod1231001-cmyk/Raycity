@@ -1887,7 +1887,7 @@ do
     if ok and typeof(k) == "EnumItem" then UI.ToggleKey = k end
 end
 
-local userScale = math.clamp(tonumber(saved.UserScale) or 1, 0.4, 1.5)
+local userScale = 1.1 -- fixed UI size (110%)
 local posX, posY = tonumber(saved.PosX) or 0, tonumber(saved.PosY) or -BASE_H / 2
 local orbX, orbY = tonumber(saved.OrbX), tonumber(saved.OrbY)
 
@@ -3034,7 +3034,8 @@ local TabSettings = TabMain
 -- PERFORMANCE: the farm only needs the simulation, not the picture. Turning
 -- off 3D rendering and capping FPS cuts CPU/GPU a lot; tested at 30 FPS with
 -- 3D off and pickups still landed. RAM is mostly the game itself.
-local SecPerf = TabSettings:Section("PERFORMANCE")
+-- performance / config / window menus removed: 3D stays on, FPS uncapped
+Config.No3D, Config.CapFps = false, false
 local RunServiceP = game:GetService("RunService")
 local fpsStock = (getfpscap and getfpscap()) or 60
 local function applyPerf()
@@ -3048,189 +3049,6 @@ onCleanup(function()
     pcall(function() RunServiceP:Set3dRenderingEnabled(true) end)
     if setfpscap then pcall(setfpscap, fpsStock) end
 end)
-bindToggle(SecPerf, "No3D", "ปิดภาพ 3D (ประหยัดสุด)",
-    "จอดำแต่เกมกับฟาร์มยังทำงาน เมนูยังเห็น เหมาะตอนเปิดทิ้งไว้", function() applyPerf() end)
-bindToggle(SecPerf, "CapFps", "จำกัด FPS",
-    "ลด FPS เพื่อลด CPU (ต่ำกว่า 20 อาจทำให้ขับรถเพี้ยน)", function() applyPerf() end)
-Widgets.FpsCap = SecPerf:Slider({
-    Name = "FPS สูงสุด",
-    Min = 15,
-    Max = 120,
-    Step = 5,
-    Default = Config.FpsCap,
-    Suffix = " FPS",
-    Callback = function(v)
-        Config.FpsCap = v
-        saveConfig()
-        applyPerf()
-    end,
-})
-if not setfpscap then
-    SecPerf:Paragraph({ Name = "executor นี้ไม่มี setfpscap", Desc = "ใช้ได้แค่ปิดภาพ 3D" })
-end
-SecPerf:Button({
-    Name = "ตั้งค่าประหยัดแนะนำ",
-    Desc = "ปิดภาพ 3D + จำกัด 30 FPS + ลบรถ NPC + ทะลุต้นไม้",
-    Callback = function()
-        Config.No3D, Config.CapFps, Config.FpsCap = true, true, 30
-        Config.NoTraffic, Config.NoProps = true, true
-        for _, k in ipairs({ "No3D", "CapFps", "FpsCap", "NoTraffic", "NoProps" }) do
-            local w = Widgets[k]
-            if w and w.Set then pcall(w.Set, w, Config[k], true) end
-        end
-        applyPerf()
-        pcall(applyTraffic)
-        pcall(applyProps)
-        saveConfig()
-        notify("2K SCRIPT", "ตั้งค่าประหยัดแล้ว", 3)
-    end,
-})
-
-local SecProfile = TabSettings:Section("CONFIG")
-do
-    local typedName = ""
-    local selected = nil
-    local NONE = "(ยังไม่มี config)"
-    local function listOrNone()
-        local l = profileList()
-        if #l == 0 then l[1] = NONE end
-        return l
-    end
-    local ProfilePara
-
-    local function refreshPara()
-        if ProfilePara then
-            ProfilePara.SetTitle("โหลดอัตโนมัติตอนเปิด: " .. (autoloadGet() or "ไม่ได้ตั้ง"))
-            ProfilePara.SetDesc("ไฟล์อยู่ที่ workspace/" .. PROFILE_DIR)
-        end
-    end
-
-    -- push Config back into every widget and re-run the side effects
-    local function refreshUi()
-        for key, api in pairs(Widgets) do
-            local v = Config[key]
-            if v ~= nil and api and api.Set then
-                if key == "SendAmount" or key == "SendKeep" then v = tostring(v) end
-                pcall(api.Set, api, v, true)
-            end
-        end
-        pcall(applyCruise)
-        pcall(applyTraffic)
-        pcall(applyProps)
-        pcall(applyUploadFix)
-        if not Config.AutoMission and not Config.AutoCoin then
-            adStop()
-            clearIn()
-        end
-        saveConfig()
-    end
-
-    SecProfile:Input({
-        Name = "ชื่อ config",
-        Placeholder = "เช่น farm-derix",
-        Callback = function(text) typedName = tostring(text or "") end,
-    })
-    local ProfileDrop = SecProfile:Dropdown({
-        Name = "config ที่บันทึกไว้",
-        Options = listOrNone(),
-        Default = autoloadGet() or listOrNone()[1],
-        Callback = function(v) selected = (v ~= NONE) and v or nil end,
-    })
-    selected = (autoloadGet() and table.find(profileList(), autoloadGet())) and autoloadGet() or profileList()[1]
-
-    local function pickName()
-        local n = cleanProfileName(typedName)
-        return n or selected
-    end
-
-    SecProfile:Button({
-        Name = "บันทึก config",
-        Desc = "บันทึกค่าทั้งหมดตอนนี้ (ใช้ชื่อที่พิมพ์ ถ้าไม่พิมพ์จะทับอันที่เลือก)",
-        Callback = function()
-            local ok, res = profileSave(pickName())
-            if ok then
-                ProfileDrop:SetOptions(listOrNone())
-                ProfileDrop:Set(res, true)
-                selected = res
-                notify("2K SCRIPT", "บันทึก config \"" .. res .. "\" แล้ว", 3)
-            else
-                notify("2K SCRIPT", tostring(res), 3)
-            end
-        end,
-    })
-    SecProfile:Button({
-        Name = "โหลด config",
-        Desc = "ใช้ค่าจาก config ที่เลือก (รวมสวิตช์ทำภารกิจ/เก็บเหรียญ)",
-        Callback = function()
-            local data = selected and profileRead(selected)
-            if not data then
-                notify("2K SCRIPT", "เลือก config ก่อน", 3)
-                return
-            end
-            local n = profileApply(data)
-            refreshUi()
-            notify("2K SCRIPT", string.format("โหลด \"%s\" แล้ว (%d ค่า)", selected, n), 3)
-        end,
-    })
-    SecProfile:Button({
-        Name = "ตั้งให้โหลดอัตโนมัติตอนเปิด",
-        Desc = "เปิด hub ครั้งหน้าจะใช้ config ที่เลือกทันที",
-        Callback = function()
-            if not (selected and profileRead(selected)) then
-                notify("2K SCRIPT", "เลือก config ก่อน", 3)
-                return
-            end
-            autoloadSet(selected)
-            refreshPara()
-            notify("2K SCRIPT", "ตั้ง \"" .. selected .. "\" ให้โหลดอัตโนมัติแล้ว", 3)
-        end,
-    })
-    SecProfile:Button({
-        Name = "ยกเลิกโหลดอัตโนมัติ",
-        Desc = "เปิดครั้งหน้าใช้ค่าล่าสุดตามปกติ",
-        Callback = function()
-            autoloadSet(nil)
-            refreshPara()
-            notify("2K SCRIPT", "ยกเลิกโหลดอัตโนมัติแล้ว", 2)
-        end,
-    })
-    do
-        local armedAt = 0
-        SecProfile:Button({
-            Name = "ลบ config",
-            Desc = "ลบ config ที่เลือก กด 2 ครั้งภายใน 3 วิ",
-            Callback = function()
-                if not selected then
-                    notify("2K SCRIPT", "เลือก config ก่อน", 3)
-                    return
-                end
-                if os.clock() - armedAt > 3 then
-                    armedAt = os.clock()
-                    notify("2K SCRIPT", "กดอีกครั้งเพื่อลบ \"" .. selected .. "\"", 3)
-                    return
-                end
-                armedAt = 0
-                local name = selected
-                if profileDelete(name) then
-                    if autoloadGet() == name then autoloadSet(nil) end
-                    ProfileDrop:SetOptions(listOrNone())
-                    local l = profileList()
-                    selected = l[1]
-                    refreshPara()
-                    notify("2K SCRIPT", "ลบ \"" .. name .. "\" แล้ว", 3)
-                else
-                    notify("2K SCRIPT", "ลบไม่ได้", 3)
-                end
-            end,
-        })
-    end
-    SecProfile:Button({
-        Name = "รีเฟรชรายการ",
-        Callback = function() ProfileDrop:SetOptions(listOrNone()) end,
-    })
-    ProfilePara = SecProfile:Paragraph({ Name = "-", Desc = "-" })
-    refreshPara()
-end
 
 local SecSystem = TabSettings:Section("SYSTEM")
 bindToggle(SecSystem, "AutoEnter", "เข้าเกมอัตโนมัติ",
@@ -3250,7 +3068,6 @@ SecSystem:Button({
     end,
 })
 
-UI:BuildSettings(TabMain)
 
 -- ── 12. PUBLIC HANDLE ─────────────────────────────────────────────────────────
 _G.TwoKRaycity = {
