@@ -2253,7 +2253,7 @@ makeDrag(header,
     function() saveSettings() end, 0)
 
 -- ── tabs ──
-local TAB_W = 120
+local TAB_W = 140
 local tabBar = new("Frame", {
     Name = "TabBar",
     Size = UDim2.new(1, 0, 0, 34),
@@ -3223,6 +3223,32 @@ function UI:Tab(tabTitle, hidden)
             t.TextColor3 = C.DIM
         end
 
+        -- Warning (red notice row) ------------------------------------------------
+        function SecApi:Warning(opts)
+            opts = opts or {}
+            local row = new("Frame", {
+                Name = "Warning",
+                Size = UDim2.new(1, 0, 0, 66),
+                BackgroundColor3 = Color3.fromRGB(46, 10, 16),
+                BorderSizePixel = 0,
+                Parent = page,
+            })
+            corner(row, 6)
+            local st = stroke(row, currentTheme.A, 0.25, 1.5)
+            RegisterAccent(function(t) st.Color = t.A end)
+            label({
+                Size = UDim2.new(1, -28, 0, 20), Position = UDim2.fromOffset(14, 7),
+                Font = Enum.Font.GothamBlack, TextSize = 14,
+                Text = "▲  " .. (opts.Name or "คำเตือน"),
+                TextColor3 = Color3.fromRGB(255, 120, 130), Parent = row,
+            })
+            label({
+                Size = UDim2.new(1, -28, 0, 34), Position = UDim2.fromOffset(14, 29),
+                TextSize = 13, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
+                Text = opts.Desc or "", TextColor3 = Color3.fromRGB(255, 232, 234), Parent = row,
+            })
+        end
+
         return SecApi
     end
 
@@ -3570,12 +3596,17 @@ local function bindToggle(section, key, name, desc, onChange)
 end
 
 -- ── 10. TAB: FARM ─────────────────────────────────────────────────────────────
-local TabFarm = UI:Tab("FARM")
-local TabAuto = UI:Tab("FARM ออโต้")
+local TabFarm = UI:Tab("เมนูปกติ")
+local TabAuto = UI:Tab("ทำเควส ออโต้")
 
 local SecAuto = TabAuto:Section("AUTO MISSION")
+SecAuto:Warning({
+    Name = "คำเตือน",
+    Desc = "จะใช้ฟังก์ชันนี้ รับความเสี่ยงโดนแบนกันด้วยนะครับ",
+})
 bindToggle(SecAuto, "AutoMission", "ทำภารกิจอัตโนมัติ",
     "ขับไปหา NPC ภารกิจ รับงาน แล้วขับตามเส้นนำทางจนจบ วนไปเรื่อยๆ", function(v)
+        if v then notify("SUPPORT S", "ฟังก์ชันนี้เสี่ยงโดนแบน ใช้ด้วยความระมัดระวังนะครับ", 5) end
         if not v then
             adStop()
             clearIn()
@@ -3608,6 +3639,36 @@ do
         end,
     })
 end
+local MissionPara = SecAuto:Paragraph({ Name = "ภารกิจ: ปิดอยู่", Desc = "-" })
+
+local SecStats = TabFarm:Section("STATS")
+local StatsPara = SecStats:Paragraph({ Name = "กำลังโหลด...", Desc = "-" })
+
+local SecSpeed = TabFarm:Section("BOOST / SPEED")
+bindToggle(SecSpeed, "AutoBoost", "บูสต์อัตโนมัติ",
+    "กดบูสต์ให้ตอนวิ่งทางตรง (ใช้ SP ของเกม เหลือไว้ 20 SP)")
+bindToggle(SecSpeed, "FastCorners", "เข้าโค้งเร็วขึ้น",
+    "ลดการเบรกก่อนเข้าโค้งของระบบขับอัตโนมัติ", function() applyCorners() end)
+
+local SecTraffic = TabFarm:Section("NPC TRAFFIC / PROPS")
+bindToggle(SecTraffic, "NoTraffic", "ลบรถ NPC",
+    "รถ NPC หายและชนไม่ได้ (เห็นเฉพาะเครื่องเรา)", function(v)
+        if not applyTraffic() then
+            notify("SUPPORT S", "หาระบบรถ NPC ไม่เจอ")
+        else
+            notify("SUPPORT S", v and "ลบรถ NPC แล้ว" or "รถ NPC กลับมาแล้ว", 2)
+        end
+    end)
+
+bindToggle(SecTraffic, "NoProps", "ทะลุต้นไม้/เสาไฟ",
+    "รถวิ่งทะลุต้นไม้และเสาไฟได้ และซ่อนต้นไม้ (เห็นเฉพาะเครื่องเรา)", function(v)
+        if not applyProps() then
+            notify("SUPPORT S", "หาระบบชนต้นไม้ไม่เจอ")
+        else
+            notify("SUPPORT S", v and "ทะลุต้นไม้/เสาไฟแล้ว" or "ชนต้นไม้/เสาไฟตามปกติ", 2)
+        end
+    end)
+
 local SecMission = TabFarm:Section("ITEMS / SELL")
 bindToggle(SecMission, "AutoGetItems", "รับไอเทมอัตโนมัติ (Get All)",
     "กด Get All ในหน้าต่างไอเทมหลังจบภารกิจให้เอง ก่อนหมดเวลา")
@@ -3644,11 +3705,6 @@ do
         end,
     })
 end
-bindToggle(SecMission, "AutoBoost", "บูสต์อัตโนมัติ",
-    "กดบูสต์ให้ตอนวิ่งทางตรง (ใช้ SP ของเกม เหลือไว้ 20 SP)")
-bindToggle(SecMission, "FastCorners", "เข้าโค้งเร็วขึ้น",
-    "ลดการเบรกก่อนเข้าโค้งของระบบขับอัตโนมัติ", function() applyCorners() end)
-local MissionPara = SecAuto:Paragraph({ Name = "ภารกิจ: ปิดอยู่", Desc = "-" })
 
 local SecCoin = TabFarm:Section("AUTO PICKUP")
 bindToggle(SecCoin, "AutoCoin", "เก็บของบนถนนอัตโนมัติ",
@@ -3674,28 +3730,6 @@ Widgets.CoinRange = SecCoin:Slider({
     end,
 })
 local CoinPara = SecCoin:Paragraph({ Name = "เก็บของ: ปิดอยู่", Desc = "-" })
-
-local SecTraffic = TabFarm:Section("NPC TRAFFIC / PROPS")
-bindToggle(SecTraffic, "NoTraffic", "ลบรถ NPC",
-    "รถ NPC หายและชนไม่ได้ (เห็นเฉพาะเครื่องเรา)", function(v)
-        if not applyTraffic() then
-            notify("SUPPORT S", "หาระบบรถ NPC ไม่เจอ")
-        else
-            notify("SUPPORT S", v and "ลบรถ NPC แล้ว" or "รถ NPC กลับมาแล้ว", 2)
-        end
-    end)
-
-bindToggle(SecTraffic, "NoProps", "ทะลุต้นไม้/เสาไฟ",
-    "รถวิ่งทะลุต้นไม้และเสาไฟได้ และซ่อนต้นไม้ (เห็นเฉพาะเครื่องเรา)", function(v)
-        if not applyProps() then
-            notify("SUPPORT S", "หาระบบชนต้นไม้ไม่เจอ")
-        else
-            notify("SUPPORT S", v and "ทะลุต้นไม้/เสาไฟแล้ว" or "ชนต้นไม้/เสาไฟตามปกติ", 2)
-        end
-    end)
-
-local SecStats = TabFarm:Section("STATS")
-local StatsPara = SecStats:Paragraph({ Name = "กำลังโหลด...", Desc = "-" })
 
 -- ── 10b. TAB: MONEY ───────────────────────────────────────────────────────────
 local TabMoney = UI:Tab("MONEY", true)
