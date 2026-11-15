@@ -1,0 +1,303 @@
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local guiParent
+pcall(function() if gethui then guiParent = gethui() end end)
+if not guiParent then pcall(function() guiParent = game:GetService("CoreGui") end) end
+if not guiParent then guiParent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") end
+
+pcall(function()
+    local old = guiParent:FindFirstChild("KeySystemGui")
+    if old then old:Destroy() end
+end)
+
+-- ===== สี =====
+local C = {
+    bg      = Color3.fromRGB(20, 20, 31),
+    card    = Color3.fromRGB(29, 29, 51),
+    chip    = Color3.fromRGB(35, 35, 61),
+    chip2   = Color3.fromRGB(44, 44, 74),
+    line    = Color3.fromRGB(52, 52, 90),
+    purple  = Color3.fromRGB(106, 92, 255),
+    purpleD = Color3.fromRGB(74, 63, 208),
+    purpleS = Color3.fromRGB(36, 31, 92),
+    cyan    = Color3.fromRGB(0, 191, 255),
+    cyanBg  = Color3.fromRGB(11, 42, 58),
+    text    = Color3.fromRGB(255, 255, 255),
+    sub     = Color3.fromRGB(168, 168, 198),
+    dim     = Color3.fromRGB(133, 133, 168),
+    green   = Color3.fromRGB(90, 230, 150),
+    greenBg = Color3.fromRGB(18, 48, 31),
+    red     = Color3.fromRGB(255, 100, 112),
+    redBg   = Color3.fromRGB(58, 26, 34),
+    mint    = Color3.fromRGB(93, 202, 165),
+}
+
+-- ===== ตัวช่วย =====
+local function new(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+
+local function round(o, r)
+    new("UICorner", {CornerRadius = r}, o)
+end
+
+local function stroke(o, color, thick)
+    return new("UIStroke", {
+        Color = color, Thickness = thick,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, o)
+end
+
+local function box(parent, x, y, w, h, color, r)
+    local f = new("Frame", {
+        Position = UDim2.new(0, x, 0, y),
+        Size = UDim2.new(0, w, 0, h),
+        BackgroundColor3 = color,
+        BorderSizePixel = 0,
+    }, parent)
+    if r then round(f, UDim.new(0, r)) end
+    return f
+end
+
+local function text(parent, str, x, y, w, h, size, color, font, align)
+    return new("TextLabel", {
+        Position = UDim2.new(0, x, 0, y),
+        Size = UDim2.new(0, w, 0, h),
+        BackgroundTransparency = 1,
+        Text = str,
+        TextColor3 = color,
+        Font = font or Enum.Font.Gotham,
+        TextSize = size,
+        TextXAlignment = align or Enum.TextXAlignment.Left,
+    }, parent)
+end
+
+local function tween(obj, t, props)
+    local tw = TweenService:Create(obj, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+    tw:Play()
+    return tw
+end
+
+local function hover(btn, normal, over)
+    btn.MouseEnter:Connect(function() tween(btn, 0.15, {BackgroundColor3 = over}) end)
+    btn.MouseLeave:Connect(function() tween(btn, 0.15, {BackgroundColor3 = normal}) end)
+end
+
+-- ===== หน้าต่างหลัก =====
+local gui = new("ScreenGui", {
+    Name = "KeySystemGui", ResetOnSpawn = false, DisplayOrder = 999,
+}, guiParent)
+
+local W, H = 400, 490
+local frame = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    Size = UDim2.new(0, W, 0, H),
+    BackgroundColor3 = C.bg,
+    BorderSizePixel = 0,
+    Active = true,
+    ClipsDescendants = true,
+}, gui)
+round(frame, UDim.new(0, 20))
+stroke(frame, C.line, 1)
+
+-- แถบสีด้านบน
+box(frame, 0, 0, W / 2, 5, C.purple)
+box(frame, W / 2, 0, W / 2, 5, C.cyan)
+
+-- ===== ส่วนหัว =====
+local avatarOuter = box(frame, 26, 24, 60, 60, C.purpleS)
+round(avatarOuter, UDim.new(1, 0))
+local avatarInner = box(avatarOuter, 8, 8, 44, 44, C.purple)
+round(avatarInner, UDim.new(1, 0))
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+    Text = "K", TextColor3 = C.text, Font = Enum.Font.GothamBlack, TextSize = 22,
+}, avatarInner)
+
+text(frame, "ยืนยันคีย์", 102, 26, 125, 30, 23, C.text, Enum.Font.GothamBold)
+local badge = box(frame, 228, 31, 76, 20, C.mint, 10)
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+    Text = "PREMIUM", TextColor3 = Color3.fromRGB(4, 52, 44),
+    Font = Enum.Font.GothamBold, TextSize = 11,
+}, badge)
+text(frame, "วางคีย์ของคุณเพื่อเริ่มใช้งาน", 102, 58, 230, 20, 14, C.sub)
+
+local close = new("TextButton", {
+    Position = UDim2.new(0, W - 26 - 32, 0, 26),
+    Size = UDim2.new(0, 32, 0, 32),
+    BackgroundColor3 = C.chip, BorderSizePixel = 0, AutoButtonColor = false,
+    Text = "X", TextColor3 = C.sub, Font = Enum.Font.GothamBold, TextSize = 15,
+}, frame)
+round(close, UDim.new(0, 10))
+close.MouseEnter:Connect(function()
+    tween(close, 0.15, {BackgroundColor3 = C.red, TextColor3 = C.text})
+end)
+close.MouseLeave:Connect(function()
+    tween(close, 0.15, {BackgroundColor3 = C.chip, TextColor3 = C.sub})
+end)
+close.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+-- ===== แถบขั้นตอน =====
+local function step(x, num, label, state)
+    local bgc, fgc, lc, font = C.chip, C.dim, C.dim, Enum.Font.Gotham
+    if state == "done" then bgc, fgc, lc = C.greenBg, C.green, C.sub end
+    if state == "now" then bgc, fgc, lc, font = C.purple, C.text, C.text, Enum.Font.GothamBold end
+    local c = box(frame, x, 108, 24, 24, bgc)
+    round(c, UDim.new(1, 0))
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+        Text = num, TextColor3 = fgc, Font = Enum.Font.GothamBold, TextSize = 12,
+    }, c)
+    text(frame, label, x + 31, 108, 50, 24, 13, lc, font)
+end
+
+step(26,  "1", "รับคีย์", "done")
+box(frame, 114, 119, 38, 2, C.purple)
+step(160, "2", "วางคีย์", "now")
+box(frame, 248, 119, 38, 2, C.line)
+step(294, "3", "ใช้งาน", "todo")
+
+-- ===== ช่องใส่คีย์ =====
+text(frame, "คีย์ของคุณ", 26, 152, 200, 20, 14, Color3.fromRGB(216, 216, 238), Enum.Font.GothamBold)
+
+local inputWrap = box(frame, 26, 178, 348, 56, C.card, 14)
+local inputStroke = stroke(inputWrap, C.line, 2)
+
+local keyBox = new("TextBox", {
+    Position = UDim2.new(0, 16, 0, 0),
+    Size = UDim2.new(0, 240, 1, 0),
+    BackgroundTransparency = 1,
+    PlaceholderText = "วางคีย์ที่นี่...",
+    PlaceholderColor3 = C.dim,
+    Text = "",
+    TextColor3 = C.text,
+    Font = Enum.Font.Gotham,
+    TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ClearTextOnFocus = false,
+    ClipsDescendants = true,
+}, inputWrap)
+
+local paste = new("TextButton", {
+    Position = UDim2.new(1, -84, 0.5, -20),
+    Size = UDim2.new(0, 76, 0, 40),
+    BackgroundColor3 = C.chip2, BorderSizePixel = 0, AutoButtonColor = false,
+    Text = "วาง", TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 14,
+}, inputWrap)
+round(paste, UDim.new(0, 10))
+hover(paste, C.chip2, C.line)
+
+paste.MouseButton1Click:Connect(function()
+    local ok, clip = pcall(function() return getclipboard and getclipboard() end)
+    if ok and type(clip) == "string" then keyBox.Text = clip end
+end)
+
+keyBox.Focused:Connect(function() tween(inputStroke, 0.2, {Color = C.cyan}) end)
+keyBox.FocusLost:Connect(function() tween(inputStroke, 0.2, {Color = C.line}) end)
+
+-- ===== ข้อความสถานะ =====
+local pill = box(frame, 26, 248, 348, 42, C.chip, 12)
+local pillText = new("TextLabel", {
+    Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(1, -28, 1, 0),
+    BackgroundTransparency = 1, Text = "วางคีย์เพื่อเริ่ม",
+    TextColor3 = C.sub, Font = Enum.Font.GothamBold, TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, pill)
+
+local function isUUID(s)
+    return s:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$") ~= nil
+end
+
+keyBox:GetPropertyChangedSignal("Text"):Connect(function()
+    local k = keyBox.Text:gsub("%s+", "")
+    if k == "" then
+        pill.BackgroundColor3, pillText.TextColor3 = C.chip, C.sub
+        pillText.Text = "วางคีย์เพื่อเริ่ม"
+    elseif isUUID(k) then
+        pill.BackgroundColor3, pillText.TextColor3 = C.greenBg, C.green
+        pillText.Text = "รูปแบบคีย์ถูกต้อง พร้อมยืนยัน"
+    else
+        pill.BackgroundColor3, pillText.TextColor3 = C.redBg, C.red
+        pillText.Text = "รูปแบบคีย์ไม่ถูกต้อง"
+    end
+end)
+
+-- ===== ปุ่มยืนยัน =====
+box(frame, 26, 306, 348, 54, C.purpleD, 14) -- ขอบล่างหนา
+local submit = new("TextButton", {
+    Position = UDim2.new(0, 26, 0, 302),
+    Size = UDim2.new(0, 348, 0, 54),
+    BackgroundColor3 = C.purple, BorderSizePixel = 0, AutoButtonColor = false,
+    Text = "ยืนยันคีย์", TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 19,
+}, frame)
+round(submit, UDim.new(0, 14))
+hover(submit, C.purple, Color3.fromRGB(128, 115, 255))
+
+-- ===== เส้นคั่น =====
+box(frame, 26, 391, 112, 1, C.line)
+text(frame, "ยังไม่มีคีย์?", 138, 381, 124, 20, 13, C.sub, Enum.Font.Gotham, Enum.TextXAlignment.Center)
+box(frame, 262, 391, 112, 1, C.line)
+
+-- ===== ปุ่ม Get Key / Discord =====
+local function sideButton(x, bg, border, iconBg, iconChar, iconColor, title, titleColor, sub, subColor)
+    local b = new("TextButton", {
+        Position = UDim2.new(0, x, 0, 412),
+        Size = UDim2.new(0, 168, 0, 52),
+        BackgroundColor3 = bg, BorderSizePixel = 0, AutoButtonColor = false, Text = "",
+    }, frame)
+    round(b, UDim.new(0, 14))
+    stroke(b, border, 1.5)
+    local ic = box(b, 12, 12, 28, 28, iconBg, 8)
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+        Text = iconChar, TextColor3 = iconColor, Font = Enum.Font.GothamBlack, TextSize = 14,
+    }, ic)
+    text(b, title, 48, 8, 114, 20, 15, titleColor, Enum.Font.GothamBold)
+    text(b, sub, 48, 27, 114, 16, 12, subColor)
+    return b
+end
+
+local getKey = sideButton(26, C.cyanBg, C.cyan, Color3.fromRGB(0, 70, 96), "K", C.cyan,
+    "Get Key", Color3.fromRGB(189, 238, 255), "รับคีย์ฟรี", Color3.fromRGB(127, 196, 220))
+
+local discord = sideButton(206, C.chip, Color3.fromRGB(74, 74, 114), Color3.fromRGB(58, 52, 140), "D",
+    Color3.fromRGB(169, 163, 255), "Discord", C.text, "ติดต่อแอดมิน", C.sub)
+
+hover(getKey, C.cyanBg, Color3.fromRGB(14, 58, 80))
+hover(discord, C.chip, C.chip2)
+
+-- ===== ลากย้าย (ลากที่ส่วนหัว) =====
+do
+    local dragging, dragStart, startPos
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            if input.Position.Y - frame.AbsolutePosition.Y < 100 then
+                dragging = true
+                dragStart = input.Position
+                startPos = frame.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then
+                        dragging = false
+                    end
+                end)
+            end
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+                                       startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+end
