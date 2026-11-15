@@ -844,7 +844,7 @@ local function applyTraffic()
     local f = findTrafficLoop()
     if not f then return false end
     if Traffic.maxIdx then
-        pcall(debug.setupvalue, f, Traffic.maxIdx, Config.NoTraffic and 0 or Traffic.maxOrig)
+        pcall(debug.setupvalue, f, Traffic.maxIdx, Traffic.maxOrig) -- cars stay visible
     end
     for idx, orig in pairs(Traffic.hits) do
         pcall(debug.setupvalue, f, idx, Config.NoTraffic and noHit or orig)
@@ -3660,12 +3660,12 @@ bindToggle(SecSpeed, "FastCorners", "เข้าโค้งเร็วขึ�
     "ลดการเบรกก่อนเข้าโค้งของระบบขับอัตโนมัติ", function() applyCorners() end)
 
 local SecTraffic = TabFarm:Section("NPC TRAFFIC / PROPS")
-bindToggle(SecTraffic, "NoTraffic", "ลบรถ NPC",
-    "รถ NPC หายและชนไม่ได้ (เห็นเฉพาะเครื่องเรา)", function(v)
+bindToggle(SecTraffic, "NoTraffic", "ขับทะลุรถ NPC",
+    "มองเห็นรถ NPC ตามปกติ แต่ขับทะลุได้ ไม่ชน (เห็นผลเฉพาะเครื่องเรา)", function(v)
         if not applyTraffic() then
             notify("SUPPORT S", "หาระบบรถ NPC ไม่เจอ")
         else
-            notify("SUPPORT S", v and "ลบรถ NPC แล้ว" or "รถ NPC กลับมาแล้ว", 2)
+            notify("SUPPORT S", v and "ขับทะลุรถ NPC แล้ว" or "ชนรถ NPC ตามปกติ", 2)
         end
     end)
 
@@ -3858,7 +3858,7 @@ if not setfpscap then
 end
 SecPerf:Button({
     Name = "ตั้งค่าประหยัดแนะนำ",
-    Desc = "ปิดภาพ 3D + จำกัด 30 FPS + ลบรถ NPC + ทะลุต้นไม้",
+    Desc = "ปิดภาพ 3D + จำกัด 30 FPS + ขับทะลุรถ NPC + ทะลุต้นไม้",
     Callback = function()
         Config.No3D, Config.CapFps, Config.FpsCap = true, true, 30
         Config.NoTraffic, Config.NoProps = true, true
@@ -4048,7 +4048,7 @@ do
         { "AutoSell", "ขายของซ้ำ" },
         { "AutoSellAll", "ขายทุกอย่าง" },
         { "AutoStore", "ฝากโกดัง" },
-        { "NoTraffic", "ลบรถ NPC" },
+        { "NoTraffic", "ขับทะลุรถ NPC" },
         { "NoProps", "ทะลุต้นไม้" },
         { "AutoSend", "ส่งเงินอัตโนมัติ" },
         { "AutoTakeMail", "รับเงินจดหมาย" },
