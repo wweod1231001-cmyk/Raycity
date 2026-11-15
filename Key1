@@ -6,7 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
 
 -- ใส่ลิงก์ติดต่อแอดมินตรงนี้ (Discord / Facebook / Line ฯลฯ)
-local ADMIN_CONTACT = "https://discord.gg/ใส่ลิงก์ของคุณ"
+local ADMIN_CONTACT = "https://discord.gg/r2wDNrbxk"
 
 local guiParent
 pcall(function() if gethui then guiParent = gethui() end end)
@@ -197,7 +197,7 @@ local contact = Instance.new("TextButton")
 contact.Size = UDim2.new(1, -44, 0, 40)
 contact.Position = UDim2.new(0, 22, 0, 232)
 contact.BackgroundColor3 = C.panel
-contact.Text = "ติดต่อแอดมิน"
+contact.Text = "Get Key"
 contact.TextColor3 = C.text
 contact.Font = Enum.Font.GothamBold
 contact.TextSize = 14
@@ -217,7 +217,7 @@ contact.MouseButton1Click:Connect(function()
         copied = pcall(toclipboard, ADMIN_CONTACT)
     end
     if copied then
-        status.Text = "คัดลอกลิงก์แอดมินแล้ว"
+        status.Text = "คัดลอกลิงก์"
         status.TextColor3 = C.ok
     else
         status.Text = "ลิงก์: " .. ADMIN_CONTACT
@@ -278,7 +278,7 @@ local function submitKey()
     end
 
     if not isValidFormat(key) then
-        setStatus("รูปแบบคีย์ไม่ถูกต้อง ตรวจสอบว่าวางครบ", C.err)
+        setStatus("คีย์ไม่ถูกต้อง ติดต่อเอาคียที่แอดมิน", C.err)
         return
     end
 
