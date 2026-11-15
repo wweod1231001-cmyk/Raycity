@@ -813,7 +813,7 @@ end
 -- Traffic is simulated by RBRCTrafficClient's RenderStepped loop. Its
 -- MaxRenderCars upvalue caps how many cars exist around you (0 = none), and
 -- nativeHit/resolveHit are the collision solvers against your car.
-local Traffic = { fn = nil, maxIdx = nil, maxOrig = nil, hits = {} }
+local Traffic = { fn = nil, maxIdx = nil, maxOrig = nil, hits = {}, seen = {}, hooked = {} }
 
 local function findTrafficLoop()
     if Traffic.fn then return Traffic.fn end
@@ -827,12 +827,19 @@ local function findTrafficLoop()
             local maxDefault = (type(attr) == "number" and attr > 0) and attr or 90
             for idx, v in pairs(debug.getupvalues(f)) do
                 if type(v) == "function" then
-                    local n = debug.info(v, "n")
-                    if n == "nativeHit" or n == "resolveHit" then Traffic.hits[idx] = v end
+                    local n = tostring(debug.info(v, "n") or "")
+                    local low = n:lower()
+                    Traffic.seen[#Traffic.seen + 1] = n
+                    -- the known solvers, plus any other collision/hit helper the loop calls
+                    if n == "nativeHit" or n == "resolveHit" or low:find("hit") or low:find("collid") then
+                        Traffic.hits[idx] = v
+                        Traffic.hooked[#Traffic.hooked + 1] = n
+                    end
                 elseif type(v) == "number" and v == maxDefault and not Traffic.maxIdx then
                     Traffic.maxIdx, Traffic.maxOrig = idx, v
                 end
             end
+            warn("[SupportS] traffic hooks: " .. table.concat(Traffic.hooked, ", ") .. " | upvalue functions: " .. table.concat(Traffic.seen, ", "))
             return f
         end
     end
@@ -852,6 +859,27 @@ local function applyTraffic()
     return true
 end
 if Config.NoTraffic then task.defer(applyTraffic) end
+
+-- NPC cars stay visible, but their parts stop being solid for our car
+task.spawn(function()
+    while alive() do
+        if Config.NoTraffic then
+            pcall(function()
+                local roots = { workspace, workspace.CurrentCamera }
+                for _, root in ipairs(roots) do
+                    for _, ch in ipairs(root:GetChildren()) do
+                        if ch.Name:lower():find("traffic") then
+                            for _, d in ipairs(ch:GetDescendants()) do
+                                if d:IsA("BasePart") and d.CanCollide then d.CanCollide = false end
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+        task.wait(1)
+    end
+end)
 
 -- Trees and lamp poles: KrCollisionBuilder lets the car pass through them when
 -- PROP_ALLOW (server verdict) and PROP_HIDE (graphics option) are both on.
