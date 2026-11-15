@@ -4,7 +4,6 @@ if not game:IsLoaded() then
 end
 
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
@@ -28,7 +27,7 @@ frame.Position = UDim2.new(0.5, -160, 0.5, -95)
 frame.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
 frame.BorderSizePixel = 0
 frame.Active = true
-frame.Draggable = true -- ลากย้ายได้
+frame.Draggable = true
 frame.Parent = gui
 Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
 
@@ -98,7 +97,7 @@ end
 local function submitKey()
     if busy then return end
 
-    local key = keyBox.Text:gsub("%s+", "") -- ตัดช่องว่างออก
+    local key = keyBox.Text:gsub("%s+", "")
     if key == "" then
         setStatus("กรุณาใส่คีย์ก่อน")
         return
@@ -106,24 +105,23 @@ local function submitKey()
 
     busy = true
     submit.Text = "กำลังโหลด..."
-    setStatus("กำลังตรวจสอบ...", Color3.fromRGB(255, 220, 120))
+    setStatus("กำลังโหลด...", Color3.fromRGB(255, 220, 120))
 
     getgenv().SCRIPT_KEY = key
 
-    local ok, err = pcall(function()
-        loadstring(game:HttpGet(SCRIPT_URL))()
+    -- รันสคริปต์ในเธรดแยก ไม่ให้ UI ค้าง
+    task.spawn(function()
+        local ok, err = pcall(function()
+            loadstring(game:HttpGet(SCRIPT_URL))()
+        end)
+        if not ok then
+            warn("Script error:", err) -- ดู error จริงใน console (F9)
+        end
     end)
 
-    if ok then
-        setStatus("สำเร็จ!", Color3.fromRGB(120, 255, 150))
-        task.wait(0.5)
-        gui:Destroy()
-    else
-        warn("Load error:", err)
-        setStatus("โหลดไม่สำเร็จ ตรวจสอบคีย์อีกครั้ง")
-        submit.Text = "ยืนยัน"
-        busy = false
-    end
+    -- ให้เวลาสคริปต์เริ่มทำงานสักครู่ แล้วลบหน้าต่างใส่คีย์ทิ้ง
+    task.wait(1.5)
+    gui:Destroy()
 end
 
 submit.MouseButton1Click:Connect(submitKey)
