@@ -5,7 +5,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
 
--- หาที่วาง GUI แบบปลอดภัย
+-- ใส่ลิงก์ติดต่อแอดมินตรงนี้ (Discord / Facebook / Line ฯลฯ)
+local ADMIN_CONTACT = "https://discord.gg/ใส่ลิงก์ของคุณ"
+
 local guiParent
 pcall(function() if gethui then guiParent = gethui() end end)
 if not guiParent then
@@ -15,7 +17,6 @@ if not guiParent then
     guiParent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 end
 
--- ลบ GUI เก่า
 pcall(function()
     local old = guiParent:FindFirstChild("KeySystemGui")
     if old then old:Destroy() end
@@ -65,7 +66,7 @@ gui.Parent = guiParent
 local frame = Instance.new("Frame")
 frame.AnchorPoint = Vector2.new(0.5, 0.5)
 frame.Position = UDim2.new(0.5, 0, 0.5, 0)
-frame.Size = UDim2.new(0, 340, 0, 250)
+frame.Size = UDim2.new(0, 340, 0, 300)
 frame.BackgroundColor3 = C.bg
 frame.BorderSizePixel = 0
 frame.Active = true
@@ -177,8 +178,8 @@ status.TextXAlignment = Enum.TextXAlignment.Left
 status.Parent = frame
 
 local submit = Instance.new("TextButton")
-submit.Size = UDim2.new(1, -44, 0, 46)
-submit.Position = UDim2.new(0, 22, 0, 180)
+submit.Size = UDim2.new(1, -44, 0, 44)
+submit.Position = UDim2.new(0, 22, 0, 178)
 submit.BackgroundColor3 = C.accent
 submit.Text = "ยืนยัน"
 submit.TextColor3 = Color3.new(1, 1, 1)
@@ -190,6 +191,39 @@ corner(submit, 10)
 
 submit.MouseEnter:Connect(function() tween(submit, 0.15, {BackgroundColor3 = C.accent2}) end)
 submit.MouseLeave:Connect(function() tween(submit, 0.15, {BackgroundColor3 = C.accent}) end)
+
+-- ปุ่มติดต่อแอดมิน
+local contact = Instance.new("TextButton")
+contact.Size = UDim2.new(1, -44, 0, 40)
+contact.Position = UDim2.new(0, 22, 0, 232)
+contact.BackgroundColor3 = C.panel
+contact.Text = "ติดต่อแอดมิน"
+contact.TextColor3 = C.text
+contact.Font = Enum.Font.GothamBold
+contact.TextSize = 14
+contact.AutoButtonColor = false
+contact.Parent = frame
+corner(contact, 10)
+stroke(contact, C.line, 1.5)
+
+contact.MouseEnter:Connect(function() tween(contact, 0.15, {BackgroundColor3 = C.line}) end)
+contact.MouseLeave:Connect(function() tween(contact, 0.15, {BackgroundColor3 = C.panel}) end)
+
+contact.MouseButton1Click:Connect(function()
+    local copied = false
+    if setclipboard then
+        copied = pcall(setclipboard, ADMIN_CONTACT)
+    elseif toclipboard then
+        copied = pcall(toclipboard, ADMIN_CONTACT)
+    end
+    if copied then
+        status.Text = "คัดลอกลิงก์แอดมินแล้ว"
+        status.TextColor3 = C.ok
+    else
+        status.Text = "ลิงก์: " .. ADMIN_CONTACT
+        status.TextColor3 = C.warn
+    end
+end)
 
 -- ===== ลากย้าย (ลากที่ส่วนหัว) =====
 do
@@ -227,12 +261,24 @@ local function setStatus(text, color)
     status.TextColor3 = color or C.err
 end
 
+-- เช็กรูปแบบคีย์ (UUID) ก่อนส่ง เพื่อกันโดนเตะจากการพิมพ์/วางผิด
+local function isValidFormat(key)
+    return key:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$") ~= nil
+end
+
 local function submitKey()
     if busy then return end
 
-    local key = keyBox.Text:gsub("%s+", "")
+    local key = keyBox.Text:gsub("[%s\n\r\t]+", "")
+    keyBox.Text = key
+
     if key == "" then
         setStatus("กรุณาใส่คีย์ก่อน", C.err)
+        return
+    end
+
+    if not isValidFormat(key) then
+        setStatus("รูปแบบคีย์ไม่ถูกต้อง ตรวจสอบว่าวางครบ", C.err)
         return
     end
 
