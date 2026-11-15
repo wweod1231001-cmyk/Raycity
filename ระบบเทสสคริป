@@ -1866,9 +1866,11 @@ local function label(props)
         BackgroundTransparency = 1,
         Font = Enum.Font.GothamMedium,
         TextSize = 12,
-        TextColor3 = C and C.TXT or Color3.fromRGB(242, 242, 246),
+        TextColor3 = C and C.TXT or Color3.fromRGB(252, 252, 255),
         TextXAlignment = Enum.TextXAlignment.Left,
         BorderSizePixel = 0,
+        TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+        TextStrokeTransparency = 0.8,
     }
     for k, v in pairs(props) do p[k] = v end
     return new("TextLabel", p)
@@ -1889,8 +1891,8 @@ local C = {
     CARD = Color3.fromRGB(23, 23, 28),
     CARD_HI = Color3.fromRGB(32, 30, 36),
     LINE = Color3.fromRGB(52, 50, 58),
-    TXT = Color3.fromRGB(242, 242, 246),
-    DIM = Color3.fromRGB(150, 150, 162),
+    TXT = Color3.fromRGB(252, 252, 255),
+    DIM = Color3.fromRGB(196, 196, 208),
     OFF = Color3.fromRGB(38, 37, 44),
     OFFBAR = Color3.fromRGB(64, 62, 72),
 }
@@ -1920,12 +1922,12 @@ local UI = {
     Visible = false,
     CurrentThemeName = Themes[saved.Theme] and saved.Theme or "Crimson",
     BgAlpha = tonumber(saved.BgAlpha) or 0.04,
-    QuickVisible = saved.QuickVisible ~= false,
+    QuickVisible = false,
     QuickCollapsed = saved.QuickCollapsed == true,
     ToggleKey = (type(saved.ToggleKey) == "string" and Enum.KeyCode:FromName(saved.ToggleKey)) or Enum.KeyCode.RightControl,
 }
 
-local userScale = tonumber(saved.UserScale) or 1
+local userScale = (saved.ScaleVer == 2 and tonumber(saved.UserScale)) or 1.5
 local currentTheme = Themes[UI.CurrentThemeName]
 local containerPos = Vector2.new(tonumber(saved.PosX) or 0, tonumber(saved.PosY) or 0)
 local orbPos = Vector2.new(tonumber(saved.OrbX) or (vp0.X - 46), tonumber(saved.OrbY) or (vp0.Y * 0.5))
@@ -1946,6 +1948,7 @@ local function saveSettings()
                 QuickCollapsed = UI.QuickCollapsed,
                 ToggleKey = UI.ToggleKey.Name,
                 UserScale = userScale,
+                ScaleVer = 2,
                 PosX = containerPos.X, PosY = containerPos.Y,
                 OrbX = orbPos.X, OrbY = orbPos.Y,
                 QuickX = quickPos.X, QuickY = quickPos.Y,
@@ -2039,7 +2042,7 @@ local function updateViewportScaling()
     local rh = isTouch and 0.62 or 0.84
     local fit = math.min(vp.X * rw / W, vp.Y * rh / H)
     local base = math.clamp(fit, isTouch and 0.35 or 0.5, isTouch and 0.72 or 1.15)
-    containerScale.Scale = math.clamp(base * userScale, 0.35, 1.5)
+    containerScale.Scale = math.clamp(math.min(base * userScale, fit), 0.35, 1.5)
     if clampContainer then
         containerPos = clampContainer(containerPos)
         container.Position = UDim2.new(0.5, containerPos.X, 0.5, containerPos.Y)
@@ -2156,6 +2159,7 @@ local function makeChip(name, text, order)
         BackgroundColor3 = C.CARD,
         BorderSizePixel = 0,
         LayoutOrder = order,
+        Visible = false,
         Parent = rightControls,
     })
     corner(chip, 5)
@@ -2183,6 +2187,7 @@ local function makeTopButton(char, order, danger, onClick)
         TextColor3 = C.DIM,
         AutoButtonColor = false,
         LayoutOrder = order,
+        Visible = not (char == "−" or char == "+"),
         Parent = rightControls,
     })
     corner(btn, 5)
@@ -2248,7 +2253,7 @@ makeDrag(header,
     function() saveSettings() end, 0)
 
 -- ── tabs ──
-local TAB_W = 104
+local TAB_W = 120
 local tabBar = new("Frame", {
     Name = "TabBar",
     Size = UDim2.new(1, 0, 0, 34),
@@ -2307,7 +2312,7 @@ statusLabel = label({
     Position = UDim2.fromOffset(14, 0),
     Font = Enum.Font.GothamMedium,
     Text = "IDLE",
-    TextSize = 11,
+    TextSize = 13,
     TextColor3 = C.DIM,
     TextTruncate = Enum.TextTruncate.AtEnd,
     Parent = footer,
@@ -2583,6 +2588,7 @@ end
 -- Tabs, sections and widgets
 -- ------------------------------------------------------------------------------
 local registeredTabs = {}
+local visibleTabs = 0
 local activeTab = nil
 local keybindListening = false
 
@@ -2627,21 +2633,21 @@ local function attachLabels(row, name, desc, rightPad)
         Name = "Title",
         Font = Enum.Font.GothamBold,
         Text = name or "",
-        TextSize = 13,
+        TextSize = 15,
         TextColor3 = C.TXT,
         TextTruncate = Enum.TextTruncate.AtEnd,
         Parent = row,
     })
     local descLbl
     if desc and desc ~= "" then
-        title.Size = UDim2.new(1, w, 0, 18)
+        title.Size = UDim2.new(1, w, 0, 20)
         title.Position = UDim2.fromOffset(14, 8)
         descLbl = label({
             Name = "Desc",
-            Size = UDim2.new(1, w, 0, 16),
-            Position = UDim2.fromOffset(14, 28),
+            Size = UDim2.new(1, w, 0, 18),
+            Position = UDim2.fromOffset(14, 31),
             Text = desc,
-            TextSize = 11,
+            TextSize = 12,
             TextColor3 = C.DIM,
             TextTruncate = Enum.TextTruncate.AtEnd,
             Parent = row,
@@ -2663,9 +2669,10 @@ local function hit(parent)
     })
 end
 
-function UI:Tab(tabTitle)
+function UI:Tab(tabTitle, hidden)
     tabTitle = string.upper(tabTitle or "TAB")
-    local idx = #registeredTabs + 1
+    local idx = visibleTabs + 1
+    if not hidden then visibleTabs = idx end
 
     local tabBtn = new("TextButton", {
         Name = "Tab_" .. tabTitle,
@@ -2674,11 +2681,13 @@ function UI:Tab(tabTitle)
         BackgroundTransparency = 1,
         Text = tabTitle,
         Font = Enum.Font.GothamBlack,
-        TextSize = 12,
+        TextSize = 14,
         TextColor3 = C.DIM,
         AutoButtonColor = false,
         Parent = tabBar,
     })
+
+    if hidden then tabBtn.Visible = false end
 
     local page = new("ScrollingFrame", {
         Name = "Page_" .. tabTitle,
@@ -2737,7 +2746,7 @@ function UI:Tab(tabTitle)
             Position = UDim2.fromOffset(16, 0),
             Font = Enum.Font.GothamBlack,
             Text = sectionTitle,
-            TextSize = 11,
+            TextSize = 13,
             TextColor3 = C.TXT,
             Parent = sec,
         })
@@ -2769,11 +2778,11 @@ function UI:Tab(tabTitle)
             opts = opts or {}
             local state = (opts.Default == true)
             local hasDesc = opts.Desc and opts.Desc ~= ""
-            local row, bar = createRow(page, hasDesc and 54 or 42)
-            attachLabels(row, opts.Name, opts.Desc, 64)
+            local row, bar = createRow(page, hasDesc and 62 or 46)
+            attachLabels(row, opts.Name, opts.Desc, 78)
 
             local track = new("Frame", {
-                Size = UDim2.fromOffset(52, 24),
+                Size = UDim2.fromOffset(62, 28),
                 AnchorPoint = Vector2.new(1, 0.5),
                 Position = UDim2.new(1, -12, 0.5, 0),
                 BackgroundColor3 = C.OFF,
@@ -2791,13 +2800,13 @@ function UI:Tab(tabTitle)
             })
             corner(fill, 5)
             local stateText = label({
-                Size = UDim2.new(1, -26, 1, 0),
+                Size = UDim2.new(1, -32, 1, 0),
                 Font = Enum.Font.GothamBlack,
-                TextSize = 9,
+                TextSize = 12,
                 Parent = track,
             })
             local knob = new("Frame", {
-                Size = UDim2.fromOffset(18, 18),
+                Size = UDim2.fromOffset(22, 22),
                 AnchorPoint = Vector2.new(0, 0.5),
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                 BorderSizePixel = 0,
@@ -2810,12 +2819,12 @@ function UI:Tab(tabTitle)
                 tween(fill, t, { BackgroundTransparency = state and 0 or 1 })
                 tween(bar, t, { BackgroundColor3 = state and currentTheme.A or C.OFFBAR })
                 tween(knob, animated and 0.25 or 0, {
-                    Position = state and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+                    Position = state and UDim2.new(1, -25, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
                 }, Enum.EasingStyle.Back)
                 stateText.Text = state and "ON" or "OFF"
                 stateText.TextColor3 = state and Color3.fromRGB(255, 255, 255) or C.DIM
                 stateText.TextXAlignment = state and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
-                stateText.Position = state and UDim2.fromOffset(7, 0) or UDim2.fromOffset(19, 0)
+                stateText.Position = state and UDim2.fromOffset(8, 0) or UDim2.fromOffset(26, 0)
             end
             paint(false)
             RegisterAccent(function(t)
@@ -2850,7 +2859,7 @@ function UI:Tab(tabTitle)
             local cur = math.clamp(opts.Default or minV, minV, maxV)
             local range = (maxV > minV) and (maxV - minV) or 1
 
-            local row, bar = createRow(page, 54)
+            local row, bar = createRow(page, 62)
             bar.BackgroundColor3 = currentTheme.A
             RegisterAccent(function(t) bar.BackgroundColor3 = t.A end)
             local title = attachLabels(row, opts.Name, nil, 120)
@@ -2863,7 +2872,7 @@ function UI:Tab(tabTitle)
                 Position = UDim2.new(1, -14, 0, 6),
                 Font = Enum.Font.GothamBold,
                 Text = tostring(cur) .. suffix,
-                TextSize = 12,
+                TextSize = 14,
                 TextColor3 = currentTheme.Glow,
                 TextXAlignment = Enum.TextXAlignment.Right,
                 Parent = row,
@@ -2872,7 +2881,7 @@ function UI:Tab(tabTitle)
 
             local tube = new("Frame", {
                 Size = UDim2.new(1, -30, 0, 6),
-                Position = UDim2.fromOffset(14, 36),
+                Position = UDim2.fromOffset(14, 44),
                 BackgroundColor3 = C.OFF,
                 BorderSizePixel = 0,
                 Parent = row,
@@ -2950,7 +2959,7 @@ function UI:Tab(tabTitle)
         function SecApi:Button(opts)
             opts = opts or {}
             local hasDesc = opts.Desc and opts.Desc ~= ""
-            local row, bar = createRow(page, hasDesc and 54 or 42)
+            local row, bar = createRow(page, hasDesc and 62 or 46)
             attachLabels(row, opts.Name, opts.Desc, 52)
 
             local chip = new("Frame", {
@@ -3007,7 +3016,7 @@ function UI:Tab(tabTitle)
                 Position = UDim2.new(1, -30, 0, 0),
                 Font = Enum.Font.GothamBold,
                 Text = tostring(selected),
-                TextSize = 12,
+                TextSize = 14,
                 TextColor3 = currentTheme.Glow,
                 TextXAlignment = Enum.TextXAlignment.Right,
                 TextTruncate = Enum.TextTruncate.AtEnd,
@@ -3055,7 +3064,7 @@ function UI:Tab(tabTitle)
                         BackgroundTransparency = isSel and 0.2 or 0.3,
                         Font = Enum.Font.GothamMedium,
                         Text = "  " .. tostring(name),
-                        TextSize = 12,
+                        TextSize = 14,
                         TextColor3 = isSel and C.TXT or C.DIM,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -3195,7 +3204,7 @@ function UI:Tab(tabTitle)
         function SecApi:Paragraph(opts)
             opts = opts or {}
             local desc = (opts.Desc and opts.Desc ~= "") and opts.Desc or "-"
-            local row, bar = createRow(page, 54)
+            local row, bar = createRow(page, 62)
             bar.BackgroundColor3 = currentTheme.A
             RegisterAccent(function(t) bar.BackgroundColor3 = t.A end)
             local titleObj, descObj = attachLabels(row, opts.Name or "", desc, 0)
@@ -3688,7 +3697,7 @@ local SecStats = TabFarm:Section("STATS")
 local StatsPara = SecStats:Paragraph({ Name = "กำลังโหลด...", Desc = "-" })
 
 -- ── 10b. TAB: MONEY ───────────────────────────────────────────────────────────
-local TabMoney = UI:Tab("MONEY")
+local TabMoney = UI:Tab("MONEY", true)
 local SecSend = TabMoney:Section("SEND MONEY (จดหมาย)")
 
 Widgets.SendTarget = SecSend:Input({
@@ -3763,7 +3772,7 @@ task.spawn(function()
 end)
 
 -- ── 11. TAB: SETTINGS ─────────────────────────────────────────────────────────
-local TabSettings = UI:Tab("SETTINGS")
+local TabSettings = UI:Tab("SETTINGS", true)
 UI:BuildSettings(TabSettings)
 
 -- PERFORMANCE: the farm only needs the simulation, not the picture. Turning
