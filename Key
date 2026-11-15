@@ -1,0 +1,132 @@
+-- รอให้เกมโหลดเสร็จก่อน
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+
+local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
+
+-- ที่วาง GUI (ใช้ gethui ถ้ามี ไม่งั้นใช้ CoreGui)
+local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+
+-- ลบ GUI เก่าถ้ามี
+local old = guiParent:FindFirstChild("KeySystemGui")
+if old then old:Destroy() end
+
+-- ===== สร้าง UI =====
+local gui = Instance.new("ScreenGui")
+gui.Name = "KeySystemGui"
+gui.ResetOnSpawn = false
+gui.Parent = guiParent
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 320, 0, 190)
+frame.Position = UDim2.new(0.5, -160, 0.5, -95)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true -- ลากย้ายได้
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 40)
+title.BackgroundTransparency = 1
+title.Text = "🔑 ใส่คีย์เพื่อใช้งาน"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+title.Parent = frame
+
+local keyBox = Instance.new("TextBox")
+keyBox.Size = UDim2.new(1, -40, 0, 36)
+keyBox.Position = UDim2.new(0, 20, 0, 50)
+keyBox.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+keyBox.PlaceholderText = "วางคีย์ที่นี่..."
+keyBox.Text = ""
+keyBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+keyBox.PlaceholderColor3 = Color3.fromRGB(140, 140, 150)
+keyBox.Font = Enum.Font.Gotham
+keyBox.TextSize = 14
+keyBox.ClearTextOnFocus = false
+keyBox.Parent = frame
+Instance.new("UICorner", keyBox).CornerRadius = UDim.new(0, 8)
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -40, 0, 20)
+status.Position = UDim2.new(0, 20, 0, 92)
+status.BackgroundTransparency = 1
+status.Text = ""
+status.TextColor3 = Color3.fromRGB(255, 120, 120)
+status.Font = Enum.Font.Gotham
+status.TextSize = 13
+status.Parent = frame
+
+local submit = Instance.new("TextButton")
+submit.Size = UDim2.new(1, -40, 0, 36)
+submit.Position = UDim2.new(0, 20, 0, 120)
+submit.BackgroundColor3 = Color3.fromRGB(70, 130, 255)
+submit.Text = "ยืนยัน"
+submit.TextColor3 = Color3.fromRGB(255, 255, 255)
+submit.Font = Enum.Font.GothamBold
+submit.TextSize = 15
+submit.Parent = frame
+Instance.new("UICorner", submit).CornerRadius = UDim.new(0, 8)
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.new(0, 24, 0, 24)
+close.Position = UDim2.new(1, -30, 0, 8)
+close.BackgroundTransparency = 1
+close.Text = "✕"
+close.TextColor3 = Color3.fromRGB(200, 200, 200)
+close.Font = Enum.Font.GothamBold
+close.TextSize = 16
+close.Parent = frame
+close.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+-- ===== ระบบโหลดสคริปต์ =====
+local busy = false
+
+local function setStatus(text, color)
+    status.Text = text
+    status.TextColor3 = color or Color3.fromRGB(255, 120, 120)
+end
+
+local function submitKey()
+    if busy then return end
+
+    local key = keyBox.Text:gsub("%s+", "") -- ตัดช่องว่างออก
+    if key == "" then
+        setStatus("กรุณาใส่คีย์ก่อน")
+        return
+    end
+
+    busy = true
+    submit.Text = "กำลังโหลด..."
+    setStatus("กำลังตรวจสอบ...", Color3.fromRGB(255, 220, 120))
+
+    getgenv().SCRIPT_KEY = key
+
+    local ok, err = pcall(function()
+        loadstring(game:HttpGet(SCRIPT_URL))()
+    end)
+
+    if ok then
+        setStatus("สำเร็จ!", Color3.fromRGB(120, 255, 150))
+        task.wait(0.5)
+        gui:Destroy()
+    else
+        warn("Load error:", err)
+        setStatus("โหลดไม่สำเร็จ ตรวจสอบคีย์อีกครั้ง")
+        submit.Text = "ยืนยัน"
+        busy = false
+    end
+end
+
+submit.MouseButton1Click:Connect(submitKey)
+keyBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then submitKey() end
+end)
