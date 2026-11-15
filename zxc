@@ -1158,7 +1158,7 @@ local function runMission(keepGoing)
     end
 
     -- a mission picked in the dropdown: always go to that one NPC
-    local choice = MISSION_BY_LABEL[Config.MissionPick]
+    local choice = MISSION_CHOICES[1] -- locked to auto mode (cycle every quest)
     if choice and choice.rf then
         local g = rfGiverById(choice.rf)
         -- a picked NPC has no alternative, so never sit out the long backoff
@@ -3037,6 +3037,11 @@ function UI:Tab(tabTitle, hidden)
                 Parent = row,
             })
 
+            if opts.Locked then
+                arrow.Visible = false
+                selLbl.Position = UDim2.new(1, -14, 0, 0)
+            end
+
             local holder = new("Frame", {
                 Position = UDim2.fromOffset(8, baseH + 2),
                 Size = UDim2.new(1, -16, 0, #list * 30),
@@ -3087,7 +3092,11 @@ function UI:Tab(tabTitle, hidden)
 
             local headerHit = hit(row)
             headerHit.Size = UDim2.new(1, 0, 0, baseH) -- covers only the header
-            headerHit.MouseButton1Click:Connect(function() setOpen(not isOpen) end)
+            if not opts.Locked then
+                headerHit.MouseButton1Click:Connect(function() setOpen(not isOpen) end)
+else
+                headerHit:Destroy()
+            end
 
             function api:Set(val, suppress)
                 selected = val
@@ -3628,9 +3637,10 @@ Widgets.CruiseKmh = SecAuto:Slider({
 do
     local labels = {}
     for _, c in ipairs(MISSION_CHOICES) do labels[#labels + 1] = c.label end
-    if not MISSION_BY_LABEL[Config.MissionPick] then Config.MissionPick = labels[1] end
+    Config.MissionPick = labels[1] -- locked: always cycle every quest
     Widgets.MissionPick = SecAuto:Dropdown({
         Name = "เลือกภารกิจ",
+        Locked = true,
         Options = labels,
         Default = Config.MissionPick,
         Callback = function(v)
@@ -3639,10 +3649,9 @@ do
         end,
     })
 end
-local MissionPara = SecAuto:Paragraph({ Name = "ภารกิจ: ปิดอยู่", Desc = "-" })
+local MissionPara = { SetTitle = function() end, SetDesc = function() end } -- status panel removed
 
-local SecStats = TabFarm:Section("STATS")
-local StatsPara = SecStats:Paragraph({ Name = "กำลังโหลด...", Desc = "-" })
+local StatsPara = { SetTitle = function() end, SetDesc = function() end } -- stats panel removed
 
 local SecSpeed = TabFarm:Section("BOOST / SPEED")
 bindToggle(SecSpeed, "AutoBoost", "บูสต์อัตโนมัติ",
@@ -3729,7 +3738,7 @@ Widgets.CoinRange = SecCoin:Slider({
         saveConfig()
     end,
 })
-local CoinPara = SecCoin:Paragraph({ Name = "เก็บของ: ปิดอยู่", Desc = "-" })
+local CoinPara = { SetTitle = function() end, SetDesc = function() end } -- status panel removed
 
 -- ── 10b. TAB: MONEY ───────────────────────────────────────────────────────────
 local TabMoney = UI:Tab("MONEY", true)
