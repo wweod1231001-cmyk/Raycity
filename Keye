@@ -1,0 +1,332 @@
+-- รอให้เกมโหลดเสร็จก่อน
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
+
+-- ที่วาง GUI
+local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+
+-- ลบ GUI เก่าถ้ามี
+local old = guiParent:FindFirstChild("KeySystemGui")
+if old then old:Destroy() end
+
+-- ===== ธีมสี =====
+local C = {
+    bg      = Color3.fromRGB(18, 18, 26),
+    panel   = Color3.fromRGB(28, 28, 40),
+    input   = Color3.fromRGB(36, 36, 52),
+    accent1 = Color3.fromRGB(110, 90, 255),
+    accent2 = Color3.fromRGB(0, 190, 255),
+    text    = Color3.fromRGB(240, 240, 250),
+    sub     = Color3.fromRGB(150, 150, 175),
+    ok      = Color3.fromRGB(90, 230, 150),
+    warn    = Color3.fromRGB(255, 205, 90),
+    err     = Color3.fromRGB(255, 100, 110),
+}
+
+local function corner(obj, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r)
+    c.Parent = obj
+    return c
+end
+
+local function tween(obj, t, props, style)
+    local tw = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+    tw:Play()
+    return tw
+end
+
+-- ===== สร้าง UI =====
+local gui = Instance.new("ScreenGui")
+gui.Name = "KeySystemGui"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = guiParent
+
+-- เงา
+local shadow = Instance.new("Frame")
+shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+shadow.Position = UDim2.new(0.5, 0, 0.5, 6)
+shadow.Size = UDim2.new(0, 0, 0, 0)
+shadow.BackgroundColor3 = Color3.new(0, 0, 0)
+shadow.BackgroundTransparency = 0.55
+shadow.BorderSizePixel = 0
+shadow.Parent = gui
+corner(shadow, 20)
+
+-- กรอบเรืองแสง (ขอบไล่สี)
+local glow = Instance.new("Frame")
+glow.AnchorPoint = Vector2.new(0.5, 0.5)
+glow.Position = UDim2.new(0.5, 0, 0.5, 0)
+glow.Size = UDim2.new(0, 0, 0, 0)
+glow.BackgroundColor3 = Color3.new(1, 1, 1)
+glow.BorderSizePixel = 0
+glow.Parent = gui
+corner(glow, 18)
+
+local glowGrad = Instance.new("UIGradient")
+glowGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, C.accent1),
+    ColorSequenceKeypoint.new(1, C.accent2),
+})
+glowGrad.Rotation = 45
+glowGrad.Parent = glow
+
+-- เฟรมหลัก
+local frame = Instance.new("Frame")
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.Position = UDim2.new(0.5, 0, 0.5, 0)
+frame.Size = UDim2.new(1, -4, 1, -4)
+frame.BackgroundColor3 = C.bg
+frame.BorderSizePixel = 0
+frame.ClipsDescendants = true
+frame.Parent = glow
+corner(frame, 16)
+
+local bgGrad = Instance.new("UIGradient")
+bgGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 24, 44)),
+    ColorSequenceKeypoint.new(1, C.bg),
+})
+bgGrad.Rotation = 90
+bgGrad.Parent = frame
+
+-- ไอคอนกุญแจ
+local iconWrap = Instance.new("Frame")
+iconWrap.Size = UDim2.new(0, 44, 0, 44)
+iconWrap.Position = UDim2.new(0, 22, 0, 20)
+iconWrap.BackgroundColor3 = Color3.new(1, 1, 1)
+iconWrap.BorderSizePixel = 0
+iconWrap.Parent = frame
+corner(iconWrap, 12)
+
+local iconGrad = Instance.new("UIGradient")
+iconGrad.Color = glowGrad.Color
+iconGrad.Rotation = 45
+iconGrad.Parent = iconWrap
+
+local icon = Instance.new("TextLabel")
+icon.Size = UDim2.new(1, 0, 1, 0)
+icon.BackgroundTransparency = 1
+icon.Text = "🔑"
+icon.TextSize = 22
+icon.Font = Enum.Font.GothamBold
+icon.Parent = iconWrap
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -150, 0, 24)
+title.Position = UDim2.new(0, 76, 0, 20)
+title.BackgroundTransparency = 1
+title.Text = "ยืนยันคีย์"
+title.TextColor3 = C.text
+title.Font = Enum.Font.GothamBold
+title.TextSize = 19
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+local subtitle = Instance.new("TextLabel")
+subtitle.Size = UDim2.new(1, -150, 0, 18)
+subtitle.Position = UDim2.new(0, 76, 0, 46)
+subtitle.BackgroundTransparency = 1
+subtitle.Text = "ใส่คีย์ของคุณเพื่อเริ่มใช้งาน"
+subtitle.TextColor3 = C.sub
+subtitle.Font = Enum.Font.Gotham
+subtitle.TextSize = 13
+subtitle.TextXAlignment = Enum.TextXAlignment.Left
+subtitle.Parent = frame
+
+-- ปุ่มปิด
+local close = Instance.new("TextButton")
+close.Size = UDim2.new(0, 28, 0, 28)
+close.Position = UDim2.new(1, -40, 0, 16)
+close.BackgroundColor3 = C.panel
+close.Text = "✕"
+close.TextColor3 = C.sub
+close.Font = Enum.Font.GothamBold
+close.TextSize = 14
+close.AutoButtonColor = false
+close.Parent = frame
+corner(close, 8)
+
+close.MouseEnter:Connect(function()
+    tween(close, 0.15, {BackgroundColor3 = C.err, TextColor3 = Color3.new(1, 1, 1)})
+end)
+close.MouseLeave:Connect(function()
+    tween(close, 0.15, {BackgroundColor3 = C.panel, TextColor3 = C.sub})
+end)
+
+-- ช่องใส่คีย์
+local inputWrap = Instance.new("Frame")
+inputWrap.Size = UDim2.new(1, -44, 0, 44)
+inputWrap.Position = UDim2.new(0, 22, 0, 86)
+inputWrap.BackgroundColor3 = C.input
+inputWrap.BorderSizePixel = 0
+inputWrap.Parent = frame
+corner(inputWrap, 10)
+
+local inputStroke = Instance.new("UIStroke")
+inputStroke.Color = Color3.fromRGB(60, 60, 85)
+inputStroke.Thickness = 1.5
+inputStroke.Parent = inputWrap
+
+local keyBox = Instance.new("TextBox")
+keyBox.Size = UDim2.new(1, -24, 1, 0)
+keyBox.Position = UDim2.new(0, 12, 0, 0)
+keyBox.BackgroundTransparency = 1
+keyBox.PlaceholderText = "วางคีย์ที่นี่..."
+keyBox.PlaceholderColor3 = Color3.fromRGB(110, 110, 135)
+keyBox.Text = ""
+keyBox.TextColor3 = C.text
+keyBox.Font = Enum.Font.Gotham
+keyBox.TextSize = 14
+keyBox.TextXAlignment = Enum.TextXAlignment.Left
+keyBox.ClearTextOnFocus = false
+keyBox.ClipsDescendants = true
+keyBox.Parent = inputWrap
+
+keyBox.Focused:Connect(function()
+    tween(inputStroke, 0.2, {Color = C.accent2})
+end)
+keyBox.FocusLost:Connect(function()
+    tween(inputStroke, 0.2, {Color = Color3.fromRGB(60, 60, 85)})
+end)
+
+-- ข้อความสถานะ
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -44, 0, 18)
+status.Position = UDim2.new(0, 22, 0, 138)
+status.BackgroundTransparency = 1
+status.Text = ""
+status.TextColor3 = C.err
+status.Font = Enum.Font.Gotham
+status.TextSize = 13
+status.TextXAlignment = Enum.TextXAlignment.Left
+status.Parent = frame
+
+-- ปุ่มยืนยัน
+local submit = Instance.new("TextButton")
+submit.Size = UDim2.new(1, -44, 0, 44)
+submit.Position = UDim2.new(0, 22, 0, 164)
+submit.BackgroundColor3 = Color3.new(1, 1, 1)
+submit.Text = "ยืนยัน"
+submit.TextColor3 = Color3.new(1, 1, 1)
+submit.Font = Enum.Font.GothamBold
+submit.TextSize = 16
+submit.AutoButtonColor = false
+submit.Parent = frame
+corner(submit, 10)
+
+local submitGrad = Instance.new("UIGradient")
+submitGrad.Color = glowGrad.Color
+submitGrad.Rotation = 0
+submitGrad.Parent = submit
+
+submit.MouseEnter:Connect(function()
+    tween(submit, 0.15, {Size = UDim2.new(1, -38, 0, 46), Position = UDim2.new(0, 19, 0, 163)})
+end)
+submit.MouseLeave:Connect(function()
+    tween(submit, 0.15, {Size = UDim2.new(1, -44, 0, 44), Position = UDim2.new(0, 22, 0, 164)})
+end)
+
+-- ===== ลากย้ายหน้าต่าง =====
+do
+    local dragging, dragStart, startPos
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = glow.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - dragStart
+            glow.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+                                      startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            shadow.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+                                        startPos.Y.Scale, startPos.Y.Offset + d.Y + 6)
+        end
+    end)
+end
+
+-- ===== แอนิเมชันเปิด/ปิด =====
+local W, H = 340, 232
+
+local function openAnim()
+    tween(shadow, 0.35, {Size = UDim2.new(0, W + 10, 0, H + 10)}, Enum.EasingStyle.Back)
+    tween(glow, 0.35, {Size = UDim2.new(0, W, 0, H)}, Enum.EasingStyle.Back)
+end
+
+local function closeAnim()
+    tween(shadow, 0.25, {Size = UDim2.new(0, 0, 0, 0), BackgroundTransparency = 1})
+    local tw = tween(glow, 0.25, {Size = UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Back)
+    tw.Completed:Wait()
+    gui:Destroy()
+end
+
+-- ===== ระบบโหลดสคริปต์ =====
+local busy = false
+
+local function setStatus(text, color)
+    status.Text = text
+    status.TextColor3 = color or C.err
+end
+
+local function submitKey()
+    if busy then return end
+
+    local key = keyBox.Text:gsub("%s+", "")
+    if key == "" then
+        setStatus("⚠ กรุณาใส่คีย์ก่อน", C.err)
+        -- สั่นช่องใส่คีย์
+        for _ = 1, 2 do
+            tween(inputWrap, 0.05, {Position = UDim2.new(0, 28, 0, 86)}).Completed:Wait()
+            tween(inputWrap, 0.05, {Position = UDim2.new(0, 16, 0, 86)}).Completed:Wait()
+        end
+        tween(inputWrap, 0.05, {Position = UDim2.new(0, 22, 0, 86)})
+        return
+    end
+
+    busy = true
+    submit.Text = "กำลังโหลด..."
+    setStatus("⏳ กำลังโหลดสคริปต์...", C.warn)
+
+    getgenv().SCRIPT_KEY = key
+
+    -- รันสคริปต์ในเธรดแยก
+    task.spawn(function()
+        local ok, err = pcall(function()
+            loadstring(game:HttpGet(SCRIPT_URL))()
+        end)
+        if not ok then
+            warn("Script error:", err) -- ดู error จริงใน console (F9)
+        end
+    end)
+
+    task.wait(1.5)
+    setStatus("✔ ส่งคีย์เรียบร้อย", C.ok)
+    task.wait(0.4)
+    closeAnim()
+end
+
+submit.MouseButton1Click:Connect(submitKey)
+keyBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then submitKey() end
+end)
+close.MouseButton1Click:Connect(closeAnim)
+
+openAnim()
