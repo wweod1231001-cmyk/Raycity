@@ -2,10 +2,11 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 
 local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
 
--- ใส่ลิงก์ติดต่อแอดมินตรงนี้ (Discord / Facebook / Line ฯลฯ)
+-- ลิงก์ Get Key (Discord หรือเว็บ Google ฯลฯ)
 local ADMIN_CONTACT = "https://discord.gg/r2wDNrbxk"
 
 local guiParent
@@ -192,7 +193,7 @@ corner(submit, 10)
 submit.MouseEnter:Connect(function() tween(submit, 0.15, {BackgroundColor3 = C.accent2}) end)
 submit.MouseLeave:Connect(function() tween(submit, 0.15, {BackgroundColor3 = C.accent}) end)
 
--- ปุ่มติดต่อแอดมิน
+-- ===== ปุ่ม Get Key =====
 local contact = Instance.new("TextButton")
 contact.Size = UDim2.new(1, -44, 0, 40)
 contact.Position = UDim2.new(0, 22, 0, 232)
@@ -209,15 +210,62 @@ stroke(contact, C.line, 1.5)
 contact.MouseEnter:Connect(function() tween(contact, 0.15, {BackgroundColor3 = C.line}) end)
 contact.MouseLeave:Connect(function() tween(contact, 0.15, {BackgroundColor3 = C.panel}) end)
 
+local function getRequest()
+    return (syn and syn.request) or (http and http.request) or http_request or request
+end
+
+-- ลองเปิดลิงก์ในเบราว์เซอร์ (ถ้า executor รองรับ)
+local function openBrowser(url)
+    local fns = { openurl, open_url, openbrowser, open_browser }
+    for _, fn in ipairs(fns) do
+        if type(fn) == "function" and pcall(fn, url) then
+            return true
+        end
+    end
+    return false
+end
+
+-- ลองเปิดแอป Discord ด้วยลิงก์เชิญ (ต้องเปิดแอป Discord บนคอมไว้)
+local function openDiscord(url)
+    local code = url:match("discord%.gg/([%w%-]+)") or url:match("discord%.com/invite/([%w%-]+)")
+    local req = getRequest()
+    if not code or not req then return false end
+
+    local ok, res = pcall(function()
+        return req({
+            Url = "http://127.0.0.1:6463/rpc?v=1",
+            Method = "POST",
+            Headers = {
+                ["Content-Type"] = "application/json",
+                ["Origin"] = "https://discord.com",
+            },
+            Body = HttpService:JSONEncode({
+                cmd = "INVITE_BROWSER",
+                args = { code = code },
+                nonce = HttpService:GenerateGUID(false),
+            }),
+        })
+    end)
+    return ok and res ~= nil
+end
+
 contact.MouseButton1Click:Connect(function()
+    -- คัดลอกลิงก์ไว้ก่อนเสมอ เผื่อเปิดอัตโนมัติไม่ได้
     local copied = false
     if setclipboard then
         copied = pcall(setclipboard, ADMIN_CONTACT)
     elseif toclipboard then
         copied = pcall(toclipboard, ADMIN_CONTACT)
     end
-    if copied then
-        status.Text = "คัดลอกลิงก์"
+
+    if openDiscord(ADMIN_CONTACT) then
+        status.Text = "กำลังเปิด Discord..."
+        status.TextColor3 = C.ok
+    elseif openBrowser(ADMIN_CONTACT) then
+        status.Text = "กำลังเปิดเบราว์เซอร์..."
+        status.TextColor3 = C.ok
+    elseif copied then
+        status.Text = "คัดลอกลิงก์แล้ว ไปวางใน Discord/เบราว์เซอร์ได้เลย"
         status.TextColor3 = C.ok
     else
         status.Text = "ลิงก์: " .. ADMIN_CONTACT
@@ -278,7 +326,7 @@ local function submitKey()
     end
 
     if not isValidFormat(key) then
-        setStatus("คีย์ไม่ถูกต้อง ติดต่อเอาคียที่แอดมิน", C.err)
+        setStatus("คีย์ไม่ถูกต้อง กด Get Key เพื่อรับคีย์", C.err)
         return
     end
 
