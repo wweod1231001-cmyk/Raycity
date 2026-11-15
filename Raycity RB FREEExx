@@ -844,7 +844,7 @@ local function applyTraffic()
     local f = findTrafficLoop()
     if not f then return false end
     if Traffic.maxIdx then
-        pcall(debug.setupvalue, f, Traffic.maxIdx, Config.NoTraffic and 0 or Traffic.maxOrig)
+        pcall(debug.setupvalue, f, Traffic.maxIdx, Traffic.maxOrig) -- cars stay visible
     end
     for idx, orig in pairs(Traffic.hits) do
         pcall(debug.setupvalue, f, idx, Config.NoTraffic and noHit or orig)
@@ -852,6 +852,26 @@ local function applyTraffic()
     return true
 end
 if Config.NoTraffic then task.defer(applyTraffic) end
+
+-- NPC cars stay visible, but their parts stop being solid for our car
+task.spawn(function()
+    while alive() do
+        if Config.NoTraffic then
+            pcall(function()
+                for _, root in ipairs({ workspace, workspace.CurrentCamera }) do
+                    for _, ch in ipairs(root:GetChildren()) do
+                        if ch.Name:lower():find("traffic") then
+                            for _, d in ipairs(ch:GetDescendants()) do
+                                if d:IsA("BasePart") and d.CanCollide then d.CanCollide = false end
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+        task.wait(0.5)
+    end
+end)
 
 -- Trees and lamp poles: KrCollisionBuilder lets the car pass through them when
 -- PROP_ALLOW (server verdict) and PROP_HIDE (graphics option) are both on.
@@ -2453,13 +2473,18 @@ local runRing = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTranspare
 corner(runRing, ORB / 2)
 local runStroke = stroke(runRing, Color3.fromRGB(255, 255, 255), 0, 4)
 local runGrad = new("UIGradient", {
-    Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 1),
-        NumberSequenceKeypoint.new(0.55, 1),
-        NumberSequenceKeypoint.new(0.8, 0.55),
-        NumberSequenceKeypoint.new(0.97, 0),
-        NumberSequenceKeypoint.new(1, 1),
-    }),
+    Transparency = (function()
+        -- 4 comets, evenly spaced around the ring
+        local k = { NumberSequenceKeypoint.new(0, 1) }
+        for i = 0, 3 do
+            local b = i * 0.25
+            k[#k + 1] = NumberSequenceKeypoint.new(b + 0.138, 1)
+            k[#k + 1] = NumberSequenceKeypoint.new(b + 0.2, 0.55)
+            k[#k + 1] = NumberSequenceKeypoint.new(b + 0.243, 0)
+            k[#k + 1] = NumberSequenceKeypoint.new(i == 3 and 1 or (b + 0.2495), 1)
+        end
+        return NumberSequence.new(k)
+    end)(),
     Parent = runStroke,
 })
 RegisterAccent(function(t) runGrad.Color = ColorSequence.new(t.A, t.Glow) end)
@@ -3638,9 +3663,10 @@ Widgets.CruiseKmh = SecAuto:Slider({
 do
     local labels = {}
     for _, c in ipairs(MISSION_CHOICES) do labels[#labels + 1] = c.label end
-    if not MISSION_BY_LABEL[Config.MissionPick] then Config.MissionPick = labels[1] end
+    Config.MissionPick = labels[1] -- locked: always cycle every quest
     Widgets.MissionPick = SecAuto:Dropdown({
         Name = "เลือกภารกิจ",
+        Locked = true,
         Options = labels,
         Default = Config.MissionPick,
         Callback = function(v)
@@ -3659,12 +3685,12 @@ bindToggle(SecSpeed, "FastCorners", "เข้าโค้งเร็วขึ�
     "ลดการเบรกก่อนเข้าโค้งของระบบขับอัตโนมัติ", function() applyCorners() end)
 
 local SecTraffic = TabFarm:Section("NPC TRAFFIC / PROPS")
-bindToggle(SecTraffic, "NoTraffic", "ลบรถ NPC",
-    "รถ NPC หายและชนไม่ได้ (เห็นเฉพาะเครื่องเรา)", function(v)
+bindToggle(SecTraffic, "NoTraffic", "ทะลุรถ NPC",
+    "มองเห็นรถ NPC ตามปกติ แต่ขับทะลุได้ ไม่ชน (เห็นผลเฉพาะเครื่องเรา)", function(v)
         if not applyTraffic() then
             notify("SUPPORT S", "หาระบบรถ NPC ไม่เจอ")
         else
-            notify("SUPPORT S", v and "ลบรถ NPC แล้ว" or "รถ NPC กลับมาแล้ว", 2)
+            notify("SUPPORT S", v and "ขับทะลุรถ NPC แล้ว" or "ชนรถ NPC ตามปกติ", 2)
         end
     end)
 bindToggle(SecTraffic, "NoProps", "ทะลุต้นไม้/เสาไฟ",
@@ -3856,7 +3882,7 @@ if not setfpscap then
 end
 SecPerf:Button({
     Name = "ตั้งค่าประหยัดแนะนำ",
-    Desc = "ปิดภาพ 3D + จำกัด 30 FPS + ลบรถ NPC + ทะลุต้นไม้",
+    Desc = "ปิดภาพ 3D + จำกัด 30 FPS + ทะลุรถ NPC + ทะลุต้นไม้",
     Callback = function()
         Config.No3D, Config.CapFps, Config.FpsCap = true, true, 30
         Config.NoTraffic, Config.NoProps = true, true
@@ -4046,7 +4072,7 @@ do
         { "AutoSell", "ขายของซ้ำ" },
         { "AutoSellAll", "ขายทุกอย่าง" },
         { "AutoStore", "ฝากโกดัง" },
-        { "NoTraffic", "ลบรถ NPC" },
+        { "NoTraffic", "ทะลุรถ NPC" },
         { "NoProps", "ทะลุต้นไม้" },
         { "AutoSend", "ส่งเงินอัตโนมัติ" },
         { "AutoTakeMail", "รับเงินจดหมาย" },
@@ -4127,174 +4153,6 @@ task.spawn(function()
         task.wait(0.5)
     end
 end)
-
--- ── 13b. MINI HUD (shown while the menu is folded) ───────────────────────────
-do
-    local function fmtTime(sec)
-        sec = math.max(0, math.floor(sec))
-        return string.format("%02d:%02d:%02d", sec // 3600, (sec % 3600) // 60, sec % 60)
-    end
-    local function fmtNum(n)
-        n = math.floor(tonumber(n) or 0)
-        local s = tostring(math.abs(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-        return (n < 0 and "-" or "") .. s
-    end
-
-    local hudGui = Instance.new("ScreenGui")
-    hudGui.Name = "TwoK_RaycityMiniHud"
-    hudGui.ResetOnSpawn = false
-    hudGui.IgnoreGuiInset = true
-    hudGui.DisplayOrder = 9998
-    hudGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    local okParent = pcall(function() hudGui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
-    if not okParent or not hudGui.Parent then hudGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
-    onCleanup(function() hudGui:Destroy() end)
-
-    local panel = Instance.new("Frame")
-    panel.Name = "Panel"
-    panel.AnchorPoint = Vector2.new(0, 0)
-    panel.Position = UDim2.new(0.5, -125, 0, 58)
-    panel.Size = UDim2.fromOffset(250, 108)
-    panel.BackgroundColor3 = Color3.fromRGB(12, 12, 15)
-    panel.BackgroundTransparency = 0.25
-    panel.Visible = false
-    panel.Active = true
-    panel.Parent = hudGui
-    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
-    local stroke = Instance.new("UIStroke", panel)
-    stroke.Color = Color3.fromRGB(232, 28, 48)
-    stroke.Transparency = 0.45
-    stroke.Thickness = 1
-    local grad = Instance.new("UIGradient", panel)
-    grad.Rotation = 90
-    grad.Transparency = NumberSequence.new(0, 0.15)
-    local pad = Instance.new("UIPadding", panel)
-    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
-    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
-
-    local title = Instance.new("TextLabel")
-    title.BackgroundTransparency = 1
-    title.Size = UDim2.new(1, 0, 0, 16)
-    title.Font = Enum.Font.GothamBold
-    title.TextSize = 12
-    title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextColor3 = Color3.fromRGB(255, 84, 100)
-    title.Text = "SUPPORT S  •  RAYCITY"
-    title.Parent = panel
-
-    local rows = {}
-    local labels = { "เวลารัน", "เงินเริ่มต้น", "เงินที่เพิ่มมา", "ภารกิจสำเร็จ" }
-    for i, name in ipairs(labels) do
-        local key = Instance.new("TextLabel")
-        key.BackgroundTransparency = 1
-        key.Position = UDim2.fromOffset(0, 18 + (i - 1) * 19)
-        key.Size = UDim2.new(0.5, 0, 0, 18)
-        key.Font = Enum.Font.GothamMedium
-        key.TextSize = 13
-        key.TextXAlignment = Enum.TextXAlignment.Left
-        key.TextColor3 = Color3.fromRGB(186, 198, 220)
-        key.Text = name
-        key.Parent = panel
-        local val = key:Clone()
-        val.Position = UDim2.new(0.5, 0, 0, 18 + (i - 1) * 19)
-        val.TextXAlignment = Enum.TextXAlignment.Right
-        val.Font = Enum.Font.GothamBold
-        val.TextColor3 = Color3.fromRGB(236, 243, 255)
-        val.Text = "-"
-        val.Parent = panel
-        rows[i] = val
-    end
-
-    -- size: UIScale driven by the − / + buttons (and the mouse wheel over the panel)
-    local scale = Instance.new("UIScale")
-    scale.Scale = math.clamp(tonumber(Config.HudScale) or 1, 0.6, 2.5)
-    scale.Parent = panel
-    local function setScale(v)
-        v = math.clamp(math.floor(v * 10 + 0.5) / 10, 0.6, 2.5)
-        scale.Scale = v
-        Config.HudScale = v
-        saveConfig()
-    end
-    -- bottom-right grip: drag to resize (width follows the pointer)
-    local grip = Instance.new("TextButton")
-    grip.Name = "ResizeGrip"
-    grip.AnchorPoint = Vector2.new(1, 1)
-    grip.Position = UDim2.new(1, 8, 1, 6)
-    grip.Size = UDim2.fromOffset(16, 16)
-    grip.BackgroundTransparency = 1
-    grip.AutoButtonColor = false
-    grip.Font = Enum.Font.GothamBold
-    grip.TextSize = 14
-    grip.TextColor3 = Color3.fromRGB(186, 198, 220)
-    grip.TextTransparency = 0.3
-    grip.Text = "◢"
-    grip.Parent = panel
-    local resizing, rsStart, rsScale
-    trackConn(grip.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            resizing, rsStart, rsScale = true, input.Position, scale.Scale
-            grip.TextTransparency = 0
-        end
-    end))
-    trackConn(game:GetService("UserInputService").InputChanged:Connect(function(input)
-        if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local d = input.Position - rsStart
-            local base = panel.Size.X.Offset
-            local s = (base * rsScale + math.max(d.X, d.Y * base / panel.Size.Y.Offset)) / base
-            scale.Scale = math.clamp(s, 0.6, 2.5)
-        end
-    end))
-    trackConn(game:GetService("UserInputService").InputEnded:Connect(function(input)
-        if resizing and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            resizing = false
-            grip.TextTransparency = 0.3
-            setScale(scale.Scale)
-        end
-    end))
-    trackConn(panel.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseWheel then
-            setScale(scale.Scale + (input.Position.Z > 0 and 0.1 or -0.1))
-        end
-    end))
-
-    -- drag to move
-    local UIS = game:GetService("UserInputService")
-    local dragging, dragStart, startPos
-    trackConn(panel.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging, dragStart, startPos = true, input.Position, panel.Position
-        end
-    end))
-    trackConn(UIS.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local d = input.Position - dragStart
-            panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-        end
-    end))
-    trackConn(UIS.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end))
-
-    task.spawn(function()
-        while alive() do
-            pcall(function()
-                panel.Visible = not UI.Visible
-                if panel.Visible then
-                    local money = tonumber(LocalPlayer:GetAttribute("RaycityRain")) or 0
-                    local gain = money - (tonumber(money0) or 0)
-                    rows[1].Text = fmtTime(os.clock() - startedAt)
-                    rows[2].Text = fmtNum(money0)
-                    rows[3].Text = (gain >= 0 and "+" or "") .. fmtNum(gain)
-                    rows[3].TextColor3 = gain >= 0 and Color3.fromRGB(120, 230, 150) or Color3.fromRGB(255, 120, 120)
-                    rows[4].Text = string.format("%d รอบ", Status.MissionsDone or 0)
-                end
-            end)
-            task.wait(0.5)
-        end
-    end)
-end
 
 -- ── 13c. TEXT INPUT FIX ───────────────────────────────────────────────────────
 -- RaycityEscGate keeps an invisible "trap" TextBox focused to swallow Esc and
