@@ -1941,14 +1941,15 @@ local window = new("Frame", {
 }, screenGui)
 corner(window, 14)
 stroke(window, C.border, 1.5)
-new("UIGradient", {
-    Rotation = 90,
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, C.windowTop),
-        ColorSequenceKeypoint.new(0.22, C.window),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 10, 12)),
-    }),
-}, window)
+window.BackgroundTransparency = 0
+-- solid opaque backdrop (no gradient, no transparency) so the game never shows through
+do
+    local backdrop = new("Frame", {
+        Name = "Backdrop", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(12, 12, 14),
+        BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 0, Active = false,
+    }, window)
+    corner(backdrop, 14)
+end
 
 local windowScale = new("UIScale", { Scale = 1 }, window)
 local function targetScale()
