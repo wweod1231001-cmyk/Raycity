@@ -3,6 +3,12 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+-- ===== ตั้งค่า =====
+local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
+local GET_KEY_LINK = "https://discord.gg/r2wDNrbxk" -- ลิงก์ปุ่ม Get Key
+local DISCORD_LINK = "https://discord.gg/r2wDNrbxk" -- ลิงก์ปุ่ม Discord
+
+-- ===== หาที่วาง GUI =====
 local guiParent
 pcall(function() if gethui then guiParent = gethui() end end)
 if not guiParent then pcall(function() guiParent = game:GetService("CoreGui") end) end
@@ -15,24 +21,26 @@ end)
 
 -- ===== สี =====
 local C = {
-    bg      = Color3.fromRGB(20, 20, 31),
-    card    = Color3.fromRGB(29, 29, 51),
-    chip    = Color3.fromRGB(35, 35, 61),
-    chip2   = Color3.fromRGB(44, 44, 74),
-    line    = Color3.fromRGB(52, 52, 90),
-    purple  = Color3.fromRGB(106, 92, 255),
-    purpleD = Color3.fromRGB(74, 63, 208),
-    purpleS = Color3.fromRGB(36, 31, 92),
-    cyan    = Color3.fromRGB(0, 191, 255),
-    cyanBg  = Color3.fromRGB(11, 42, 58),
-    text    = Color3.fromRGB(255, 255, 255),
-    sub     = Color3.fromRGB(168, 168, 198),
-    dim     = Color3.fromRGB(133, 133, 168),
-    green   = Color3.fromRGB(90, 230, 150),
-    greenBg = Color3.fromRGB(18, 48, 31),
-    red     = Color3.fromRGB(255, 100, 112),
-    redBg   = Color3.fromRGB(58, 26, 34),
-    mint    = Color3.fromRGB(93, 202, 165),
+    bg       = Color3.fromRGB(20, 20, 31),
+    card     = Color3.fromRGB(29, 29, 51),
+    chip     = Color3.fromRGB(35, 35, 61),
+    chip2    = Color3.fromRGB(44, 44, 74),
+    line     = Color3.fromRGB(52, 52, 90),
+    purple   = Color3.fromRGB(106, 92, 255),
+    purpleD  = Color3.fromRGB(74, 63, 208),
+    purpleS  = Color3.fromRGB(36, 31, 92),
+    cyan     = Color3.fromRGB(0, 191, 255),
+    cyanBg   = Color3.fromRGB(11, 42, 58),
+    text     = Color3.fromRGB(255, 255, 255),
+    sub      = Color3.fromRGB(168, 168, 198),
+    dim      = Color3.fromRGB(133, 133, 168),
+    green    = Color3.fromRGB(90, 230, 150),
+    greenBg  = Color3.fromRGB(18, 48, 31),
+    red      = Color3.fromRGB(255, 100, 112),
+    redBg    = Color3.fromRGB(58, 26, 34),
+    yellow   = Color3.fromRGB(255, 205, 90),
+    yellowBg = Color3.fromRGB(56, 46, 18),
+    mint     = Color3.fromRGB(93, 202, 165),
 }
 
 -- ===== ตัวช่วย =====
@@ -118,7 +126,7 @@ local avatarInner = box(avatarOuter, 8, 8, 44, 44, C.purple)
 round(avatarInner, UDim.new(1, 0))
 new("TextLabel", {
     Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
-    Text = "K", TextColor3 = C.text, Font = Enum.Font.GothamBlack, TextSize = 22,
+    Text = "🔑", TextColor3 = C.text, Font = Enum.Font.Gotham, TextSize = 24,
 }, avatarInner)
 
 text(frame, "ยืนยันคีย์", 102, 26, 125, 30, 23, C.text, Enum.Font.GothamBold)
@@ -201,33 +209,33 @@ paste.MouseButton1Click:Connect(function()
 end)
 
 keyBox.Focused:Connect(function() tween(inputStroke, 0.2, {Color = C.cyan}) end)
-keyBox.FocusLost:Connect(function() tween(inputStroke, 0.2, {Color = C.line}) end)
 
--- ===== ข้อความสถานะ =====
+-- ===== ข้อความสถานะ (ซ่อนไว้ ขึ้นเมื่อกดปุ่มเท่านั้น) =====
 local pill = box(frame, 26, 248, 348, 42, C.chip, 12)
+pill.Visible = false
 local pillText = new("TextLabel", {
     Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(1, -28, 1, 0),
-    BackgroundTransparency = 1, Text = "วางคีย์เพื่อเริ่ม",
+    BackgroundTransparency = 1, Text = "",
     TextColor3 = C.sub, Font = Enum.Font.GothamBold, TextSize = 15,
     TextXAlignment = Enum.TextXAlignment.Left,
+    TextWrapped = true,
 }, pill)
 
-local function isUUID(s)
-    return s:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$") ~= nil
-end
-
-keyBox:GetPropertyChangedSignal("Text"):Connect(function()
-    local k = keyBox.Text:gsub("%s+", "")
-    if k == "" then
-        pill.BackgroundColor3, pillText.TextColor3 = C.chip, C.sub
-        pillText.Text = "วางคีย์เพื่อเริ่ม"
-    elseif isUUID(k) then
+local function showStatus(kind, msg)
+    if kind == "ok" then
         pill.BackgroundColor3, pillText.TextColor3 = C.greenBg, C.green
-        pillText.Text = "รูปแบบคีย์ถูกต้อง พร้อมยืนยัน"
+    elseif kind == "warn" then
+        pill.BackgroundColor3, pillText.TextColor3 = C.yellowBg, C.yellow
     else
         pill.BackgroundColor3, pillText.TextColor3 = C.redBg, C.red
-        pillText.Text = "รูปแบบคีย์ไม่ถูกต้อง"
     end
+    pillText.Text = msg
+    pill.Visible = true
+end
+
+-- พิมพ์/วางใหม่ ให้ข้อความเก่าหายไป
+keyBox:GetPropertyChangedSignal("Text"):Connect(function()
+    pill.Visible = false
 end)
 
 -- ===== ปุ่มยืนยัน =====
@@ -247,7 +255,7 @@ text(frame, "ยังไม่มีคีย์?", 138, 381, 124, 20, 13, C.su
 box(frame, 262, 391, 112, 1, C.line)
 
 -- ===== ปุ่ม Get Key / Discord =====
-local function sideButton(x, bg, border, iconBg, iconChar, iconColor, title, titleColor, sub, subColor)
+local function sideButton(x, bg, border, iconBg, iconChar, title, titleColor, sub, subColor)
     local b = new("TextButton", {
         Position = UDim2.new(0, x, 0, 412),
         Size = UDim2.new(0, 168, 0, 52),
@@ -258,21 +266,38 @@ local function sideButton(x, bg, border, iconBg, iconChar, iconColor, title, tit
     local ic = box(b, 12, 12, 28, 28, iconBg, 8)
     new("TextLabel", {
         Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
-        Text = iconChar, TextColor3 = iconColor, Font = Enum.Font.GothamBlack, TextSize = 14,
+        Text = iconChar, TextColor3 = C.text,
+        Font = Enum.Font.Gotham, TextSize = 18,
     }, ic)
     text(b, title, 48, 8, 114, 20, 15, titleColor, Enum.Font.GothamBold)
     text(b, sub, 48, 27, 114, 16, 12, subColor)
     return b
 end
 
-local getKey = sideButton(26, C.cyanBg, C.cyan, Color3.fromRGB(0, 70, 96), "K", C.cyan,
+local getKey = sideButton(26, C.cyanBg, C.cyan, Color3.fromRGB(0, 70, 96), "🔑",
     "Get Key", Color3.fromRGB(189, 238, 255), "รับคีย์ฟรี", Color3.fromRGB(127, 196, 220))
 
-local discord = sideButton(206, C.chip, Color3.fromRGB(74, 74, 114), Color3.fromRGB(58, 52, 140), "D",
-    Color3.fromRGB(169, 163, 255), "Discord", C.text, "ติดต่อแอดมิน", C.sub)
+local discord = sideButton(206, C.chip, Color3.fromRGB(74, 74, 114), Color3.fromRGB(58, 52, 140), "💬",
+    "Discord", C.text, "ติดต่อแอดมิน", C.sub)
 
 hover(getKey, C.cyanBg, Color3.fromRGB(14, 58, 80))
 hover(discord, C.chip, C.chip2)
+
+-- คัดลอกลิงก์
+local function copyLink(link)
+    local fn = setclipboard or toclipboard
+    if fn then
+        local ok = pcall(fn, link)
+        if ok then
+            showStatus("ok", "คัดลอกลิงก์แล้วนำไปวางใน Google")
+            return
+        end
+    end
+    showStatus("warn", "ลิงก์: " .. link)
+end
+
+getKey.MouseButton1Click:Connect(function() copyLink(GET_KEY_LINK) end)
+discord.MouseButton1Click:Connect(function() copyLink(DISCORD_LINK) end)
 
 -- ===== ลากย้าย (ลากที่ส่วนหัว) =====
 do
@@ -301,3 +326,52 @@ do
         end
     end)
 end
+
+-- ===== ระบบเช็กคีย์และโหลดสคริปต์ =====
+local busy = false
+
+local function isUUID(s)
+    return s:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$") ~= nil
+end
+
+local function submitKey()
+    if busy then return end
+
+    local key = keyBox.Text:gsub("%s+", "")
+    keyBox.Text = key
+
+    if key == "" then
+        showStatus("bad", "กรุณาใส่คีย์ก่อน")
+        return
+    end
+
+    -- เช็กรูปแบบก่อนส่ง เพื่อกันโดนเตะจากการวางคีย์ไม่ครบ
+    if not isUUID(key) then
+        showStatus("bad", "รูปแบบคีย์ไม่ถูกต้อง")
+        return
+    end
+
+    busy = true
+    submit.Text = "กำลังโหลด..."
+    showStatus("warn", "กำลังโหลดสคริปต์...")
+
+    getgenv().SCRIPT_KEY = key
+
+    task.spawn(function()
+        local ok, err = pcall(function()
+            loadstring(game:HttpGet(SCRIPT_URL))()
+        end)
+        if not ok then warn("Script error:", err) end -- ดู error จริงใน console (F9)
+    end)
+
+    task.wait(1.5)
+    showStatus("ok", "ส่งคีย์เรียบร้อย")
+    task.wait(0.5)
+    gui:Destroy()
+end
+
+submit.MouseButton1Click:Connect(submitKey)
+keyBox.FocusLost:Connect(function(enterPressed)
+    tween(inputStroke, 0.2, {Color = C.line})
+    if enterPressed then submitKey() end
+end)
