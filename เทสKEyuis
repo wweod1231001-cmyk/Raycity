@@ -1,5 +1,8 @@
 if not game:IsLoaded() then game.Loaded:Wait() end
 
+-- ถ้าใส่คีย์และโหลดสคริปต์ไปแล้วในเซิร์ฟเวอร์นี้ ไม่ต้องเปิดหน้าใส่คีย์อีก
+if getgenv().KEYSYS_LOADED_JOB == game.JobId then return end
+
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
