@@ -1,0 +1,1315 @@
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+if not LPH_OBFUSCATED then
+    local function Passthrough(fn) return fn end
+    LPH_JIT, LPH_JIT_MAX, LPH_NO_VIRTUALIZE = Passthrough, Passthrough, Passthrough
+end
+
+local environment = getgenv and getgenv() or _G
+if type(environment.AnimeDiceUnload) == "function" then
+    pcall(environment.AnimeDiceUnload)
+end
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
+local GuiService = game:GetService("GuiService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+local osClock = os.clock
+
+if game.GameId ~= 10708913337 then
+    LocalPlayer:Kick("Mario Hub: this script is for Anime Dice only")
+    return
+end
+
+local MarioBanner = {
+    Print = print,
+    Started = os.clock(),
+    Last = os.clock(),
+    Done = 0,
+    Total = 4,
+}
+
+do
+    local ok, renv = pcall(getrenv)
+    if ok and type(renv) == "table" and type(renv.print) == "function" then MarioBanner.Print = renv.print end
+end
+
+function MarioBanner.Show()
+    local ok, executor = pcall(identifyexecutor)
+    if not ok or type(executor) ~= "string" then executor = "Unknown" end
+    local rule = string.rep("=", 54)
+    MarioBanner.Print(table.concat({
+        "",
+        [[
+                                                                     @%@
+                                                                    @*-#@
+                                          @@@@@@@@@@@@@          @@#+.:-*%@@      @@
+                                   @@@@@%##***********##%@@@@@   @*--:-==+*@@@@#*+==+*%@@
+                              @@@@#+=+==---==++++++++++++**+++#@@@@@%==+@@@@#:.......:::=%@@
+                          @@%#+---::-=++++++++++************+***++#%@%+@@@#:..-+*****+-:::+%@
+                      @@@#=-::.:-==++++++++++*************************#@@+::=*-:.:+-::-+:.:=#@
+                    @@%-:...:-===+++++**#################****************%%*+::::+*++::-+..:=#@
+                 @@%*-:...:--==++*########**+==--===+**#######************+#%+::-*==-:::=-::=+@@
+               @@%+=-::---===+*###%#+-:...................:=+#####***********#@+++==----==:-+*@@
+             @@%++=-======+*###%+:............................::+####**********#@*+=----=---**@@
+            @%=++=++++++*####=:...................................:+###**********%@==--==--+**@@
+          @@*+++++++++*###*:........................................:-*##**********%*==+--=**@@@
+         @%+++++++++*##%+:............................................::*##*********%%+--=##%@+%@
+       @@#+++++++++###*:.....-+==+*#-......................:**+**#+:....:=###********%%+*##%@*:+@@
+      @@*++++++++*###:......-+:.:-=*#*-..................:+*--+**#%*:.....:+##********#@#%%+:.:--+#@
+     @@+++++++++*##+:......-*::-=++++*##:...............=#=-++****#%*:.....:-##********#@@@%+=-++#@@
+    @@+=-=+++++*##+.......:*-:==++++++*##+............-*+-=+*******#%+:.....:-##********#@  @#=#@@
+    @*=:.=++++*##-.......:*=:=++++++++*+*##=........:**==+**********##=:.....::*#********%@  @#@
+   @#+-.-++*+*##=........*+-++++++*********##-....:+*==+*************#%-:.....:-**********%@
+  @@++-=++***##+........*+-++++++***********#%*::=#+-+****************#%-:.....:=**********@@
+ @@*++=++***###........+*-+++++***************###+-=+*****************###-:.....:+*********%@
+ @%++=+*****#%:.......=*-++++*******************==+********************#%*-:....:-#********#@@
+@@**+++****##+.......=*=+++*********************************************#%+::....:+*********@@
+@%**++*****##-......=#=++**********#%#********************%%*************#%+:....:-#********%@
+@%**++*****#*:.....-*=++**********#%%%#*****************#%%%**************#%=:....-********##@@
+@#**++*****#*:....:*++************%%%%%%#*************#%%%%%#**************##-:...-+*******#*@@
+@#**+******#+:...:#++************#%%%@@%%##*********#%%%%%@%#**************#%#-:..:+*+*****#*@@
+@#**+******#+:..:#+=************#%%%%%*%%%##*******%%%%%%#%%##**************#%#::.-+*+*****#*@@
+@#*********#+:.:+*=*************%%%%%+==*%%###***#%%%%%#++*%##***************#%*::-+*+*****#*@@
+@%*#*******#*:.+*=*************%%%%%*=----*%###%%%%%%#+====*###**************##%+--*++****###@@
+@%*#********#-:####***********#%%%%#=-::.::=###%%%%#+==--:::####************#%%%#==*+*****###@@
+@@##********#+:#%%%%#********#%%%%%=--:....::=%%%%+==--::..:-%###********#%%%%%%#=#++*****##%@
+@@###********#-=#%%%%%%##****%%%%%*=-:.......::-==---::.....:+###*****##%%%%%%%#++#++****###@@
+ @%###*******##::=+%%%%%%%##%%%%%#=-:...........:::::........:####*#%%%%%%%%%*+=+*+=*****##%@
+ @@###********#+:.:-=*%%%%%%%%%%%+--:.........................=###%%%%%%%%*+====*=.=****###@@
+  @@###********#+:..::-=*%%%%%%%*=-:..:::-------------::::...::*#%%%%%%*+==---=*+-=+***###%@
+   @%###*******#%#*+-..::-=#%@@%#**++==----------------===+++**#%@@@#+===---+*#*++****####@@
+    @%###**#%#=::-=+##*##+-:...:::-=+**---*###*=--++++=--=++++=--:::-=+#%**#-:..:=#%##%##@@
+    @@%#%#+:...:-=++=:..::=*####+#=:..=@#%:....%@*....*%%#...:--=*##+------=+=:::::-=#%%@@
+     @@%*=--::::-*::::::-%=...:%@#:...:@@#.....%@+....=@@=.........:*#=-----=+=:::-==++%@@
+  @@%+--+==--:::-#=-::::-%+....+%%-....%@#....:@@+....+@@:...:%%....-@*---==+*+:::-=+++*=+#@@
+ @%-:-==*+==-:::-+*--:::-*#:...........*@#....:@@+....+@%..........-%%+---==+*=::-=+++#*=-:-*@@
+ @@#+===+*+==-::-=*=--::-=%-......:....+@%:....:-....:#@*....=+:...-%#=--==+**-:--=++#*+=-=*%@
+   @@#*=++#+=-:::-+*------#+....+@%....-@@#:.......::*@@+....+#=.:::=%+-===+#+-:-=++***++*%@@
+     @@#+++*==-::-=*=-----+%:...-@@-::-=@%%@#+=--==*%@%%=:::::::::::#%+===+**----=++#**#%@@
+     @@*-=+*+=-::-=*+=----=%#+*#%@%@@@@@#+-=*%%@@@%#*==*@@%%%##*+*#@@*====+#+-:-=++***++%@
+    @@*--=+++===++*#*=------#%%#+=-----===============----==+*#%%%#+=-===+*#*+++=++**+==*@@
+    @%=:-==+***%%@@@#=-=====++*##%%%@@@@@@@@@@%%@@@@@@@@@%%%##**++=======+*@@@@%#*+#+=--=#@
+    @*:---==+*###%@@@#*#%%@%%%%%%######*****++++++++***######%%%%%%%%%%#*#%@@@####**+=---+@@
+   @@+--=**#%@@@@@  @@@%%%%%%%#*******************************####%%%%%%@@@  @@@@@%#**=--+%@
+    @@%%@@@@@          @@@@%%%%%%###**********************####%%%%%%%@@@          @@@@@%%%@@
+      @@                  @@@@@%%%%%%%%%###############%%%%%%%%%@@@@@                  @@@
+                               @@@@@@%%%%%%%%%%%%%%%%%%%%%%@@@@@
+                                    @@@@@@@@@@@@@@@@@@@@@@@
+]],
+        [[
+  __  __    _    ____  ___ ___    _   _ _   _ ____
+ |  \/  |  / \  |  _ \|_ _/ _ \  | | | | | | | __ )
+ | |\/| | / _ \ | |_) || | | | | | |_| | | | |  _ \
+ | |  | |/ ___ \|  _ < | | |_| | |  _  | |_| | |_) |
+ |_|  |_/_/   \_\_| \_\___\___/  |_| |_|\___/|____/
+]],
+        rule,
+        "   ANIME DICE  //  by xDTaraZ  //  discord.gg/FHVfmeSceA",
+        "   executor: " .. executor .. "   //   player: " .. game:GetService("Players").LocalPlayer.Name,
+        rule,
+    }, "\n"))
+end
+
+---@param label string  what just finished loading
+function MarioBanner.Step(label)
+    local now = os.clock()
+    MarioBanner.Done = math.min(MarioBanner.Done + 1, MarioBanner.Total)
+    local filled = math.floor(MarioBanner.Done / MarioBanner.Total * 20 + 0.5)
+    MarioBanner.Print(string.format("[Mario Hub] [%s] %3d%%  %-24s +%dms",
+        string.rep("#", filled) .. string.rep(".", 20 - filled),
+        math.floor(MarioBanner.Done / MarioBanner.Total * 100), label, math.floor((now - MarioBanner.Last) * 1000)))
+    MarioBanner.Last = now
+end
+
+function MarioBanner.Ready()
+    local rule = string.rep("=", 54)
+    MarioBanner.Print(table.concat({
+        rule,
+        string.format("   >> READY in %dms", math.floor((os.clock() - MarioBanner.Started) * 1000)),
+        rule,
+    }, "\n"))
+end
+
+pcall(MarioBanner.Show)
+pcall(MarioBanner.Step, "Core")
+
+local xDTaraZ = setmetatable({}, {
+    __newindex = function(self, key, value)
+        rawset(self, key, type(value) == "function" and LPH_JIT(value) or value)
+    end,
+})
+
+xDTaraZ.Config = {
+    UiSource = "https://raw.githubusercontent.com/xDTaraZz/Roblox-Scripts/refs/heads/main/ui.lua",
+    Discord = "https://discord.gg/FHVfmeSceA",
+    UpdateLog = {
+        { "2026-10-05", "Added Rebirth Stats: auto spend points on the stat you pick\nAdded Reset Stats with Reset Token\nAdded auto use of gamepass items" },
+        { "2026-10-03", "Classic Mario Hub UI is back\nBetter executor support\nAuto Roll stops at full storage\nFixed Group Reward\nImproved Fast Roll" },
+    },
+    ReloadSource = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/xDTaraZz/Roblox-Scripts/refs/heads/main/loader.lua"))()',
+    RejoinDelay = 5,
+    RejoinRetry = 30,
+    WebhookColor = 0xE8A04C,
+    GroupId = 33017480,
+    SaveFolder = "Anime Dice",
+    LoadTimeout = 10,
+    AlertTries = 20,
+    AlertGap = 0.5,
+    JobFailLimit = 5,
+    JobFailWindow = 10,
+    StatusInterval = 1,
+    RollLead = 0.1,
+    GradeDelay = 0.3,
+    TraitDelay = 0.3,
+    FuseDelay = 0.55,
+    BuyDelay = 0.3,
+    LevelDelay = 0.2,
+    RedeemDelay = 0.6,
+    ClaimDelay = 0.25,
+    TowerTick = 0.25,
+    TowerRetry = 0.5,
+    TowerStartCooldown = 3.2,
+    ItemDelay = 0.6,
+    StatDelay = 0.12,
+    RewardsInterval = 5,
+    SnapshotTtl = 0.4,
+    StorageHeadroom = 6,
+    StorageRefill = 0.7,
+    TowerDemoteFloor = 5,
+    RollStats = { Luck = true, ["Roll Duration"] = true, Rolls = true },
+    UtilitySeconds = { Default = 120, Walkspeed = 10, ["Sell Multiplier"] = 60, ["Unit Storage"] = 180, Luck = 600, ["Roll Duration"] = 600 },
+    UtilityFallbackShare = 0.05,
+    SwapMargin = 1.15,
+    FuseGain = 1.25,
+    FuseMoneyShare = 0.05,
+    SwapsPerPass = 4,
+    PlaceDelay = 0.55,
+    TowerActionTime = {
+        floorStarted = 0.76,
+        damageEnemy = 0.62,
+        damagePlayer = 0.62,
+        memberDefeated = 0.32,
+        floorCompleted = 0.24,
+    },
+}
+
+xDTaraZ.State = {
+    Alive = true,
+    Connections = {},
+    Halted = {},
+    Notices = {},
+}
+
+xDTaraZ.Options = {
+    AntiAfk = false,
+    DisableCutscene = false,
+
+    WalkSpeed = false,
+    WalkSpeedValue = 32,
+    InfiniteJump = false,
+    NoClip = false,
+    Fly = false,
+    FlySpeed = 60,
+
+    AutoRoll = false,
+    RollInterval = 0.02,
+
+    AutoCollect = false,
+    CollectInterval = 1,
+    EquipBestUnitsAuto = false,
+    EquipInterval = 5,
+    PlacementMode = "Potential",
+    AutoLevelUp = false,
+    LevelMinRarity = "Common",
+    LevelTarget = 10,
+
+    AutoBuyDice = false,
+    AutoEquipBestDice = false,
+    AutoBuyUpgrades = false,
+    UpgradeFilter = {},
+
+    AutoSell = false,
+    SellRarities = {},
+    SellKeepMutations = {},
+    KeepPerRarity = 0,
+    SellInterval = 2,
+    AutoClearStorage = false,
+    ClearKeepRarity = "Mythical",
+    LevelPayback = 180,
+    UpgradePayback = 1800,
+
+    AutoRebirth = false,
+    AutoRebirthStats = false,
+    RebirthStat = "Money",
+
+    AutoGrade = false,
+    GradeTarget = "S",
+    GradeOverwrite = false,
+    AutoTrait = false,
+    TraitTarget = "Samurai",
+    TraitOverwrite = false,
+    AutoFuse = false,
+    FuseRarities = {},
+
+    AutoTower = false,
+    TowerName = "Dragon Tower",
+    TowerStopFloor = 100,
+    TowerReequip = false,
+    TowerSmart = false,
+
+    AutoGear = false,
+    AutoPotion = false,
+    PotionFilter = {},
+    AutoSpin = false,
+    AutoGamepass = false,
+    AutoTicketShop = false,
+    TicketShopItems = {},
+
+    AutoDaily = false,
+    AutoGroup = false,
+    AutoOffline = false,
+    AutoQuest = false,
+
+    RareNotify = false,
+    NotifyRarities = {},
+    NotifyMutations = {},
+    WebhookUrl = "",
+    AutoLock = false,
+    LockRarity = "Secret I",
+    LockMutations = {},
+    AutoRejoin = false,
+
+    Kaitun = false,
+}
+
+xDTaraZ.Util = {}
+local Util = xDTaraZ.Util
+
+---@return function?  first argument that is callable
+local function Resolve(...)
+    for index = 1, select("#", ...) do
+        local candidate = select(index, ...)
+        if type(candidate) == "function" then
+            return candidate
+        end
+    end
+    return nil
+end
+
+Util.Request = Resolve(request, http_request, syn and syn.request, http and http.request)
+Util.SetClipboard = Resolve(setclipboard, toclipboard)
+Util.QueueTeleport = Resolve(queue_on_teleport, queueonteleport, syn and syn.queue_on_teleport)
+
+---@return string?, string?  body, or nil and why every transport failed
+function Util.HttpGet(url)
+    local ok, body = pcall(function() return game:HttpGet(url) end)
+    if ok and type(body) == "string" then
+        return body
+    end
+    if not Util.Request then return nil, "no http function" end
+
+    local sent, response = pcall(Util.Request, { Url = url, Method = "GET" })
+    if not sent or type(response) ~= "table" then return nil, tostring(response) end
+    if response.StatusCode ~= 200 or type(response.Body) ~= "string" then
+        return nil, "HTTP " .. tostring(response.StatusCode)
+    end
+    return response.Body
+end
+
+---@param detail any?  extra context for the console only
+function Util.Alert(text, detail)
+    warn("[AnimeDice] " .. text, detail or "")
+    task.spawn(function()
+        local starterGui = game:GetService("StarterGui")
+        for _ = 1, xDTaraZ.Config.AlertTries do
+            if pcall(starterGui.SetCore, starterGui, "SendNotification", { Title = "Mario Hub", Text = text, Duration = 10 }) then return end
+            task.wait(xDTaraZ.Config.AlertGap)
+        end
+    end)
+end
+
+function Util.Copy(text)
+    if not Util.SetClipboard then return false end
+    return (pcall(Util.SetClipboard, text))
+end
+
+---@return boolean  fn finished without error
+function Util.Try(label, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then warn("[AnimeDice] " .. label .. ":", err) end
+    return ok
+end
+
+---@return table?, string?  UI library, or nil and a message for the player
+function Util.LoadLibrary(url)
+    local source, why = Util.HttpGet(url)
+    if not source or not source:sub(-64):find("return%s+Library%s*$") then
+        warn("[AnimeDice] ui download:", why or "truncated or not the library")
+        return nil, "Could not download the menu. Check your connection and run it again."
+    end
+    local chunk, compileErr = loadstring(source)
+    if not chunk then
+        return nil, "The menu failed to load on this executor: " .. tostring(compileErr)
+    end
+    local ok, lib = pcall(chunk)
+    if not ok or type(lib) ~= "table" then
+        return nil, "The menu failed to load on this executor: " .. tostring(lib)
+    end
+    return lib
+end
+
+function Util.FormatNumber(value)
+    value = tonumber(value) or 0
+    if value >= 1e6 then
+        local suffixes = { "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
+        local tier = math.clamp(math.floor(math.log(value, 1000)) - 1, 1, #suffixes)
+        return string.format("%.2f%s", value / (1000 ^ (tier + 1)), suffixes[tier])
+    end
+    local text = tostring(math.floor(value))
+    local formatted = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (formatted:gsub("^,", ""))
+end
+
+---@return string[]  sorted keys, stable dropdown order
+function Util.SortedKeys(map)
+    local keys = {}
+    for key in pairs(map or {}) do
+        keys[#keys + 1] = tostring(key)
+    end
+    table.sort(keys)
+    return keys
+end
+
+function Util.SetFromList(list)
+    local set = {}
+    for key, value in pairs(list or {}) do
+        if type(key) == "number" then
+            set[value] = true
+        elseif value then
+            set[key] = true
+        end
+    end
+    return set
+end
+
+function xDTaraZ:Connect(signal, handler)
+    local connection = signal:Connect(handler)
+    table.insert(self.State.Connections, connection)
+    return connection
+end
+
+xDTaraZ.GameLib = {}
+local GameLib = xDTaraZ.GameLib
+
+---@return Instance?  descendant at a dotted path, nil when any part is missing
+function GameLib.Find(root, path)
+    local node = root
+    for part in path:gmatch("[^.]+") do
+        if not node then return nil end
+        node = node:FindFirstChild(part)
+    end
+    return node
+end
+
+---@return boolean, any  ok and module, required from a fresh identity-2 thread
+function GameLib.RequireAsGame(module)
+    if GameLib.CanSwitch == false then return false, nil end
+
+    local done, ok, loaded = false, false, nil
+    task.spawn(function()
+        local switched = pcall(setthreadidentity, 2)
+        local read, identity = pcall(getthreadidentity)
+        if switched and read and identity == 2 then
+            ok, loaded = pcall(require, module)
+        else
+            GameLib.CanSwitch = false
+        end
+        done = true
+    end)
+    local deadline = osClock() + xDTaraZ.Config.LoadTimeout
+    while not done and osClock() < deadline do task.wait() end
+    return ok, loaded
+end
+
+---@return any?  module, nil when it is missing or no identity can require it
+function GameLib.Require(module)
+    if not (module and module:IsA("ModuleScript")) then return nil end
+    local ok, loaded = pcall(require, module)
+    if ok then return loaded end
+    local retried, again = GameLib.RequireAsGame(module)
+    if retried then return again end
+    warn("[AnimeDice] require " .. module:GetFullName() .. ":", loaded)
+    return nil
+end
+
+do
+    local framework = ReplicatedStorage:WaitForChild("Framework", xDTaraZ.Config.LoadTimeout)
+    local features = framework and framework:WaitForChild("Features", xDTaraZ.Config.LoadTimeout)
+    local function Load(path) return GameLib.Require(GameLib.Find(features, path)) end
+
+    GameLib.Dice = Load("Rolling.Dice")
+    GameLib.Rebirths = Load("Rebirth.Rebirths")
+    GameLib.Upgrades = Load("Upgrades.Upgrades")
+    GameLib.Tree = Load("Upgrades.TreeStructure")
+    GameLib.Grades = Load("Grades.Grades")
+    GameLib.Traits = Load("Traits.Traits")
+    GameLib.Towers = Load("Towers.Towers")
+    GameLib.Rarities = GameLib.Require(GameLib.Find(framework, "Other.Rarities"))
+    GameLib.Entry = Load("Inventory.EntryRegistry")
+    GameLib.Mutations = Load("Inventory.Kinds.Unit.Mutations")
+    GameLib.UnitUtil = Load("Inventory.Kinds.Unit.UnitUtil")
+    GameLib.Codes = Load("Codes.CodesConfig")
+    GameLib.Quests = Load("Quests.QuestConfig")
+    GameLib.RollController = Load("Rolling.RollController")
+    GameLib.Buffs = Load("Buffs.BuffController")
+    GameLib.BuffsConfig = Load("Buffs.BuffsConfig")
+    GameLib.FusingConfig = Load("Fusing.FusingConfig")
+    GameLib.RebirthStats = Load("Rebirth.RebirthStatsConfig")
+
+    local rewards = GameLib.Find(features, "Rewards")
+    GameLib.Daily = GameLib.Require(rewards and rewards:FindFirstChild("DailyRewardConfig", true))
+    GameLib.Group = GameLib.Require(rewards and rewards:FindFirstChild("GroupRewardConfig", true))
+    GameLib.DataClient = GameLib.Require(GameLib.Find(ReplicatedStorage, "Packages.Data.Client"))
+end
+
+GameLib.EntryCache = {}
+
+function GameLib.EntryOf(name)
+    local registry = GameLib.Entry
+    if not registry or not name then return nil end
+    local cached = GameLib.EntryCache[name]
+    if cached ~= nil then return cached or nil end
+    local ok, config = pcall(registry.getEntryConfig, name)
+    GameLib.EntryCache[name] = ok and config or false
+    return ok and config or nil
+end
+
+function GameLib.GradeOrder(gradeName)
+    local grade = gradeName and GameLib.Grades and GameLib.Grades[gradeName]
+    return type(grade) == "table" and tonumber(grade.order) or 0
+end
+
+---@return number  strongest multiplier, order breaks ties
+function GameLib.TraitPower(traitName)
+    local trait = traitName and GameLib.Traits and GameLib.Traits[traitName]
+    if type(trait) ~= "table" then return 0 end
+    local best = math.max(tonumber(trait.incomeMultiplier) or 0, tonumber(trait.damageMultiplier) or 0,
+        tonumber(trait.healthMultiplier) or 0)
+    return best + (tonumber(trait.order) or 0) / 1000
+end
+
+function GameLib.RarityOrder(rarityName)
+    local rarities = GameLib.Rarities
+    if not rarities or not rarityName then return 0 end
+    local ok, entry = pcall(rarities.Get, rarityName)
+    return ok and type(entry) == "table" and tonumber(entry.sortOrder) or 0
+end
+
+---@return string[]  names of every entry of a kind, sorted
+function GameLib.NamesOfKind(kind)
+    local registry = GameLib.Entry
+    local names = {}
+    if not registry then return names end
+    local ok, entries = pcall(registry.entriesOfKind, kind)
+    if ok and type(entries) == "table" then
+        for name in pairs(entries) do names[#names + 1] = tostring(name) end
+    end
+    table.sort(names)
+    return names
+end
+
+function GameLib.RebirthStatNames()
+    local names = {}
+    local config = GameLib.RebirthStats
+    if not (config and type(config.Stats) == "table") then return names end
+    for _, stat in ipairs(config.Stats) do names[#names + 1] = tostring(stat.name) end
+    return names
+end
+
+function GameLib.GradeNames()
+    local names = Util.SortedKeys(GameLib.Grades or {})
+    table.sort(names, function(a, b) return GameLib.GradeOrder(a) < GameLib.GradeOrder(b) end)
+    return names
+end
+
+function GameLib.TraitNames()
+    local names = {}
+    for name, trait in pairs(GameLib.Traits or {}) do
+        if type(trait) == "table" and GameLib.TraitPower(name) > 0 then names[#names + 1] = name end
+    end
+    table.sort(names, function(a, b) return GameLib.TraitPower(a) < GameLib.TraitPower(b) end)
+    return names
+end
+
+function GameLib.MutationNames()
+    local names = {}
+    for name, mutation in pairs(GameLib.Mutations or {}) do
+        if type(mutation) == "table" then names[#names + 1] = name end
+    end
+    table.sort(names, function(a, b)
+        return (tonumber(GameLib.Mutations[a].chance) or 0) < (tonumber(GameLib.Mutations[b].chance) or 0)
+    end)
+    return names
+end
+
+---@return string[]  unit rarities present in the registry, worst first
+function GameLib.UnitRarities()
+    local seen = {}
+    local registry = GameLib.Entry
+    if registry then
+        local ok, units = pcall(registry.entriesOfKind, "Unit")
+        if ok and type(units) == "table" then
+            for _, config in pairs(units) do
+                if type(config) == "table" and config.rarity then seen[config.rarity] = true end
+            end
+        end
+    end
+    local list = {}
+    for rarity in pairs(seen) do list[#list + 1] = rarity end
+    table.sort(list, function(a, b) return GameLib.RarityOrder(a) < GameLib.RarityOrder(b) end)
+    return list
+end
+
+function GameLib.ShopNames()
+    local names = {}
+    local shop = GameLib.Quests and GameLib.Quests.Shop
+    for _, item in ipairs(type(shop) == "table" and shop or {}) do
+        if type(item) == "table" and item.name and not item.gamepass then names[#names + 1] = item.name end
+    end
+    return names
+end
+
+xDTaraZ.Net = { Cache = {} }
+local Network = ReplicatedStorage:WaitForChild("Network", xDTaraZ.Config.LoadTimeout)
+
+---@return Instance?  remote whose name and parent match the path tail, anywhere under Network
+function xDTaraZ.Net.Search(path)
+    if not Network then return nil end
+    local parts = string.split(path, ".")
+    local name, parent = parts[#parts], parts[#parts - 1]
+    for _, node in ipairs(Network:GetDescendants()) do
+        if node.Name == name and (not parent or (node.Parent and node.Parent.Name == parent)) then return node end
+    end
+    return nil
+end
+
+---@return Instance?  remote at a dotted path under Network
+function xDTaraZ.Net.Get(path)
+    local cached = xDTaraZ.Net.Cache[path]
+    if cached and cached.Parent then return cached end
+
+    local remote = GameLib.Find(Network, path) or xDTaraZ.Net.Search(path)
+    xDTaraZ.Net.Cache[path] = remote
+    return remote
+end
+
+function xDTaraZ.Net.Fire(path, ...)
+    local remote = xDTaraZ.Net.Get(path)
+    if remote then remote:FireServer(...) end
+end
+
+---@return boolean, any  invoke success, server reply
+function xDTaraZ.Net.Invoke(path, ...)
+    local remote = xDTaraZ.Net.Get(path)
+    if not remote then return false, "no remote" end
+    return pcall(remote.InvokeServer, remote, ...)
+end
+
+xDTaraZ.Data = {}
+
+---@return any  raw replicated value of a top-level profile field
+function xDTaraZ.Data.Read(field)
+    local client = GameLib.DataClient
+    if not client then return nil end
+    local ok, proxy = pcall(function() return client:get({ field }) end)
+    if not ok then return nil end
+    if type(proxy) == "table" then
+        local okCall, value = pcall(proxy)
+        if okCall then return value end
+    end
+    return proxy
+end
+
+function xDTaraZ.Data.Table(field)
+    local value = xDTaraZ.Data.Read(field)
+    return type(value) == "table" and value or {}
+end
+
+function xDTaraZ.Data.Money()
+    return tonumber(xDTaraZ.Data.Read("Money")) or 0
+end
+
+function xDTaraZ.Data.Rebirth()
+    return tonumber(xDTaraZ.Data.Read("Rebirth")) or 0
+end
+
+function xDTaraZ.Data.Rolls()
+    return tonumber(xDTaraZ.Data.Read("Rolls")) or 0
+end
+
+function xDTaraZ.Data.Token(name)
+    local total = 0
+    for _, entry in pairs(xDTaraZ.Data.Table("Inventory")) do
+        if type(entry) == "table" and entry.name == name then
+            total += tonumber(entry.amount) or 0
+        end
+    end
+    return total
+end
+
+---@return table<string, boolean>  unit keys placed on the plot or in the tower team
+function xDTaraZ.Data.BusyKeys()
+    local busy = {}
+    for _, slot in pairs(xDTaraZ.Data.Table("Slots")) do
+        if type(slot) == "table" and slot.unitId then busy[tostring(slot.unitId)] = true end
+    end
+    for _, key in pairs(xDTaraZ.Data.Table("TowerTeam")) do
+        if type(key) == "string" then busy[key] = true end
+    end
+    return busy
+end
+
+---@return table[]  items of one kind {Key, Name, Amount}
+function xDTaraZ.Data.ItemsOfKind(kind)
+    local items = {}
+    for key, entry in pairs(xDTaraZ.Data.Table("Inventory")) do
+        if type(entry) == "table" and entry.name then
+            local config = GameLib.EntryOf(entry.name)
+            if config and config.kind == kind then
+                items[#items + 1] = { Key = tostring(key), Name = entry.name, Amount = tonumber(entry.amount) or 1 }
+            end
+        end
+    end
+    return items
+end
+
+---@return number  unit entries the server counts against Unit Storage, trade reservations included
+function xDTaraZ.Data.UnitCount()
+    local count = 0
+    for _, entry in pairs(xDTaraZ.Data.Table("Inventory")) do
+        local config = type(entry) == "table" and entry.name and GameLib.EntryOf(entry.name)
+        if config and config.kind == "Unit" then count += 1 end
+    end
+    local trade = xDTaraZ.Data.Read("PendingTrade")
+    if type(trade) == "table" and not trade.applied then count += tonumber(trade.reservedUnits) or 0 end
+    return count
+end
+
+xDTaraZ.Data.UnitCache = { At = -1, List = {} }
+
+---@return table[]  owned units, plotted first then by income; shared snapshot
+function xDTaraZ.Data.Units()
+    local cache = xDTaraZ.Data.UnitCache
+    local now = osClock()
+    if now - cache.At < xDTaraZ.Config.SnapshotTtl then return cache.List end
+    cache.List = xDTaraZ.Data.ScanUnits()
+    cache.At = now
+    return cache.List
+end
+
+function xDTaraZ.Data.Invalidate()
+    xDTaraZ.Data.UnitCache.At = -1
+end
+
+function xDTaraZ.Data.IncomeAt(config, attrs, level)
+    local probe = table.clone(attrs)
+    probe.level = level
+    local ok, value = pcall(config.income, probe)
+    return ok and tonumber(value) or 0
+end
+
+function xDTaraZ.Data.LevelPrice(unit, level)
+    local probe = table.clone(unit.Attr)
+    probe.level = level
+    local ok, price = pcall(GameLib.UnitUtil.GetLevelPrice, unit.Name, probe)
+    return ok and tonumber(price) or math.huge
+end
+
+function xDTaraZ.Data.ScanUnits()
+    local busy = xDTaraZ.Data.BusyKeys()
+    local units = {}
+    for key, entry in pairs(xDTaraZ.Data.Table("Inventory")) do
+        if type(entry) == "table" and entry.name then
+            local config = GameLib.EntryOf(entry.name)
+            if config and config.kind == "Unit" then
+                local attrs = type(entry.attributes) == "table" and entry.attributes or {}
+                local rarity = config.rarity
+                if type(config.getRarity) == "function" then
+                    local ok, dynamic = pcall(config.getRarity, attrs)
+                    if ok and dynamic then rarity = dynamic end
+                end
+                local income, potential = 0, 0
+                if type(config.income) == "function" then
+                    local ok, value = pcall(config.income, attrs)
+                    if ok then income = tonumber(value) or 0 end
+                    potential = xDTaraZ.Data.IncomeAt(config, attrs, 1)
+                end
+                local chance
+                if type(config.chance) == "function" and not config.limited and (tonumber(entry.amount) or 1) == 1 then
+                    local ok, value = pcall(config.chance, attrs)
+                    chance = ok and tonumber(value) or nil
+                end
+                key = tostring(key)
+                units[#units + 1] = {
+                    Key = key,
+                    Name = entry.name,
+                    Attr = attrs,
+                    Rarity = rarity,
+                    Grade = attrs.grade,
+                    Trait = attrs.trait,
+                    Mutation = attrs.mutation,
+                    Level = tonumber(attrs.level) or 1,
+                    Locked = attrs.locked == true,
+                    Busy = busy[key] == true,
+                    Value = income,
+                    Potential = potential,
+                    Chance = chance,
+                }
+            end
+        end
+    end
+    table.sort(units, function(a, b)
+        if a.Busy ~= b.Busy then return a.Busy end
+        return a.Value > b.Value
+    end)
+    return units
+end
+
+xDTaraZ.Player = { Client = LocalPlayer }
+
+function xDTaraZ.Player:Bind(character)
+    self.Character = character
+    self.Humanoid = character:WaitForChild("Humanoid", xDTaraZ.Config.LoadTimeout)
+    self.Root = character:WaitForChild("HumanoidRootPart", xDTaraZ.Config.LoadTimeout)
+end
+
+xDTaraZ.Scheduler = { Jobs = {}, Booted = false }
+
+---@param interval number|function  seconds, or a getter read every tick
+---@param toggles string[]?          options switched off when the job keeps failing
+function xDTaraZ.Scheduler.Every(name, interval, fn, toggles)
+    xDTaraZ.Scheduler.Jobs[name] = { Interval = interval, Fn = fn, Last = 0, Running = false, Fails = 0, Toggles = toggles or {} }
+end
+
+---@return boolean  one of the job's toggles is on
+function xDTaraZ.Scheduler.Wanted(job)
+    for _, idx in ipairs(job.Toggles) do
+        if xDTaraZ.Options[idx] == true then return true end
+    end
+    return false
+end
+
+function xDTaraZ.Scheduler.Run(name, job)
+    local ok, err = pcall(job.Fn)
+    job.Running = false
+    if ok then
+        job.Fails, job.FailSince = 0, nil
+        return
+    end
+
+    job.Fails += 1
+    job.FailSince = job.FailSince or osClock()
+    if job.Fails == 1 then warn("[AnimeDice] job " .. name .. " failing:", err) end
+
+    local config = xDTaraZ.Config
+    if job.Fails < config.JobFailLimit or osClock() - job.FailSince < config.JobFailWindow then return end
+    if not xDTaraZ.Scheduler.Wanted(job) then return end
+    job.Halted = true
+    table.insert(xDTaraZ.State.Halted, { name, job.Toggles, tostring(err):match("^[^\n]*") })
+end
+
+function xDTaraZ.Scheduler.Step()
+    local now = osClock()
+    for name, job in pairs(xDTaraZ.Scheduler.Jobs) do
+        local interval = type(job.Interval) == "function" and job.Interval() or job.Interval
+        if not job.Running and not job.Halted and now - job.Last >= interval then
+            job.Last = now
+            job.Running = true
+            task.spawn(xDTaraZ.Scheduler.Run, name, job)
+        end
+    end
+end
+
+function xDTaraZ.Scheduler.Resume(idx)
+    for _, job in pairs(xDTaraZ.Scheduler.Jobs) do
+        if table.find(job.Toggles, idx) then
+            job.Halted, job.Fails, job.FailSince = false, 0, nil
+        end
+    end
+end
+
+function xDTaraZ.Scheduler.Boot()
+    if xDTaraZ.Scheduler.Booted then return end
+    xDTaraZ.Scheduler.Booted = true
+    xDTaraZ:Connect(RunService.Heartbeat, xDTaraZ.Scheduler.Step)
+end
+
+xDTaraZ.AntiAfk = { Connection = nil }
+
+function xDTaraZ.AntiAfk.OnIdled()
+    if not xDTaraZ.Options.AntiAfk then return end
+    VirtualUser:CaptureController()
+    VirtualUser:ClickButton2(Vector2.zero)
+end
+
+function xDTaraZ.AntiAfk.Start()
+    xDTaraZ.Options.AntiAfk = true
+    if not xDTaraZ.AntiAfk.Connection then
+        xDTaraZ.AntiAfk.Connection = xDTaraZ:Connect(LocalPlayer.Idled, xDTaraZ.AntiAfk.OnIdled)
+    end
+end
+
+function xDTaraZ.AntiAfk.Stop()
+    xDTaraZ.Options.AntiAfk = false
+end
+
+xDTaraZ.Cutscene = { Saved = nil }
+
+function xDTaraZ.Cutscene.Skip() end
+
+function xDTaraZ.Cutscene.Apply()
+    local controller = GameLib.RollController
+    if type(controller) ~= "table" or table.isfrozen(controller) or xDTaraZ.Cutscene.Saved then return end
+    local original = rawget(controller, "PlayCutscene")
+    if type(original) ~= "function" then return end
+    xDTaraZ.Cutscene.Saved = original
+    rawset(controller, "PlayCutscene", xDTaraZ.Cutscene.Skip)
+end
+
+function xDTaraZ.Cutscene.Restore()
+    local controller = GameLib.RollController
+    local original = xDTaraZ.Cutscene.Saved
+    if not original then return end
+    if rawget(controller, "PlayCutscene") == xDTaraZ.Cutscene.Skip then rawset(controller, "PlayCutscene", original) end
+    xDTaraZ.Cutscene.Saved = nil
+end
+
+function xDTaraZ.Cutscene.Step()
+    if xDTaraZ.Options.DisableCutscene then xDTaraZ.Cutscene.Apply() else xDTaraZ.Cutscene.Restore() end
+end
+
+xDTaraZ.Move = { NoClipConnection = nil, FlyConnection = nil, FlyForce = nil, JumpConnection = nil }
+
+function xDTaraZ.Move.ApplyWalkSpeed()
+    local hum = xDTaraZ.Player.Humanoid
+    if hum and xDTaraZ.Options.WalkSpeed then hum.WalkSpeed = xDTaraZ.Options.WalkSpeedValue end
+end
+
+function xDTaraZ.Move.SpeedStart()
+    xDTaraZ.Options.WalkSpeed = true
+    xDTaraZ.Move.ApplyWalkSpeed()
+end
+
+function xDTaraZ.Move.SpeedStop()
+    xDTaraZ.Options.WalkSpeed = false
+    local hum = xDTaraZ.Player.Humanoid
+    if hum then hum.WalkSpeed = 16 end
+end
+
+function xDTaraZ.Move.JumpStart()
+    xDTaraZ.Options.InfiniteJump = true
+    if xDTaraZ.Move.JumpConnection then return end
+    xDTaraZ.Move.JumpConnection = xDTaraZ:Connect(UserInputService.JumpRequest, function()
+        local hum = xDTaraZ.Player.Humanoid
+        if xDTaraZ.Options.InfiniteJump and hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end)
+end
+
+function xDTaraZ.Move.JumpStop()
+    xDTaraZ.Options.InfiniteJump = false
+end
+
+function xDTaraZ.Move.NoClipStart()
+    xDTaraZ.Options.NoClip = true
+    if xDTaraZ.Move.NoClipConnection then return end
+    xDTaraZ.Move.NoClipConnection = xDTaraZ:Connect(RunService.Stepped, function()
+        local char = xDTaraZ.Player.Character
+        if not (xDTaraZ.Options.NoClip and char) then return end
+        for _, part in ipairs(char:GetChildren()) do
+            if part:IsA("BasePart") and part.CanCollide then part.CanCollide = false end
+        end
+    end)
+end
+
+function xDTaraZ.Move.NoClipStop()
+    xDTaraZ.Options.NoClip = false
+    local char = xDTaraZ.Player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then hrp.CanCollide = true end
+end
+
+function xDTaraZ.Move.FlyStart()
+    if xDTaraZ.Move.FlyForce then return end
+    local hrp = xDTaraZ.Player.Root
+    if not hrp then return end
+    xDTaraZ.Options.Fly = true
+
+    local force = Instance.new("BodyVelocity")
+    force.MaxForce = Vector3.one * 9e9
+    force.Velocity = Vector3.zero
+    force.Parent = hrp
+    xDTaraZ.Move.FlyForce = force
+
+    if xDTaraZ.Move.FlyConnection then return end
+    xDTaraZ.Move.FlyConnection = xDTaraZ:Connect(RunService.RenderStepped, function()
+        local bv = xDTaraZ.Move.FlyForce
+        if not (xDTaraZ.Options.Fly and bv) then return end
+        local look = Workspace.CurrentCamera.CFrame
+        local dir = Vector3.zero
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += look.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= look.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= look.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += look.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then dir -= Vector3.yAxis end
+        bv.Velocity = dir.Magnitude > 0 and dir.Unit * xDTaraZ.Options.FlySpeed or Vector3.zero
+    end)
+end
+
+function xDTaraZ.Move.FlyStop()
+    xDTaraZ.Options.Fly = false
+    if xDTaraZ.Move.FlyForce then
+        xDTaraZ.Move.FlyForce:Destroy()
+        xDTaraZ.Move.FlyForce = nil
+    end
+end
+
+function xDTaraZ.Move.Rebind()
+    xDTaraZ.Move.ApplyWalkSpeed()
+    if xDTaraZ.Options.Fly then
+        xDTaraZ.Move.FlyForce = nil
+        xDTaraZ.Move.FlyStart()
+    end
+end
+
+xDTaraZ.Roll = { Status = "Off", Session = 0, LastRolls = nil, StorageFull = false, NextAt = 0 }
+
+---@return number  seconds the server holds a roll back after an accepted one
+function xDTaraZ.Roll.Duration()
+    local buffs = GameLib.Buffs
+    if not buffs then return 0 end
+    local ok, duration = pcall(buffs.GetBuff, "Roll Duration")
+    return ok and tonumber(duration) or 0
+end
+
+---@return boolean, number, number  room left for a roll, units held, units the server allows
+function xDTaraZ.Roll.Room()
+    local buffs = GameLib.Buffs
+    if not buffs then return true, 0, 0 end
+    local okStorage, storage = pcall(buffs.GetBuff, "Unit Storage")
+    local okRolls, rolls = pcall(buffs.GetBuff, "Rolls")
+    storage, rolls = tonumber(okStorage and storage), tonumber(okRolls and rolls)
+    if not storage or not rolls then return true, 0, 0 end
+    local limit = storage + rolls - 1
+    local held = xDTaraZ.Data.UnitCount()
+    return held < limit, held, limit
+end
+
+function xDTaraZ.Roll.SetStorageFull(full, held, limit)
+    if full == xDTaraZ.Roll.StorageFull then return end
+    xDTaraZ.Roll.StorageFull = full
+    if not full then return end
+    table.insert(xDTaraZ.State.Notices, {
+        "Unit storage full",
+        string.format("%d/%d units. Rolling paused until you sell or clear some.", held, limit),
+    })
+end
+
+function xDTaraZ.Roll.Once()
+    return xDTaraZ.Net.Invoke("RollService.RF.RollDice")
+end
+
+function xDTaraZ.Roll.ResetCounter()
+    xDTaraZ.Roll.Session = 0
+    xDTaraZ.Roll.LastRolls = xDTaraZ.Data.Rolls()
+end
+
+function xDTaraZ.Roll.Track()
+    local rolls = xDTaraZ.Data.Rolls()
+    if xDTaraZ.Roll.LastRolls and rolls > xDTaraZ.Roll.LastRolls then
+        xDTaraZ.Roll.Session += rolls - xDTaraZ.Roll.LastRolls
+    end
+    xDTaraZ.Roll.LastRolls = rolls
+end
+
+function xDTaraZ.Roll.Step()
+    xDTaraZ.Roll.Track()
+    if not xDTaraZ.Options.AutoRoll then
+        xDTaraZ.Roll.Status = "Off"
+        xDTaraZ.Roll.StorageFull = false
+        return
+    end
+    local hasRoom, held, limit = xDTaraZ.Roll.Room()
+    xDTaraZ.Roll.SetStorageFull(not hasRoom, held, limit)
+    if not hasRoom then
+        xDTaraZ.Roll.Status = string.format("Storage full %d/%d, paused", held, limit)
+        return
+    end
+    xDTaraZ.Roll.Status = "Rolling"
+    if osClock() < xDTaraZ.Roll.NextAt then return end
+    local ok, reply = xDTaraZ.Roll.Once()
+    if ok and reply ~= nil then
+        xDTaraZ.Roll.NextAt = osClock() + math.max(xDTaraZ.Roll.Duration() - xDTaraZ.Config.RollLead, 0)
+    end
+end
+
+function xDTaraZ.Roll.GetStatus()
+    return string.format("%s · session %s · total %s", xDTaraZ.Roll.Status,
+        Util.FormatNumber(xDTaraZ.Roll.Session), Util.FormatNumber(xDTaraZ.Data.Rolls()))
+end
+
+xDTaraZ.Plot = { Status = "Off" }
+
+function xDTaraZ.Plot.CollectNow()
+    for index, slot in pairs(xDTaraZ.Data.Table("Slots")) do
+        local balance = type(slot) == "table" and tonumber(slot.balance) or 0
+        if balance > 0 then
+            xDTaraZ.Net.Fire("PlotService.RE.CollectBalance", tonumber(index))
+            xDTaraZ.Economy.Collected += balance
+        end
+    end
+end
+
+---@return number  highest level whose price still pays back within the payback limit
+function xDTaraZ.Plot.WorthLevel(unit, mult)
+    local config = GameLib.EntryOf(unit.Name)
+    if not config then return unit.Level end
+    local gain = (xDTaraZ.Data.IncomeAt(config, unit.Attr, 2) - unit.Potential) * mult
+    if gain <= 0 then return unit.Level end
+    local cap = math.min(xDTaraZ.Options.LevelTarget, 500)
+    local level = 1
+    while level < cap and xDTaraZ.Data.LevelPrice(unit, level) / gain <= xDTaraZ.Options.LevelPayback do
+        level += 1
+    end
+    return level
+end
+
+---@return number  income this unit reaches on the plot once cheap levels are bought
+function xDTaraZ.Plot.Score(unit, mult)
+    local config = GameLib.EntryOf(unit.Name)
+    if not config then return unit.Value end
+    local level = math.max(unit.Level, xDTaraZ.Plot.WorthLevel(unit, mult))
+    return level == unit.Level and unit.Value or xDTaraZ.Data.IncomeAt(config, unit.Attr, level)
+end
+
+---@return table[]  { slot, placeKey } swaps that raise plot income, weakest slot first
+function xDTaraZ.Plot.PlanSwaps()
+    local slots = xDTaraZ.Data.Table("Slots")
+    local byKey = {}
+    for _, unit in ipairs(xDTaraZ.Data.Units()) do byKey[unit.Key] = unit end
+
+    local mult = xDTaraZ.Economy.Multiplier()
+    local current, placed = {}, {}
+    for index, slot in pairs(slots) do
+        if type(slot) ~= "table" then continue end
+        local unit = slot.unitId and byKey[tostring(slot.unitId)]
+        current[#current + 1] = { tonumber(index), unit and xDTaraZ.Plot.Score(unit, mult) or 0 }
+        if unit then placed[unit.Key] = true end
+    end
+    table.sort(current, function(a, b) return a[2] < b[2] end)
+
+    local bench = {}
+    for _, unit in ipairs(xDTaraZ.Data.Units()) do
+        if not placed[unit.Key] then bench[#bench + 1] = unit end
+    end
+    table.sort(bench, function(a, b) return a.Potential > b.Potential end)
+    for index = #bench, #current * 2 + 1, -1 do bench[index] = nil end
+    for _, unit in ipairs(bench) do unit.Score = xDTaraZ.Plot.Score(unit, mult) end
+    table.sort(bench, function(a, b) return a.Score > b.Score end)
+
+    local swaps = {}
+    for index, slot in ipairs(current) do
+        local candidate = bench[index]
+        if not candidate or candidate.Score < slot[2] * xDTaraZ.Config.SwapMargin then break end
+        swaps[#swaps + 1] = { slot[1], candidate.Key }
+    end
+    return swaps
+end
+
+---@return number  units moved onto the plot
+function xDTaraZ.Plot.EquipBest()
+    if xDTaraZ.Options.PlacementMode ~= "Potential" then
+        xDTaraZ.Net.Fire("PlotService.RE.EquipBest")
+        return 0
+    end
+    local moved = 0
+    for _, swap in ipairs(xDTaraZ.Plot.PlanSwaps()) do
+        if moved >= xDTaraZ.Config.SwapsPerPass then break end
+        xDTaraZ.Net.Fire("PlotService.RE.CollectBalance", swap[1])
+        local ok, held = xDTaraZ.Net.Invoke("UnitService.RF.Equip", swap[2])
+        if not (ok and held) then break end
+        task.wait(xDTaraZ.Config.PlaceDelay)
+        xDTaraZ.Net.Fire("PlotService.RE.InteractSlot", swap[1])
+        moved += 1
+        task.wait(xDTaraZ.Config.PlaceDelay)
+    end
+    if moved > 0 then xDTaraZ.Data.Invalidate() end
+    xDTaraZ.Plot.Status = moved > 0 and (moved .. " better units placed") or "Best units placed"
+    return moved
+end
+
+function xDTaraZ.Plot.CollectStep()
+    if xDTaraZ.Options.AutoCollect then xDTaraZ.Plot.CollectNow() end
+end
+
+function xDTaraZ.Plot.EquipStep()
+    if xDTaraZ.Options.EquipBestUnitsAuto then xDTaraZ.Plot.EquipBest() end
+end
+
+---@return table[]  { slot, price, payback } for plotted units, fastest payback first
+function xDTaraZ.Plot.LevelCandidates()
+    local byKey = {}
+    for _, unit in ipairs(xDTaraZ.Data.Units()) do byKey[unit.Key] = unit end
+    local minRarity = GameLib.RarityOrder(xDTaraZ.Options.LevelMinRarity)
+    local mult = xDTaraZ.Economy.Multiplier()
+    local list = {}
+
+    for index, slot in pairs(xDTaraZ.Data.Table("Slots")) do
+        local unit = type(slot) == "table" and slot.unitId and byKey[tostring(slot.unitId)]
+        if not unit or unit.Level >= xDTaraZ.Options.LevelTarget or GameLib.RarityOrder(unit.Rarity) < minRarity then continue end
+        local config = GameLib.EntryOf(unit.Name)
+        local okPrice, price = pcall(GameLib.UnitUtil.GetLevelPrice, unit.Name, unit.Attr)
+        local nextAttrs = table.clone(unit.Attr)
+        nextAttrs.level = unit.Level + 1
+        local okGain, nextIncome = pcall(config.income, nextAttrs)
+        local gain = okGain and ((tonumber(nextIncome) or 0) - unit.Value) * mult or 0
+        if okPrice and tonumber(price) and gain > 0 then
+            list[#list + 1] = { tonumber(index), price, price / gain }
+        end
+    end
+    table.sort(list, function(a, b) return a[3] < b[3] end)
+    return list
+end
+
+---@param ignoreGoal boolean?  manual pass: skip saving for dice/rebirth
+---@return number  levels bought
+function xDTaraZ.Plot.LevelPass(ignoreGoal)
+    local money = xDTaraZ.Data.Money()
+    local goal = not ignoreGoal and xDTaraZ.Economy.Goal()
+    local levelled = 0
+
+    for _, pick in ipairs(xDTaraZ.Plot.LevelCandidates()) do
+        local slot, price, payback = pick[1], pick[2], pick[3]
+        if payback > xDTaraZ.Options.LevelPayback then break end
+        if price > money then continue end
+        if goal and money - price < goal.Cost and payback >= xDTaraZ.Economy.Eta(goal.Cost, money - price) then continue end
+        xDTaraZ.Net.Fire("PlotService.RE.LevelUpSlot", slot)
+        money -= price
+        levelled += 1
+        task.wait(xDTaraZ.Config.LevelDelay)
+    end
+    xDTaraZ.Plot.Status = levelled > 0 and (levelled .. " levelled") or (goal and ("Saving for " .. goal.Name) or "No level worth it")
+    return levelled
+end
+
+xDTaraZ.Economy = { Rate = 0, Collected = 0, LastTotal = nil, LastAt = 0, Earned = 0 }
+
+function xDTaraZ.Economy.Sample()
+    local total = 0
+    for _, slot in pairs(xDTaraZ.Data.Table("Slots")) do
+        if type(slot) == "table" then total += tonumber(slot.balance) or 0 end
+    end
+    local economy, now = xDTaraZ.Economy, osClock()
+    if economy.LastTotal and now > economy.LastAt then
+        local earned = total + economy.Collected - economy.LastTotal
+        local sample = earned / (now - economy.LastAt)
+        if sample >= 0 then
+            economy.Rate = economy.Rate == 0 and sample or economy.Rate * 0.8 + sample * 0.2
+            economy.Earned += earned
+        end
+    end
+    economy.LastTotal, economy.LastAt, economy.Collected = total, now, 0
+end
+
+---@return number  real money per second divided by the plotted units' raw income
+function xDTaraZ.Economy.Multiplier()
+    local plotted = {}
+    for _, slot in pairs(xDTaraZ.Data.Table("Slots")) do
+        if type(slot) == "table" and slot.unitId then plotted[tostring(slot.unitId)] = true end
+    end
+    local raw = 0
+    for _, unit in ipairs(xDTaraZ.Data.Units()) do
+        if plotted[unit.Key] then raw += unit.Value end
+    end
+    return (raw > 0 and xDTaraZ.Economy.Rate > 0) and xDTaraZ.Economy.Rate / raw or 1
+end
+
+---@return table?  cheapest enabled goal {Name, Cost} still out of reach
+function xDTaraZ.Economy.Goal()
+    local goals = {}
+    if xDTaraZ.Options.AutoRebirth then
+        local rebirth = xDTaraZ.Rebirth.Next()
+        if rebirth then goals[#goals + 1] = { Name = "rebirth", Cost = tonumber(rebirth.cost) or math.huge } end
+    end
+    if xDTaraZ.Options.AutoBuyDice then
+        local name, price = xDTaraZ.Dice.NextTarget()
+        if name then goals[#goals + 1] = { Name = name .. " dice", Cost = price } end
+    end
+    table.sort(goals, function(a, b) return a.Cost < b.Cost end)
+    return goals[1]
+end
+
+function xDTaraZ.Economy.Eta(cost, money)
+    local rate = xDTaraZ.Economy.Rate
+    if cost <= money then return 0 end
+    return rate > 0 and (cost - money) / rate or math.huge
+end
+
+function xDTaraZ.Economy.Step()
+    xDTaraZ.Economy.Sample()
+    local options = xDTaraZ.Options
+    if options.AutoBuyDice or options.AutoEquipBestDice then xDTaraZ.Dice.Step() end
+    if options.AutoRebirth then xDTaraZ.Rebirth.RebirthNow() end
+    if options.AutoRebirthStats then xDTaraZ.Rebirth.SpendPoints() end
+    if options.AutoBuyUpgrades then xDTaraZ.Upgrade.BuyAll() end
+    if options.AutoLevelUp then xDTaraZ.Plot.LevelPass() end
+end
+
+function xDTaraZ.Economy.GetStatus()
+    local goal = xDTaraZ.Economy.Goal()
+    local text = "Income " .. Util.FormatNumber(xDTaraZ.Economy.Rate) .. "/s"
+    if not goal then return text end
+    local eta = xDTaraZ.Economy.Eta(goal.Cost, xDTaraZ.Data.Money())
+    local etaText = eta == math.huge and "?" or (eta < 60 and string.format("%ds", eta) or string.format("%dm", math.floor(eta / 60)))
+    return string.format("%s · %s in %s", text, goal.Name, etaText)
+end
+
+xDTaraZ.Dice = { Status = "Off" }
+
+---@return string, number  free starter dice (cheapest in the shop) and its luck
+function xDTaraZ.Dice.Starter()
+    local name, price, luck = "Basic", math.huge, 1
+    for diceName, info in pairs(GameLib.Dice and GameLib.Dice.GetAll() or {}) do
+        local cost = tonumber(info.price) or 0
+        if cost < price then name, price, luck = diceName, cost, tonumber(info.luck) or 1 end
+    end
+    return name, luck
+end
+
+function xDTaraZ.Dice.OwnedSet()
+    local owned = { [xDTaraZ.Dice.Starter()] = true }
+    for key, value in pairs(xDTaraZ.Data.Table("OwnedDice")) do
+        if type(key) == "number" then owned[value] = true elseif value then owned[key] = true end
+    end
+    return owned
+end
+
+---@return string, number  best owned dice and its luck
+function xDTaraZ.Dice.BestOwned()
+    local owned = xDTaraZ.Dice.OwnedSet()
+    local bestName, bestLuck = xDTaraZ.Dice.Starter()
+    for name, info in pairs(GameLib.Dice and GameLib.Dice.GetAll() or {}) do
+        local luck = tonumber(info.luck) or 0
+        if owned[name] and luck > bestLuck then bestName, bestLuck = name, luck end
+    end
+    return bestName, bestLuc... (เหลืออีก 76 KB)
