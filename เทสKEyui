@@ -5,9 +5,24 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 
 -- ===== ตั้งค่า =====
-local SCRIPT_URL = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download"
 local GET_KEY_LINK = "https://discord.gg/r2wDNrbxk" -- ลิงก์ปุ่ม Get Key
 local DISCORD_LINK = "https://discord.gg/r2wDNrbxk" -- ลิงก์ปุ่ม Discord
+
+-- PlaceId ของแมพ = ลิงก์สคริปต์ของแมพนั้น
+-- เพิ่มแมพใหม่: ลบ -- หน้าบรรทัด แล้วใส่ PlaceId กับลิงก์ (อย่าลืมลูกน้ำ ,)
+local SCRIPTS = {
+    [127976865482051] = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download", -- แมพ 1
+    [117419079466193] = "https://api.jnkie.com/api/v1/luascripts/public/59a56528cb295ac2c0a54608321896ea504080ade8424b8f0cb405296cb64fd9/download", -- แมพ 2
+
+    -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 3
+    -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 4
+    -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 5
+    -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 6
+    -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 7
+    -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 8
+    -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 9
+    -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 10
+}
 
 -- ===== หาที่วาง GUI =====
 local guiParent
@@ -420,15 +435,40 @@ local function submitKey()
         return
     end
 
+    -- เช็กว่าแมพนี้อยู่ในตารางหรือไม่
+    local url = SCRIPTS[game.PlaceId]
+    if not url then
+        showStatus("bad", "แมพนี้ยังไม่รองรับ")
+        warn("PlaceId ที่ยังไม่รองรับ:", game.PlaceId)
+        return
+    end
+
     busy = true
     submit.Text = "กำลังโหลด..."
     showStatus("warn", "กำลังโหลดสคริปต์...")
 
     getgenv().SCRIPT_KEY = key
 
+    -- ให้รันซ้ำอัตโนมัติหลังวาร์ปไปแมพอื่น (เลือกสคริปต์ตาม PlaceId ของแมพที่เข้า)
+    local queue = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+    if queue then
+        local parts = {}
+        for id, u in pairs(SCRIPTS) do
+            table.insert(parts, string.format("[%s] = %q,", tostring(id), u))
+        end
+        pcall(queue, string.format([[
+            getgenv().SCRIPT_KEY = %q
+            local SCRIPTS = { %s }
+            local url = SCRIPTS[game.PlaceId]
+            if url then
+                pcall(function() loadstring(game:HttpGet(url))() end)
+            end
+        ]], key, table.concat(parts, " ")))
+    end
+
     task.spawn(function()
         local ok, err = pcall(function()
-            loadstring(game:HttpGet(SCRIPT_URL))()
+            loadstring(game:HttpGet(url))()
         end)
         if not ok then warn("Script error:", err) end
     end)
