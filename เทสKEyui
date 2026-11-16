@@ -11,8 +11,10 @@ local DISCORD_LINK = "https://discord.gg/r2wDNrbxk" -- ลิงก์ปุ่�
 -- PlaceId ของแมพ = ลิงก์สคริปต์ของแมพนั้น
 -- เพิ่มแมพใหม่: ลบ -- หน้าบรรทัด แล้วใส่ PlaceId กับลิงก์ (อย่าลืมลูกน้ำ ,)
 local SCRIPTS = {
-    [127976865482051] = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download", -- แมพ 1
-    [117419079466193] = "https://api.jnkie.com/api/v1/luascripts/public/59a56528cb295ac2c0a54608321896ea504080ade8424b8f0cb405296cb64fd9/download", -- แมพ 2
+    -- Dart & Dash
+    [127976865482051] = "https://api.jnkie.com/api/v1/luascripts/public/59a56528cb295ac2c0a54608321896ea504080ade8424b8f0cb405296cb64fd9/download",
+    -- Raycity RB
+    [117419079466193] = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
 
     -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 3
     -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 4
@@ -443,10 +445,14 @@ local function submitKey()
         return
     end
 
-    busy = true
-    submit.Text = "กำลังโหลด..."
-    showStatus("warn", "กำลังโหลดสคริปต์...")
+    -- กันโหลดสคริปต์ซ้ำในเซิร์ฟเวอร์เดียวกัน
+    if getgenv().KEYSYS_LOADED_JOB == game.JobId then
+        showStatus("warn", "สคริปต์ถูกโหลดไปแล้วในเซิร์ฟเวอร์นี้")
+        return
+    end
+    getgenv().KEYSYS_LOADED_JOB = game.JobId
 
+    busy = true
     getgenv().SCRIPT_KEY = key
 
     -- ให้รันซ้ำอัตโนมัติหลังวาร์ปไปแมพอื่น (เลือกสคริปต์ตาม PlaceId ของแมพที่เข้า)
@@ -457,6 +463,8 @@ local function submitKey()
             table.insert(parts, string.format("[%s] = %q,", tostring(id), u))
         end
         pcall(queue, string.format([[
+            if getgenv().KEYSYS_LOADED_JOB == game.JobId then return end
+            getgenv().KEYSYS_LOADED_JOB = game.JobId
             getgenv().SCRIPT_KEY = %q
             local SCRIPTS = { %s }
             local url = SCRIPTS[game.PlaceId]
@@ -466,17 +474,15 @@ local function submitKey()
         ]], key, table.concat(parts, " ")))
     end
 
+    -- ปิดหน้าคีย์ก่อน แล้วค่อยโหลดสคริปต์ของแมพ (กันหน้าต่างซ้อนกัน)
+    gui:Destroy()
+
     task.spawn(function()
         local ok, err = pcall(function()
             loadstring(game:HttpGet(url))()
         end)
         if not ok then warn("Script error:", err) end
     end)
-
-    task.wait(1.5)
-    showStatus("ok", "ส่งคีย์เรียบร้อย")
-    task.wait(0.5)
-    gui:Destroy()
 end
 
 submit.MouseButton1Click:Connect(submitKey)
