@@ -1889,7 +1889,6 @@ end
 
 local userScale = 1.1 -- fixed UI size (110%)
 local posX, posY = tonumber(saved.PosX) or 0, tonumber(saved.PosY) or -BASE_H / 2
-local orbX, orbY = tonumber(saved.OrbX), tonumber(saved.OrbY)
 
 local saveQueued = false
 local function saveSettings()
@@ -1902,7 +1901,7 @@ local function saveSettings()
             writefile(SAVE_PATH, HttpService:JSONEncode({
                 ToggleKey = UI.ToggleKey.Name,
                 UserScale = userScale,
-                PosX = posX, PosY = posY, OrbX = orbX, OrbY = orbY,
+                PosX = posX, PosY = posY,
             }))
         end)
     end)
@@ -2040,39 +2039,7 @@ local body = new("Frame", {
     BackgroundColor3 = Color3.fromRGB(12, 12, 14), BackgroundTransparency = 0, BorderSizePixel = 0, ClipsDescendants = true,
 }, window)
 
--- ── orb (always visible, click = open / close) ────────────────────────────────
-local ORB = 90
-local orb = new("Frame", {
-    Name = "Orb", Size = UDim2.fromOffset(ORB, ORB), BackgroundColor3 = Color3.fromRGB(9, 9, 11),
-    BorderSizePixel = 0, Active = true, ZIndex = 5,
-}, screenGui)
-corner(orb, ORB)
-stroke(orb, Color3.fromRGB(110, 26, 31), 2.5)
-new("TextLabel", {
-    Position = UDim2.fromScale(0, 0.28), Size = UDim2.fromScale(1, 0.26), BackgroundTransparency = 1,
-    Font = Enum.Font.GothamBold, TextSize = 13, Text = "SUPPORT", TextColor3 = C.text, ZIndex = 6,
-}, orb)
-new("TextLabel", {
-    Position = UDim2.fromScale(0, 0.50), Size = UDim2.fromScale(1, 0.26), BackgroundTransparency = 1,
-    Font = Enum.Font.GothamBold, TextSize = 14, Text = "S", TextColor3 = C.red, ZIndex = 6,
-}, orb)
-local orbDot = new("Frame", {
-    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.86, 0.14), Size = UDim2.fromOffset(15, 15),
-    BackgroundColor3 = Color3.fromRGB(255, 96, 96), BorderSizePixel = 0, ZIndex = 7,
-}, orb)
-corner(orbDot, 8)
-stroke(orbDot, Color3.fromRGB(20, 8, 9), 2)
-
-do
-    local vp = viewport()
-    orbX = orbX or 14
-    orbY = orbY or math.floor(vp.Y * 0.40)
-    orbX = math.clamp(orbX, 0, math.max(0, vp.X - ORB))
-    orbY = math.clamp(orbY, 0, math.max(0, vp.Y - ORB))
-    orb.Position = UDim2.fromOffset(orbX, orbY)
-end
-
--- ── drag helper (window header + orb) ─────────────────────────────────────────
+-- ── drag helper (window header) ───────────────────────────────────────────────
 local function makeDrag(handle, threshold, onBegin, onDelta, onFinish)
     local active, moved, startPos = false, false, Vector3.zero
     give(handle.InputBegan:Connect(function(input)
@@ -2106,22 +2073,6 @@ do
         window.Position = UDim2.new(0.5, posX, 0.5, posY)
     end, function(moved)
         if moved then saveSettings() end
-    end)
-end
-
-do
-    local sx, sy = 0, 0
-    makeDrag(orb, 6, function() sx, sy = orbX, orbY end, function(d)
-        local vp = viewport()
-        orbX = math.clamp(sx + d.X, 0, math.max(0, vp.X - ORB))
-        orbY = math.clamp(sy + d.Y, 0, math.max(0, vp.Y - ORB))
-        orb.Position = UDim2.fromOffset(orbX, orbY)
-    end, function(moved)
-        if moved then
-            saveSettings()
-        else
-            UI:Toggle()
-        end
     end)
 end
 
@@ -2718,6 +2669,7 @@ function UI:Tab(tabTitle)
                 Text = (opts.Desc and opts.Desc ~= "") and tostring(opts.Desc) or "-", TextColor3 = C.sub,
             }, row)
             return {
+                TitleLabel = title,
                 SetTitle = function(text) title.Text = tostring(text) end,
                 SetDesc = function(text) desc.Text = tostring(text) end,
             }
@@ -2830,6 +2782,7 @@ end
 -- ── 10. TABS ──────────────────────────────────────────────────────────────────
 local TabMain = UI:Tab("เมนูปกติ")
 local TabQuest = UI:Tab("ทำเควส ออโต้")
+local TabMoney = UI:Tab("ส่งเงิน")
 
 -- BOOST / SPEED + NPC TRAFFIC first, as in the reference layout
 local SecBoost = TabMain:Section("BOOST / SPEED")
@@ -2856,6 +2809,14 @@ bindToggle(SecTraffic, "NoProps", "ทะลุต้นไม้/เสาไ�
             notify("2K SCRIPT", v and "ทะลุต้นไม้/เสาไฟแล้ว" or "ชนต้นไม้/เสาไฟตามปกติ", 2)
         end
     end)
+
+-- ── คำเตือนความเสี่ยง (บนสุดของแท็บทำเควส) ──
+local SecWarn = TabQuest:Section("WARNING / คำเตือน")
+local WarnPara = SecWarn:Paragraph({
+    Name = "⚠ การใช้ฟังก์ชันนี้เสี่ยงโดนแบน",
+    Desc = "ออโต้เควส/เก็บของ มีโอกาสที่บัญชีจะถูกแบน ผู้ใช้ต้องรับความเสี่ยงที่เกิดขึ้นด้วยตัวเองนะครับ",
+})
+WarnPara.TitleLabel.TextColor3 = Color3.fromRGB(235, 46, 46)
 
 local SecMission = TabQuest:Section("AUTO MISSION")
 bindToggle(SecMission, "AutoMission", "ทำภารกิจอัตโนมัติ",
@@ -2954,8 +2915,8 @@ local CoinPara = SecCoin:Paragraph({ Name = "เก็บของ: ปิดอ
 local SecStats = TabQuest:Section("STATS")
 local StatsPara = SecStats:Paragraph({ Name = "กำลังโหลด...", Desc = "-" })
 
--- ── 10b. TAB: MONEY ───────────────────────────────────────────────────────────
-local SecSend = TabMain:Section("SEND MONEY (จดหมาย)")
+-- ── 10b. TAB: SEND MONEY (own tab, after the quest tab) ───────────────────────
+local SecSend = TabMoney:Section("SEND MONEY (จดหมาย)")
 
 Widgets.SendTarget = SecSend:Input({
     Name = "ส่งให้ (ชื่อในเกม)",
@@ -3013,7 +2974,7 @@ end
 bindToggle(SecSend, "AutoSend", "ส่งเงินอัตโนมัติ",
     "ส่งจำนวนที่ตั้งไว้ทุกครั้งที่เงินพอ (รวมค่าส่งและเงินเก็บขั้นต่ำ) เว้นอย่างน้อย 60 วิ")
 
-local SecRecv = TabMain:Section("RECEIVE")
+local SecRecv = TabMoney:Section("RECEIVE")
 bindToggle(SecRecv, "AutoTakeMail", "รับเงินจากจดหมายอัตโนมัติ",
     "ใช้กับไอดีที่รับเงิน: กดรับเงิน/ไอเทมที่แนบมาในจดหมายทุกฉบับให้")
 local TradePara = SecRecv:Paragraph({ Name = "สถานะการส่ง", Desc = "-" })
@@ -3148,4 +3109,5 @@ end
 
 -- ── 14. BOOT ──────────────────────────────────────────────────────────────────
 UI:Toggle(true)
-notify("SUPPORT S", "Raycity RB พร้อมใช้งาน • กดวงกลม SUPPORT S หรือ " .. UI.ToggleKey.Name .. " เปิด/ปิดเมนู", 4)
+notify("SUPPORT S", "Raycity RB พร้อมใช้งาน • กด " .. UI.ToggleKey.Name .. " เปิด/ปิดเมนู", 4)
+notify("⚠ คำเตือน", "ฟังก์ชันออโต้เควสเสี่ยงโดนแบน โปรดรับความเสี่ยงเอง", 6)
