@@ -23,7 +23,7 @@ local MAPS = {
     {
         name = "Raycity RB",
         placeIds = {117419079466193},
-        match = {"raycity"},
+        match = { "raycity" },
         url = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
     },
 }
@@ -321,11 +321,6 @@ local paste = new("TextButton", {
 round(paste, UDim.new(0, 10))
 hover(paste, C.chip2, C.line)
 
-paste.MouseButton1Click:Connect(function()
-    local ok, clip = pcall(function() return getclipboard and getclipboard() end)
-    if ok and type(clip) == "string" then keyBox.Text = clip end
-end)
-
 keyBox.Focused:Connect(function() tween(inputStroke, 0.2, {Color = C.cyan}) end)
 
 -- ===== ข้อความสถานะ =====
@@ -353,6 +348,46 @@ end
 
 keyBox:GetPropertyChangedSignal("Text"):Connect(function()
     pill.Visible = false
+end)
+
+-- ===== ปุ่มวาง: อ่านคีย์จากคลิปบอร์ดมาใส่ช่อง =====
+local function readClipboard()
+    local env = (getgenv and getgenv()) or _G
+    local names = { "getclipboard", "get_clipboard", "fromclipboard", "readclipboard", "clipboard_get" }
+    for _, name in ipairs(names) do
+        local fn = env[name]
+        if type(fn) == "function" then
+            local ok, clip = pcall(fn)
+            if ok and type(clip) == "string" and clip ~= "" then
+                return clip
+            end
+        end
+    end
+    -- executor บางตัวใส่ไว้ในตาราง
+    for _, tbl in ipairs({ env.clipboard, env.syn and env.syn.clipboard }) do
+        if type(tbl) == "table" then
+            local fn = tbl.get or tbl.read or tbl.paste
+            if type(fn) == "function" then
+                local ok, clip = pcall(fn)
+                if ok and type(clip) == "string" and clip ~= "" then
+                    return clip
+                end
+            end
+        end
+    end
+    return nil
+end
+
+paste.MouseButton1Click:Connect(function()
+    local clip = readClipboard()
+    if clip then
+        keyBox.Text = (clip:gsub("%s+", ""))
+        showStatus("ok", "วางคีย์แล้ว กดยืนยันคีย์ได้เลย")
+    else
+        -- executor อ่านคลิปบอร์ดไม่ได้: โฟกัสช่องให้ แล้วให้กดค้างที่ช่องเพื่อวางเอง
+        keyBox:CaptureFocus()
+        showStatus("warn", "executor นี้วางให้ไม่ได้ กดค้างที่ช่องแล้วเลือก วาง")
+    end
 end)
 
 -- ===== ปุ่มยืนยัน =====
@@ -400,16 +435,60 @@ local discord = sideButton(206, C.chip, Color3.fromRGB(74, 74, 114), Color3.from
 hover(getKey, C.cyanBg, Color3.fromRGB(14, 58, 80))
 hover(discord, C.chip, C.chip2)
 
-local function copyLink(link)
-    local fn = setclipboard or toclipboard
-    if fn then
-        local ok = pcall(fn, link)
-        if ok then
-            showStatus("ok", "คัดลอกลิงก์แล้วนำไปวางใน Google")
-            return
+-- พยายามเปิดลิงก์ในเบราว์เซอร์ (ขึ้นกับ executor ว่ารองรับไหม)
+local function openLink(link)
+    -- 1) ฟังก์ชันเปิดลิงก์ที่ executor บางตัวมีให้
+    local env = (getgenv and getgenv()) or _G
+    for _, name in ipairs({ "openurl", "open_url", "openbrowser", "open_browser" }) do
+        local fn = env[name]
+        if type(fn) == "function" and pcall(fn, link) then
+            return true
         end
     end
-    showStatus("warn", "ลิงก์: " .. link)
+
+    -- 2) ลิงก์เชิญ Discord: สั่งแอป Discord บนคอมให้เปิด (ใช้ได้เฉพาะ PC ที่เปิด Discord ค้างไว้)
+    local code = link:match("discord%.gg/(%w+)")
+    local req = request or http_request or (syn and syn.request)
+    if code and req then
+        local HttpService = game:GetService("HttpService")
+        local ok, res = pcall(function()
+            return req({
+                Url = "http://127.0.0.1:6463/rpc?v=1",
+                Method = "POST",
+                Headers = {
+                    ["Content-Type"] = "application/json",
+                    ["Origin"] = "https://discord.com",
+                },
+                Body = HttpService:JSONEncode({
+                    cmd = "INVITE_BROWSER",
+                    args = { code = code },
+                    nonce = HttpService:GenerateGUID(false),
+                }),
+            })
+        end)
+        if ok and type(res) == "table" and (res.Success or res.StatusCode == 200) then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function copyLink(link)
+    -- คัดลอกลิงก์ไว้เสมอ เผื่อเปิดเองไม่ได้
+    local copied = false
+    local fn = setclipboard or toclipboard
+    if fn then
+        copied = pcall(fn, link)
+    end
+
+    if openLink(link) then
+        showStatus("ok", "เปิดลิงก์แล้ว")
+    elseif copied then
+        showStatus("ok", "เปิดเองไม่ได้ คัดลอกลิงก์แล้ว นำไปวางในเบราว์เซอร์")
+    else
+        showStatus("warn", "ลิงก์: " .. link)
+    end
 end
 
 getKey.MouseButton1Click:Connect(function() copyLink(GET_KEY_LINK) end)
