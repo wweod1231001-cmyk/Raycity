@@ -3,6 +3,7 @@
 -- LocalScript: วางใน StarterPlayer > StarterPlayerScripts
 -- ============================================================
 
+print("▶ Airflow key UI starting...")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local LP = Players.LocalPlayer
@@ -292,5 +293,26 @@ discordBtn.MouseButton1Click:Connect(function() linkAction(DISCORD_URL, "Discord
 websiteBtn.MouseButton1Click:Connect(function() linkAction(WEBSITE_URL, "Website") end)
 
 -- ---------- Show ----------
-gui.Parent = getParent()
-print("✅ Airflow key UI loaded. Test key: " .. TEST_KEY)
+local targets = {}
+if typeof(gethui) == "function" then
+	local ok, h = pcall(gethui)
+	if ok and h then table.insert(targets, h) end
+end
+pcall(function() table.insert(targets, game:GetService("CoreGui")) end)
+table.insert(targets, pg)
+
+local shown = false
+for _, t in ipairs(targets) do
+	local ok = pcall(function() gui.Parent = t end)
+	if ok and gui.Parent == t then
+		shown = true
+		print("✅ Airflow key UI parented to: " .. t:GetFullName())
+		break
+	end
+end
+
+if not shown then
+	warn("❌ Airflow: ใส่ UI ไม่สำเร็จในทุกที่")
+else
+	print("Test key: " .. TEST_KEY)
+end
