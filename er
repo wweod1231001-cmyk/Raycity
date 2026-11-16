@@ -481,20 +481,31 @@ hover(popupClose, C.purple, Color3.fromRGB(128, 115, 255))
 
 local popupToken = 0
 
+-- ปิดทันที ไม่พึ่ง tween (กันค้าง)
 local function hidePopup()
     popupToken += 1
-    local myToken = popupToken
-    tween(popupOverlay, 0.15, { BackgroundTransparency = 1 })
-    tween(popupScale, 0.15, { Scale = 0.85 })
-    task.delay(0.16, function()
-        -- ถ้ามีป๊อปอัปใหม่เด้งขึ้นมาระหว่างนี้ ไม่ต้องซ่อน
-        if myToken == popupToken then
-            popupOverlay.Visible = false
+    popupOverlay.Visible = false
+    popupOverlay.BackgroundTransparency = 1
+    popupScale.Scale = 0.85
+end
+
+-- ผูกการกดหลายแบบ (Activated / Click / InputBegan) กันบาง executor ที่บางอีเวนต์ไม่ทำงาน
+do
+    local last = 0
+    local function fire()
+        if os.clock() - last < 0.25 then return end
+        last = os.clock()
+        hidePopup()
+    end
+    popupClose.Activated:Connect(fire)
+    popupClose.MouseButton1Click:Connect(fire)
+    popupClose.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            fire()
         end
     end)
 end
-
-popupClose.Activated:Connect(hidePopup)
 
 local function showPopup(kind, msg)
     popupToken += 1
