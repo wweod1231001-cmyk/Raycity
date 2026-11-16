@@ -292,34 +292,25 @@ box(frame, 248, 119, 38, 2, C.line)
 step(294, "3", "ใช้งาน", "todo")
 
 -- ===== ช่องใส่คีย์ =====
-text(frame, "คีย์ของคุณ", 26, 152, 200, 20, 14, Color3.fromRGB(216, 216, 238), Enum.Font.GothamBold)
+text(frame, "ใส่คีย์", 26, 146, 200, 28, 22, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
 
 local inputWrap = box(frame, 26, 178, 348, 56, C.card, 14)
 local inputStroke = stroke(inputWrap, C.line, 2)
 
 local keyBox = new("TextBox", {
     Position = UDim2.new(0, 16, 0, 0),
-    Size = UDim2.new(0, 240, 1, 0),
+    Size = UDim2.new(1, -32, 1, 0),
     BackgroundTransparency = 1,
     PlaceholderText = "วางคีย์ที่นี่...",
     PlaceholderColor3 = C.dim,
     Text = "",
     TextColor3 = C.text,
     Font = Enum.Font.Gotham,
-    TextSize = 15,
+    TextSize = 17,
     TextXAlignment = Enum.TextXAlignment.Left,
     ClearTextOnFocus = false,
     ClipsDescendants = true,
 }, inputWrap)
-
-local paste = new("TextButton", {
-    Position = UDim2.new(1, -84, 0.5, -20),
-    Size = UDim2.new(0, 76, 0, 40),
-    BackgroundColor3 = C.chip2, BorderSizePixel = 0, AutoButtonColor = false,
-    Text = "วาง", TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 14,
-}, inputWrap)
-round(paste, UDim.new(0, 10))
-hover(paste, C.chip2, C.line)
 
 keyBox.Focused:Connect(function() tween(inputStroke, 0.2, {Color = C.cyan}) end)
 
@@ -348,46 +339,6 @@ end
 
 keyBox:GetPropertyChangedSignal("Text"):Connect(function()
     pill.Visible = false
-end)
-
--- ===== ปุ่มวาง: อ่านคีย์จากคลิปบอร์ดมาใส่ช่อง =====
-local function readClipboard()
-    local env = (getgenv and getgenv()) or _G
-    local names = { "getclipboard", "get_clipboard", "fromclipboard", "readclipboard", "clipboard_get" }
-    for _, name in ipairs(names) do
-        local fn = env[name]
-        if type(fn) == "function" then
-            local ok, clip = pcall(fn)
-            if ok and type(clip) == "string" and clip ~= "" then
-                return clip
-            end
-        end
-    end
-    -- executor บางตัวใส่ไว้ในตาราง
-    for _, tbl in ipairs({ env.clipboard, env.syn and env.syn.clipboard }) do
-        if type(tbl) == "table" then
-            local fn = tbl.get or tbl.read or tbl.paste
-            if type(fn) == "function" then
-                local ok, clip = pcall(fn)
-                if ok and type(clip) == "string" and clip ~= "" then
-                    return clip
-                end
-            end
-        end
-    end
-    return nil
-end
-
-paste.MouseButton1Click:Connect(function()
-    local clip = readClipboard()
-    if clip then
-        keyBox.Text = (clip:gsub("%s+", ""))
-        showStatus("ok", "วางคีย์แล้ว กดยืนยันคีย์ได้เลย")
-    else
-        -- executor อ่านคลิปบอร์ดไม่ได้: โฟกัสช่องให้ แล้วให้กดค้างที่ช่องเพื่อวางเอง
-        keyBox:CaptureFocus()
-        showStatus("warn", "executor นี้วางให้ไม่ได้ กดค้างที่ช่องแล้วเลือก วาง")
-    end
 end)
 
 -- ===== ปุ่มยืนยัน =====
