@@ -1,0 +1,252 @@
+--[[ ============================================================
+   2K | ดาร์ทแอนด์แดช — FLY HUB (CONFIG Edition)  [TESTED ✓]
+   วางใน executor แล้วกด Execute
+   ── แก้ค่าทั้งหมดได้ที่ CONFIG ด้านล่างนี้เท่านั้น ──────────
+============================================================ ]]
+local CONFIG = {
+	Speed        = 70,                    -- ความเร็วบินเริ่มต้น (สตัด/วินาที)
+	SpeedMin     = 16,                    -- ต่ำสุดของสไลเดอร์
+	SpeedMax     = 400,                   -- สูงสุดของสไลเดอร์
+	Noclip       = true,                  -- บินทะลุกำแพง
+
+	ToggleKey    = Enum.KeyCode.F,        -- ปุ่มลัดเปิด/ปิดบิน (PC)
+	FlyFwdKey    = Enum.KeyCode.W,
+	FlyBackKey   = Enum.KeyCode.S,
+	FlyLeftKey   = Enum.KeyCode.A,
+	FlyRightKey  = Enum.KeyCode.D,
+	UpKey        = Enum.KeyCode.Space,
+	UpKeyAlt     = Enum.KeyCode.E,
+	DownKey      = Enum.KeyCode.LeftControl,
+	DownKeyAlt   = Enum.KeyCode.Q,
+
+	ShowMobilePad = true,                 -- โชว์ปุ่มลูกศรบนมือถือ
+	PadSize       = 64,                   -- ขนาดปุ่มลูกศร (px)
+	AutoReFly     = true,                 -- เกิดใหม่แล้วบินต่ออัตโนมัติ
+
+	BtnColor    = Color3.fromRGB(28, 28, 40),
+	BtnActive   = Color3.fromRGB(80, 70, 200),
+	StrokeColor = Color3.fromRGB(130, 130, 255),
+}
+
+if getgenv().TwoK then pcall(getgenv().TwoK.Stop) end
+local Hub = { Running = true, Flags = {}, Conns = {} }
+getgenv().TwoK = Hub
+local UI = loadstring(game:HttpGet("https://ai.zeinstore.xyz/prism.luau"))()
+Hub.UI = UI
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+
+local S = { on=false, speed=CONFIG.Speed, noclip=CONFIG.Noclip, bv=nil, bg=nil, hrp=nil, hum=nil, conn=nil,
+	fwd=false, back=false, left=false, right=false, up=false, down=false }
+Hub.State = S
+
+local function cleanFlyInstances()
+	if S.bv then pcall(function() S.bv:Destroy() end) S.bv = nil end
+	if S.bg then pcall(function() S.bg:Destroy() end) S.bg = nil end
+end
+
+local function setNoclip(v)
+	local char = player.Character
+	if not char then return end
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("BasePart") then pcall(function() d.CanCollide = not v end) end
+	end
+end
+
+local function StopFly()
+	S.on = false
+	cleanFlyInstances()
+	if S.hum then pcall(function() S.hum.PlatformStand = false end) end
+	if S.noclip then pcall(setNoclip, false) end
+	S.hrp, S.hum = nil, nil
+	if S.conn then pcall(function() S.conn:Disconnect() end) S.conn = nil end
+	S.fwd, S.back, S.left, S.right, S.up, S.down = false, false, false, false, false, false
+end
+
+local function FlyLoop(dt)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return end
+	S.hrp = hrp
+	local cf = workspace.CurrentCamera.CFrame
+	local fi = 0
+	if UIS:IsKeyDown(CONFIG.FlyFwdKey) or S.fwd then fi += 1 end
+	if UIS:IsKeyDown(CONFIG.FlyBackKey) or S.back then fi -= 1 end
+	local si = 0
+	if UIS:IsKeyDown(CONFIG.FlyRightKey) or S.right then si += 1 end
+	if UIS:IsKeyDown(CONFIG.FlyLeftKey) or S.left then si -= 1 end
+	local vi = 0
+	if UIS:IsKeyDown(CONFIG.UpKey) or UIS:IsKeyDown(CONFIG.UpKeyAlt) or S.up then vi += 1 end
+	if UIS:IsKeyDown(CONFIG.DownKey) or UIS:IsKeyDown(CONFIG.DownKeyAlt) or S.down then vi -= 1 end
+	local dir = cf.LookVector * fi + cf.RightVector * si + Vector3.new(0, 1, 0) * vi
+	if dir.Magnitude > 0 then dir = dir.Unit end
+	if S.bv then S.bv.Velocity = dir * S.speed end
+	if S.bg and hrp then
+		local flat = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+		if flat.Magnitude < 0.05 then flat = Vector3.new(0, 0, -1) end
+		S.bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + flat.Unit)
+	end
+end
+
+local function StartFly()
+	if S.on then return end
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then
+		if UI and UI.SetStatus then pcall(function() UI:SetStatus("ยังไม่มีตัวละคร") end) end
+		return
+	end
+	S.on = true
+	S.hrp, S.hum = hrp, hum
+	pcall(function() hum.PlatformStand = true end)
+	local ok, err = pcall(function()
+		local bv = Instance.new("BodyVelocity")
+		bv.Name = "2K_FlyVel"
+		bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+		bv.Velocity = Vector3.zero
+		bv.Parent = hrp
+		S.bv = bv
+		local bg = Instance.new("BodyGyro")
+		bg.Name = "2K_FlyGyro"
+		bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+		bg.P = 5000            -- อย่าใส่ Damping (ไม่มีใน BodyGyro) ใช้ P/D
+		bg.D = 500
+		bg.CFrame = hrp.CFrame
+		bg.Parent = hrp
+		S.bg = bg
+	end)
+	if not ok then warn("[2K] fly init error: " .. tostring(err)) end
+	if S.noclip then pcall(setNoclip, true) end
+	S.conn = RunService.RenderStepped:Connect(function()
+		if not S.on then return end
+		pcall(FlyLoop)
+	end)
+	if UI and UI.SetStatus then pcall(function() UI:SetStatus("โหมดบิน: เปิด") end) end
+end
+Hub.StartFly, Hub.StopFly = StartFly, StopFly
+
+-- ================= มือถือ: ปุ่มลอย =================
+local isTouch = UIS.TouchEnabled and not UIS.KeyboardEnabled
+local gui, padFrame, flyBtn
+
+local function mkBtn(parent, text, pos, size, flag, fs)
+	local b = Instance.new("TextButton")
+	b.Text = text b.AnchorPoint = Vector2.new(0, 1) b.Position = pos b.Size = size
+	b.BackgroundColor3 = CONFIG.BtnColor b.BackgroundTransparency = 0.2
+	b.TextColor3 = Color3.fromRGB(255,255,255) b.TextSize = fs or 22
+	b.Font = Enum.Font.GothamBold b.Active = true b.Parent = parent
+	local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 14) c.Parent = b
+	local st = Instance.new("UIStroke") st.Color = CONFIG.StrokeColor st.Thickness = 1.5 st.Transparency = 0.3 st.Parent = b
+	b.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+			S[flag] = true b.BackgroundColor3 = CONFIG.BtnActive
+		end
+	end)
+	b.InputEnded:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+			S[flag] = false b.BackgroundColor3 = CONFIG.BtnColor
+		end
+	end)
+	return b
+end
+
+gui = Instance.new("ScreenGui")
+gui.Name = "2K_FlyMobile" gui.ResetOnSpawn = false gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
+gui.Parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
+Hub.Gui = gui
+
+local P = CONFIG.PadSize
+padFrame = Instance.new("Frame")
+padFrame.BackgroundTransparency = 1
+padFrame.Size = UDim2.new(0, P*4+20, 0, P*3+20)
+padFrame.AnchorPoint = Vector2.new(0, 1)
+padFrame.Position = UDim2.new(0, 8, 1, -8)
+padFrame.Visible = false
+padFrame.Parent = gui
+local function cell(col, row) return UDim2.new(0, 8 + col*(P+6), 1, -8 - (2-row)*(P+6)) end
+mkBtn(padFrame, "▲", cell(1,0), UDim2.new(0,P,0,P), "fwd")
+mkBtn(padFrame, "◀", cell(0,1), UDim2.new(0,P,0,P), "left")
+mkBtn(padFrame, "▶", cell(2,1), UDim2.new(0,P,0,P), "right")
+mkBtn(padFrame, "▼", cell(1,2), UDim2.new(0,P,0,P), "back")
+mkBtn(padFrame, "ขึ้น", cell(3,0), UDim2.new(0,P,0,P), "up", 16)
+mkBtn(padFrame, "ลง", cell(3,1), UDim2.new(0,P,0,P), "down", 16)
+
+flyBtn = Instance.new("TextButton")
+flyBtn.AnchorPoint = Vector2.new(1,1)
+flyBtn.Position = UDim2.new(1, -16, 1, -16)
+flyBtn.Size = UDim2.new(0, 120, 0, 54)
+flyBtn.BackgroundColor3 = Color3.fromRGB(35,35,50)
+flyBtn.TextColor3 = Color3.fromRGB(255,255,255)
+flyBtn.Text = "บิน: ปิด" flyBtn.TextSize = 18
+flyBtn.Font = Enum.Font.GothamBold
+flyBtn.Parent = gui
+local fc = Instance.new("UICorner") fc.CornerRadius = UDim.new(0,16) fc.Parent = flyBtn
+local fs2 = Instance.new("UIStroke") fs2.Color = CONFIG.StrokeColor fs2.Thickness = 2 fs2.Parent = flyBtn
+
+local function setFlyUI(on)
+	Hub.Flags.Fly = on
+	padFrame.Visible = on and (isTouch or CONFIG.ShowMobilePad)
+	flyBtn.Text = on and "บิน: เปิด" or "บิน: ปิด"
+	flyBtn.BackgroundColor3 = on and Color3.fromRGB(70,60,190) or Color3.fromRGB(35,35,50)
+end
+Hub.SetFlyUI = setFlyUI
+flyBtn.Activated:Connect(function()
+	if S.on then StopFly() setFlyUI(false) else StartFly() setFlyUI(true) end
+end)
+
+Hub.Stop = function()
+	Hub.Running = false
+	pcall(StopFly)
+	for _, c in ipairs(Hub.Conns) do pcall(function() c:Disconnect() end) end
+	if Hub.Gui then pcall(function() Hub.Gui:Destroy() end) end
+	pcall(function() UI:Destroy() end)
+end
+
+-- ================= เมนู Prism =================
+UI:SetTitle("2K | ดาร์ทแอนด์แดช")
+UI:AddSettingsTab()
+local Tab = UI:Tab("FLY")
+local Sec = Tab:Section("การบิน")
+
+local function applyFly(v)
+	Hub.Flags.Fly = v
+	if Hub.SetFlyUI then Hub.SetFlyUI(v) end
+	if v then StartFly() else StopFly() end
+end
+Hub.ApplyFly = applyFly
+
+Sec:Toggle({ Name = "เปิดโหมดบิน (Fly)", Desc = "บินตามกล้อง + มองขึ้น/ลง", Default = false,
+	Callback = function(v) applyFly(v) end })
+Sec:Slider({ Name = "ความเร็วบิน", Min = CONFIG.SpeedMin, Max = CONFIG.SpeedMax, Step = 2,
+	Default = CONFIG.Speed, Suffix = "", Callback = function(v) S.speed = v end })
+Sec:Toggle({ Name = "ทะลุกำแพง (Noclip)", Desc = "บินผ่านสิ่งกีดขวาง", Default = CONFIG.Noclip,
+	Callback = function(v) S.noclip = v if S.on then pcall(setNoclip, v) end end })
+Sec:Keybind({ Name = "ปุ่มลัด เปิด/ปิดบิน", Default = CONFIG.ToggleKey, Callback = function(key)
+	local k = (typeof(key) == "EnumItem") and key or CONFIG.ToggleKey
+	Hub.Conns[#Hub.Conns+1] = UIS.InputBegan:Connect(function(i, gpe)
+		if gpe then return end
+		if i.KeyCode == k then
+			if S.on then applyFly(false) else applyFly(true) end
+		end
+	end)
+end })
+Sec:Button({ Name = "หยุดบิน", Callback = function() applyFly(false) end })
+Sec:Label("PC: WASD บิน | เว้น/E ขึ้น | Ctrl/Q ลง | F เปิด-ปิด")
+Sec:Label("มือถือ: กดปุ่ม 'บิน' แล้วค้างปุ่มลูกศร")
+
+if CONFIG.AutoReFly then
+	Hub.Conns[#Hub.Conns+1] = player.CharacterAdded:Connect(function()
+		task.wait(0.8)
+		if Hub.Running and Hub.Flags.Fly then
+			pcall(StopFly) task.wait(0.1) pcall(StartFly)
+		end
+	end)
+end
+
+UI:Toggle(true)
+print("[2K] Fly hub (CONFIG) loaded OK")
