@@ -149,6 +149,7 @@ local RUN_SPEED = 200
 -- ===== หน้าต่างหลัก =====
 local gui = new("ScreenGui", {
     Name = "KeySystemGui", ResetOnSpawn = false, DisplayOrder = 999,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, guiParent)
 
 local W, H = 400, 490
@@ -475,9 +476,14 @@ local popupClose = new("TextButton", {
     Text = "ปิด", TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 17,
 }, popup)
 round(popupClose, UDim.new(0, 12))
-popupClose.ZIndex = 5
-popupMsg.ZIndex = 2
 hover(popupClose, C.purple, Color3.fromRGB(128, 115, 255))
+
+-- ให้ป๊อปอัปและทุกอย่างข้างในอยู่เหนือฉากดำ (ZIndex 50) เสมอ
+popup.ZIndex = 51
+for _, d in ipairs(popup:GetDescendants()) do
+    if d:IsA("GuiObject") then d.ZIndex = 52 end
+end
+popupClose.ZIndex = 53
 
 local popupToken = 0
 
