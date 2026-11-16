@@ -2814,7 +2814,7 @@ bindToggle(SecTraffic, "NoProps", "ทะลุต้นไม้/เสาไ�
 local SecWarn = TabQuest:Section("WARNING / คำเตือน")
 local WarnPara = SecWarn:Paragraph({
     Name = "⚠ การใช้ฟังก์ชันนี้เสี่ยงโดนแบน",
-    Desc = "ออโต้เควส/เก็บของ มีโอกาสที่บัญชีจะถูกแบน ผู้ใช้ต้องรับความเสี่ยงที่เกิดขึ้นด้วยตัวเองนะครับ",
+    Desc = "ออโต้เควส มีโอกาสที่บัญชีจะถูกแบน ผู้ใช้ต้องรับความเสี่ยงที่เกิดขึ้นด้วยตัวเองนะครับ",
 })
 WarnPara.TitleLabel.TextColor3 = Color3.fromRGB(235, 46, 46)
 
