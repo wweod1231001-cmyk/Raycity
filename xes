@@ -15,9 +15,9 @@ local DISCORD_LINK = "https://discord.gg/r2wDNrbxk" -- ลิงก์ปุ่�
 -- เพิ่มแมพใหม่: ลบ -- หน้าบรรทัด แล้วใส่ PlaceId กับลิงก์ (อย่าลืมลูกน้ำ ,)
 local SCRIPTS = {
     -- Dart & Dash
-    [127976865482051] = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
+    [127976865482051] = "https://api.jnkie.com/api/v1/luascripts/public/59a56528cb295ac2c0a54608321896ea504080ade8424b8f0cb405296cb64fd9/download",
     -- Raycity RB
-    [117419079466193] = "https://api.jnkie.com/api/v1/luascripts/public/59a56528cb295ac2c0a54608321896ea504080ade8424b8f0cb405296cb64fd9/download",
+    [117419079466193] = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
 
     -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 3
     -- [0000000000000] = "ลิงก์สคริปต์", -- แมพ 4
