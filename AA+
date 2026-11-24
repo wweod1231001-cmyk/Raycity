@@ -631,110 +631,27 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
+
+-- ── TELEPORT MENU ONLY ────────────────────────────────────────────────────────
+local PathfindingService = game:GetService("PathfindingService")
+
 local window = Zenthra:CreateWindow({
     Title = "Zenthra UI",
     Blur = 0,
     ToggleKey = Enum.KeyCode.RightShift,
 })
 
-local main = window:AddTab("Main", "grid")
-local togglesTab = window:AddTab("Toggles", "eye")
-local slidersTab = window:AddTab("Sliders", "sliders")
-local dropdownsTab = window:AddTab("Dropdowns", "image")
-local interfaceTab = window:AddTab("Interface", "gear")
-
-local basic = main:AddSection({
+local teleportTab = window:AddTab("เทเลพอร์ต", "map-pin")
+local teleportSection = teleportTab:AddSection({
     Column = "Left",
-    Title = "Basic Components",
-    Description = "Buttons, toggles and selection examples",
-    Enabled = true,
-})
-basic:AddDropdown({
-    Name = "Example Dropdown",
-    Default = "Option One",
-    Options = {"Option One", "Option Two", "Option Three", "Option Four"},
-    Callback = function(value) print("Dropdown:", value) end,
-})
-basic:AddToggle({Name = "Example Toggle", Default = true, Callback = function(v) print("Toggle:", v) end})
-basic:AddToggle({Name = "Second Toggle", Default = false})
-basic:AddButton({Name = "Example Button", Callback = function() print("Example button") end})
-
-local values = main:AddSection({
-    Column = "Right",
-    Title = "Value Components",
-    Description = "Animated slider examples",
-    Enabled = true,
-})
-values:AddSlider({Name = "Example Value", Min = 0, Max = 100, Default = 72})
-values:AddRangeSlider({Name = "Example Range", Min = 1, Max = 100, Low = 14, High = 100})
-values:AddToggle({Name = "Show Value", Default = false})
-
-local folded = main:AddSection({
-    Column = "Right",
-    Title = "Collapsed Example",
-    Description = "Use the small switch to reveal this section",
-    Enabled = false,
-})
-folded:AddDropdown({Name = "Small Dropdown", Default = "Default", Options = {"Default", "Alternate", "Custom"}})
-folded:AddToggle({Name = "Small Toggle", Default = false})
-folded:AddButton({Name = "Example Action"})
-
-local more = main:AddSection({
-    Column = "Left",
-    Title = "More Examples",
-    Description = "Additional placeholder controls",
-    Enabled = true,
-})
-more:AddToggle({Name = "First Option", Default = false})
-more:AddToggle({Name = "Second Option", Default = true})
-more:AddSlider({Name = "Amount", Min = 0, Max = 10, Default = 5})
-
-local toggleExamples = togglesTab:AddSection({Column="Left", Title="Toggle Examples", Description="Smooth animated switches", Enabled=true})
-toggleExamples:AddToggle({Name="Enabled by Default", Default=true})
-toggleExamples:AddToggle({Name="Disabled by Default", Default=false})
-toggleExamples:AddToggle({Name="Another Example", Default=false})
-local foldedToggles = togglesTab:AddSection({Column="Right", Title="Foldable Toggle Group", Description="The top switch folds all child controls", Enabled=false})
-foldedToggles:AddToggle({Name="Child Toggle One", Default=false})
-foldedToggles:AddToggle({Name="Child Toggle Two", Default=true})
-
-local sliderExamples = slidersTab:AddSection({Column="Left", Title="Slider Examples", Description="Single and dual-handle values", Enabled=true})
-sliderExamples:AddSlider({Name="Percentage", Min=0, Max=100, Default=50})
-sliderExamples:AddSlider({Name="Small Value", Min=1, Max=10, Default=4})
-sliderExamples:AddRangeSlider({Name="Minimum - Maximum", Min=1, Max=100, Low=25, High=75})
-
-local dropdownExamples = dropdownsTab:AddSection({Column="Left", Title="Dropdown Examples", Description="Animated expanding selection menus", Enabled=true})
-dropdownExamples:AddDropdown({Name="Three Options", Default="First", Options={"First","Second","Third"}})
-dropdownExamples:AddDropdown({Name="Five Options", Default="Alpha", Options={"Alpha","Bravo","Charlie","Delta","Echo"}})
-
-local appearance = interfaceTab:AddSection({Column="Left", Title="Interface Examples", Description="Placeholder interface settings", Enabled=true})
-appearance:AddToggle({Name="Example Blur", Default=false, Callback=function(value)
-    local effect = Lighting:FindFirstChild("ZenthraUIBlur")
-    if effect then
-        effect.Enabled = true
-        effect.Size = value and 6 or 0
-    end
-end})
-appearance:AddSlider({Name="Example Scale", Min=50, Max=100, Default=80})
-appearance:AddDropdown({Name="Example Theme", Default="Dark", Options={"Dark","Dim","Contrast"}})
-appearance:AddButton({Name="Example Interface Button"})
-
-
--- ── WALK TO START DOOR ────────────────────────────────────────────────────────
--- Adds a button to the Main tab. It walks to the nearest challenge entrance
--- part named "Teleport" under Workspace._CHALLENGES.Challenges.
-local PathfindingService = game:GetService("PathfindingService")
-
-local walkSection = main:AddSection({
-    Column = "Left",
-    Title = "Game Entrance",
+    Title = "ประตูเริ่มเกม",
     Description = "เดินไปยังประตูเริ่มเกมที่ใกล้ที่สุด",
     Enabled = true,
 })
 
-local walkActive = false
-local walkButton
+local walking = false
 
-local function findNearestEntrance()
+local function getNearestEntrance()
     local challenges = workspace:FindFirstChild("_CHALLENGES")
     challenges = challenges and challenges:FindFirstChild("Challenges")
     if not challenges then
@@ -748,12 +665,12 @@ local function findNearestEntrance()
     end
 
     local nearest, nearestDistance
-    for _, model in ipairs(challenges:GetChildren()) do
-        local entrance = model:FindFirstChild("Teleport", true)
-        if entrance and entrance:IsA("BasePart") then
-            local distance = (root.Position - entrance.Position).Magnitude
+    for _, challenge in ipairs(challenges:GetChildren()) do
+        local teleportPart = challenge:FindFirstChild("Teleport", true)
+        if teleportPart and teleportPart:IsA("BasePart") then
+            local distance = (root.Position - teleportPart.Position).Magnitude
             if not nearestDistance or distance < nearestDistance then
-                nearest = entrance
+                nearest = teleportPart
                 nearestDistance = distance
             end
         end
@@ -761,29 +678,29 @@ local function findNearestEntrance()
     return nearest
 end
 
-walkSection:AddButton({
+teleportSection:AddButton({
     Name = "เดินไปประตูเริ่มเกม",
     Callback = function()
-        if walkActive then
-            walkActive = false
+        if walking then
+            walking = false
             return
         end
 
         task.spawn(function()
-            walkActive = true
+            walking = true
             local character = player.Character or player.CharacterAdded:Wait()
             local humanoid = character:FindFirstChildOfClass("Humanoid")
             local root = character:FindFirstChild("HumanoidRootPart")
-            local target = findNearestEntrance()
+            local target = getNearestEntrance()
 
             if not humanoid or not root then
-                warn("[Zenthra] ไม่พบตัวละครหรือ Humanoid")
-                walkActive = false
+                warn("[Zenthra] ไม่พบตัวละคร")
+                walking = false
                 return
             end
             if not target then
-                warn("[Zenthra] ไม่พบจุดประตู Teleport ใน Workspace._CHALLENGES.Challenges")
-                walkActive = false
+                warn("[Zenthra] ไม่พบประตูเริ่มเกม")
+                walking = false
                 return
             end
 
@@ -794,23 +711,26 @@ walkSection:AddButton({
                 AgentCanClimb = true,
             })
 
+            local destination = target.Position - target.CFrame.LookVector * 4
             local ok, err = pcall(function()
-                path:ComputeAsync(root.Position, target.Position + target.CFrame.LookVector * -4)
+                path:ComputeAsync(root.Position, destination)
             end)
 
             if not ok or path.Status ~= Enum.PathStatus.Success then
-                warn("[Zenthra] หาเส้นทางไปประตูไม่สำเร็จ", err or path.Status.Name)
-                walkActive = false
+                warn("[Zenthra] ไม่สามารถหาเส้นทางได้", err or path.Status.Name)
+                walking = false
                 return
             end
 
             for _, waypoint in ipairs(path:GetWaypoints()) do
-                if not walkActive or not character.Parent or not target.Parent then
+                if not walking or not character.Parent or not target.Parent then
                     break
                 end
+
                 if waypoint.Action == Enum.PathWaypointAction.Jump then
                     humanoid.Jump = true
                 end
+
                 humanoid:MoveTo(waypoint.Position)
                 local reached = humanoid.MoveToFinished:Wait()
                 if not reached then
@@ -818,7 +738,7 @@ walkSection:AddButton({
                 end
             end
 
-            walkActive = false
+            walking = false
         end)
     end,
 })
