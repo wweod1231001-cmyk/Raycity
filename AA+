@@ -329,7 +329,7 @@ function Zenthra:CreateWindow(options)
         round(tabButton,8)
         local rail = create("Frame", {Position = UDim2.fromOffset(0,17), Size = UDim2.fromOffset(3,25), BackgroundColor3 = COLORS.white, BorderSizePixel = 0, Visible = false}, tabButton)
         round(rail,3)
-        local glyphs = {grid="⌘", eye="◉", image="▧", sliders="", gear="✿"}
+        local glyphs = {grid="⌘", eye="◉", image="▧", sliders="", gear="✿", ["map-pin"]="⚑"}
         local glyph = text(tabButton, glyphs[icon] or icon or "•", icon == "grid" and 24 or 21, COLORS.muted, true)
         glyph.Position = UDim2.fromOffset(17,8); glyph.Size = UDim2.fromOffset(33,41); glyph.TextXAlignment = Enum.TextXAlignment.Center
 
@@ -632,7 +632,7 @@ function Zenthra:CreateWindow(options)
 end
 
 
--- ── TELEPORT MENU ONLY ────────────────────────────────────────────────────────
+-- ── TELEPORT MENU: เดินไปประตูเริ่มเกม ───────────────────────────────────────
 local PathfindingService = game:GetService("PathfindingService")
 
 local window = Zenthra:CreateWindow({
@@ -649,96 +649,232 @@ local teleportSection = teleportTab:AddSection({
     Enabled = true,
 })
 
+-- โฟลเดอร์ล็อบบี้ของแต่ละโหมด (อ้างอิงจากไฟล์ dump)
+local AREAS = {
+    {Name = "ใกล้ที่สุด (ทั้งหมด)", Paths = {
+        {"_CHALLENGES", "Challenges"}, {"_CHALLENGES", "DailyChallenge"},
+        {"_EVENT_CHALLENGES", "Lobbies"}, {"_DUNGEONS", "Lobbies"},
+    }},
+    {Name = "ชาเลนจ์", Paths = {{"_CHALLENGES", "Challenges"}}},
+    {Name = "เดลี่ชาเลนจ์", Paths = {{"_CHALLENGES", "DailyChallenge"}}},
+    {Name = "อีเวนต์", Paths = {{"_EVENT_CHALLENGES", "Lobbies"}}},
+    {Name = "ดันเจี้ยน", Paths = {{"_DUNGEONS", "Lobbies"}}},
+}
+local areaNames = {}
+for _, area in ipairs(AREAS) do table.insert(areaNames, area.Name) end
+local selectedArea = AREAS[1]
+
+local IDLE_TEXT = "เดินไปประตูเริ่มเกม"
 local walking = false
+local runId = 0
+local walkButton
 
-local function getNearestEntrance()
-    local challenges = workspace:FindFirstChild("_CHALLENGES")
-    challenges = challenges and challenges:FindFirstChild("Challenges")
-    if not challenges then
-        return nil
+local function setText(value)
+    if walkButton and walkButton.Parent then walkButton.Text = value end
+end
+
+local function flash(value)
+    setText(value)
+    local id = runId
+    task.delay(2.5, function()
+        if not walking and runId == id then setText(IDLE_TEXT) end
+    end)
+end
+
+local function findFolder(path)
+    local node = workspace
+    for _, name in ipairs(path) do
+        node = node and node:FindFirstChild(name)
     end
+    return node
+end
 
-    local character = player.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not root then
-        return nil
-    end
+local function isTrue(lobby, name)
+    local value = lobby:FindFirstChild(name)
+    return value ~= nil and value:IsA("BoolValue") and value.Value == true
+end
 
-    local nearest, nearestDistance
-    for _, challenge in ipairs(challenges:GetChildren()) do
-        local teleportPart = challenge:FindFirstChild("Teleport", true)
-        if teleportPart and teleportPart:IsA("BasePart") then
-            local distance = (root.Position - teleportPart.Position).Magnitude
-            if not nearestDistance or distance < nearestDistance then
-                nearest = teleportPart
-                nearestDistance = distance
+-- คืนค่า: door, ว่างหรือไม่ (ไม่ล็อก/ไม่กำลังเทเลพอร์ต)
+local function findNearestDoor(root)
+    local bestFree, bestFreeDist, bestAny, bestAnyDist
+    for _, path in ipairs(selectedArea.Paths) do
+        local folder = findFolder(path)
+        if folder then
+            for _, lobby in ipairs(folder:GetChildren()) do
+                -- Door คือ part ที่มี TouchInterest (ชนแล้วเริ่มเกม) / ถ้าไม่มีใช้ Teleport แทน
+                local door = lobby:FindFirstChild("Door")
+                if not (door and door:IsA("BasePart")) then door = lobby:FindFirstChild("Teleport") end
+                if door and door:IsA("BasePart") then
+                    local distance = (root.Position - door.Position).Magnitude
+                    if not bestAnyDist or distance < bestAnyDist then
+                        bestAny, bestAnyDist = door, distance
+                    end
+                    if not isTrue(lobby, "Locked") and not isTrue(lobby, "Teleporting") then
+                        if not bestFreeDist or distance < bestFreeDist then
+                            bestFree, bestFreeDist = door, distance
+                        end
+                    end
+                end
             end
         end
     end
-    return nearest
+    if bestFree then return bestFree, true end
+    return bestAny, false
 end
 
-teleportSection:AddButton({
-    Name = "เดินไปประตูเริ่มเกม",
+-- จุดหน้าประตูที่ลองหาเส้นทาง (ฝั่งที่มีป้ายชื่อแมพมาก่อน แล้วเรียงตามความใกล้)
+local function getApproachPoints(door, root)
+    local size, cf = door.Size, door.CFrame
+    local floorY = door.Position.Y - size.Y / 2 + 3
+    local function point(worldDir, fullExtent)
+        local p = door.Position + worldDir * (fullExtent / 2 + 4)
+        return Vector3.new(p.X, floorY, p.Z)
+    end
+
+    local points, first = {}, nil
+    local gui = door:FindFirstChildOfClass("SurfaceGui")
+    if gui then
+        local n = Vector3.FromNormalId(gui.Face)
+        if math.abs(n.Y) < 0.5 then
+            first = point(cf:VectorToWorldSpace(n), math.abs(n.X) * size.X + math.abs(n.Z) * size.Z)
+        end
+    end
+    for _, n in ipairs({Vector3.new(0,0,-1), Vector3.new(0,0,1), Vector3.new(1,0,0), Vector3.new(-1,0,0)}) do
+        table.insert(points, point(cf:VectorToWorldSpace(n), math.abs(n.X) * size.X + math.abs(n.Z) * size.Z))
+    end
+    table.sort(points, function(a, b)
+        return (a - root.Position).Magnitude < (b - root.Position).Magnitude
+    end)
+    if first then table.insert(points, 1, first) end
+    return points
+end
+
+local function computePath(startPos, goalPos)
+    local path = PathfindingService:CreatePath({
+        AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true,
+    })
+    local ok = pcall(function() path:ComputeAsync(startPos, goalPos) end)
+    if ok and path.Status == Enum.PathStatus.Success then return path end
+    return nil
+end
+
+-- คืนค่า "touched" (ชนประตูแล้ว) | "near" (ถึงบริเวณประตู) | "fail"
+local function walkToDoor(door, id)
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root or humanoid.Health <= 0 then return "fail" end
+
+    local touched = false
+    local touchConn = door.Touched:Connect(function(hit)
+        if hit:IsDescendantOf(character) then touched = true end
+    end)
+
+    local function active()
+        return runId == id and character.Parent ~= nil and humanoid.Health > 0 and door.Parent ~= nil
+    end
+
+    local function moveTo(position, timeout)
+        local done, reached = false, false
+        local conn = humanoid.MoveToFinished:Connect(function(r) done, reached = true, r end)
+        humanoid:MoveTo(position)
+        local elapsed, still = 0, 0
+        while not done and not touched and active() and elapsed < timeout do
+            elapsed += task.wait(0.1)
+            if root.AssemblyLinearVelocity.Magnitude < 1 then
+                still += 0.1
+                if still > 0.8 then humanoid.Jump = true; still = 0 end
+            else
+                still = 0
+            end
+        end
+        conn:Disconnect()
+        return reached or touched
+    end
+
+    local function findPath()
+        for index, point in ipairs(getApproachPoints(door, root)) do
+            if index > 5 or not active() then break end
+            local path = computePath(root.Position, point)
+            if path then return path end
+        end
+        return nil
+    end
+
+    local foundPath = false
+    for _ = 1, 3 do
+        if not active() or touched then break end
+        local path = findPath()
+        if not path then break end
+        foundPath = true
+
+        local completed = true
+        for _, waypoint in ipairs(path:GetWaypoints()) do
+            if not active() or touched then break end
+            if waypoint.Action == Enum.PathWaypointAction.Jump then humanoid.Jump = true end
+            if not moveTo(waypoint.Position, 5) then completed = false; break end
+        end
+        if completed then break end -- ถ้าติด จะคำนวณเส้นทางใหม่จากตำแหน่งปัจจุบัน
+    end
+
+    -- ก้าวสุดท้าย: เดินชนตัวประตูเพื่อเริ่มเกม (ถ้าหา path ไม่ได้ ให้เดินตรงๆ นานขึ้น)
+    if active() and not touched then
+        moveTo(door.Position, foundPath and 4 or 20)
+    end
+
+    touchConn:Disconnect()
+    if touched then return "touched" end
+    local flatDistance = Vector3.new(root.Position.X - door.Position.X, 0, root.Position.Z - door.Position.Z).Magnitude
+    if flatDistance <= math.max(door.Size.X, door.Size.Z) / 2 + 6 then return "near" end
+    return "fail"
+end
+
+teleportSection:AddDropdown({
+    Name = "โหมดประตู",
+    Options = areaNames,
+    Callback = function(option)
+        for _, area in ipairs(AREAS) do
+            if area.Name == option then selectedArea = area break end
+        end
+    end,
+})
+
+walkButton = teleportSection:AddButton({
+    Name = IDLE_TEXT,
     Callback = function()
+        -- กดซ้ำระหว่างเดิน = หยุด
         if walking then
+            runId += 1
             walking = false
+            flash("หยุดเดินแล้ว")
             return
         end
 
-        task.spawn(function()
-            walking = true
-            local character = player.Character or player.CharacterAdded:Wait()
-            local humanoid = character:FindFirstChildOfClass("Humanoid")
-            local root = character:FindFirstChild("HumanoidRootPart")
-            local target = getNearestEntrance()
+        local character = player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root then flash("ไม่พบตัวละคร") return end
 
-            if not humanoid or not root then
-                warn("[Zenthra] ไม่พบตัวละคร")
-                walking = false
-                return
-            end
-            if not target then
-                warn("[Zenthra] ไม่พบประตูเริ่มเกม")
-                walking = false
-                return
-            end
+        local door, free = findNearestDoor(root)
+        if not door then flash("ไม่พบประตูเริ่มเกม") return end
 
-            local path = PathfindingService:CreatePath({
-                AgentRadius = 2,
-                AgentHeight = 5,
-                AgentCanJump = true,
-                AgentCanClimb = true,
-            })
+        runId += 1
+        local id = runId
+        walking = true
+        setText("⏹ หยุดเดิน")
 
-            local destination = target.Position - target.CFrame.LookVector * 4
-            local ok, err = pcall(function()
-                path:ComputeAsync(root.Position, destination)
-            end)
+        local ok, result = pcall(walkToDoor, door, id)
+        if runId ~= id then return end -- ถูกยกเลิก/เริ่มรอบใหม่แล้ว
+        walking = false
 
-            if not ok or path.Status ~= Enum.PathStatus.Success then
-                warn("[Zenthra] ไม่สามารถหาเส้นทางได้", err or path.Status.Name)
-                walking = false
-                return
-            end
-
-            for _, waypoint in ipairs(path:GetWaypoints()) do
-                if not walking or not character.Parent or not target.Parent then
-                    break
-                end
-
-                if waypoint.Action == Enum.PathWaypointAction.Jump then
-                    humanoid.Jump = true
-                end
-
-                humanoid:MoveTo(waypoint.Position)
-                local reached = humanoid.MoveToFinished:Wait()
-                if not reached then
-                    break
-                end
-            end
-
-            walking = false
-        end)
+        if not ok then
+            warn("[Zenthra]", result)
+            flash("เกิดข้อผิดพลาด")
+        elseif result == "touched" then
+            flash(free and "ถึงประตูแล้ว ✓" or "ถึงประตูแล้ว ✓ (ห้องถูกล็อก)")
+        elseif result == "near" then
+            flash("ถึงบริเวณประตูแล้ว")
+        else
+            flash("เดินไปไม่ถึงประตู")
+        end
     end,
 })
