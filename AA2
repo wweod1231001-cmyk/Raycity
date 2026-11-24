@@ -1,0 +1,195 @@
+-- ═══════════ AUTO JOIN ADDON ═══════════
+-- วิธีใช้: ลบบรรทัดท้ายไฟล์เดิม  window:AddTab("หน้าหลัก", "grid")
+-- แล้ววางโค้ดทั้งหมดนี้แทน
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CONFIG = {
+    -- ประตูตัวเลือกด่านในโลบบี้: Workspace._teleports.play
+    DoorName = "play",
+
+    -- ⚠️ ต้องกรอกเอง: Remote ที่ใช้ตอนกดปุ่ม Select (จับได้จากปุ่ม "จับ Remote" ในแท็บ)
+    -- ตัวอย่าง: ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SelectStage")
+    SelectRemote = nil,
+
+    -- ⚠️ ต้องแก้ให้ตรงกับที่จับได้: คืนค่า args ที่ส่งไปกับ Remote
+    -- world = "Planet Greenie" / "Walled City"
+    -- act   = 1..6 หรือ "Infinite"
+    -- friendsOnly = true/false
+    BuildArgs = function(world, act, friendsOnly)
+        return { world, act, friendsOnly }
+    end,
+
+    WaitAfterDoor = 2,      -- วินาทีรอหลังเข้าประตู ก่อนยิง Remote
+    WaitMapLoad = 25,       -- วินาทีสูงสุดที่รอให้ออกจากโลบบี้
+}
+
+local WORLD_ORDER = { "Planet Greenie", "Walled City" }
+
+local state = {
+    worlds = { ["Planet Greenie"] = true, ["Walled City"] = true },
+    acts = { [1]=true, [2]=true, [3]=true, [4]=true, [5]=true, [6]=true },
+    infinite = true,
+    friends = false,
+    running = false,
+    index = 1,
+}
+
+local function isLobby()
+    local cfg = workspace:FindFirstChild("_MAP_CONFIG")
+    local value = cfg and cfg:FindFirstChild("IsLobby")
+    return value ~= nil and value.Value == true
+end
+
+local function buildQueue()
+    local queue = {}
+    for _, world in ipairs(WORLD_ORDER) do
+        if state.worlds[world] then
+            for act = 1, 6 do
+                if state.acts[act] then table.insert(queue, { world = world, act = act }) end
+            end
+            if state.infinite then table.insert(queue, { world = world, act = "Infinite" }) end
+        end
+    end
+    return queue
+end
+
+local function enterDoor()
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local folder = workspace:FindFirstChild("_teleports")
+    local door = folder and folder:FindFirstChild(CONFIG.DoorName)
+    if not (root and door) then return false end
+    if firetouchinterest then
+        pcall(function()
+            firetouchinterest(root, door, 0)
+            firetouchinterest(root, door, 1)
+        end)
+    end
+    root.CFrame = door.CFrame + Vector3.new(0, 3, 0)
+    return true
+end
+
+local function selectStage(entry)
+    local remote = CONFIG.SelectRemote
+    if not remote then
+        warn("[AutoJoin] ยังไม่ได้ตั้ง CONFIG.SelectRemote (กดปุ่ม 'จับ Remote' แล้วเลือกด่านเองหนึ่งครั้ง)")
+        return false
+    end
+    local args = CONFIG.BuildArgs(entry.world, entry.act, state.friends)
+    local ok, err = pcall(function()
+        if remote:IsA("RemoteFunction") then
+            remote:InvokeServer(table.unpack(args))
+        else
+            remote:FireServer(table.unpack(args))
+        end
+    end)
+    if not ok then warn("[AutoJoin] ยิง Remote ไม่สำเร็จ:", err) end
+    return ok
+end
+
+local runToken = 0
+local autoToggle
+
+local function runLoop()
+    runToken += 1
+    local token = runToken
+    task.spawn(function()
+        local queue = buildQueue()
+        if #queue == 0 then
+            warn("[AutoJoin] ยังไม่ได้เลือกด่าน")
+            state.running = false
+            if autoToggle then autoToggle.Set(false, true) end
+            return
+        end
+        state.index = 1
+        while state.running and token == runToken and state.index <= #queue do
+            if isLobby() then
+                local entry = queue[state.index]
+                print(("[AutoJoin] %d/%d → %s | %s"):format(state.index, #queue, entry.world, tostring(entry.act)))
+                enterDoor()
+                task.wait(CONFIG.WaitAfterDoor)
+                if selectStage(entry) then
+                    state.index += 1
+                    local waited = 0
+                    while isLobby() and waited < CONFIG.WaitMapLoad and state.running do
+                        task.wait(1); waited += 1
+                    end
+                    -- รอจนกลับมาโลบบี้อีกครั้ง (จบด่าน)
+                    while not isLobby() and state.running and token == runToken do task.wait(2) end
+                else
+                    task.wait(3)
+                end
+            else
+                task.wait(2)
+            end
+        end
+        if token == runToken then
+            print("[AutoJoin] ครบคิวแล้ว")
+            state.running = false
+            if autoToggle then autoToggle.Set(false, true) end
+        end
+    end)
+end
+
+-- ตัวจับ Remote (ใช้ครั้งเดียว เพื่อดูว่าเกมใช้ Remote/args อะไรตอนกด Select)
+local logging = false
+local hooked = false
+local function startLogger()
+    if not (hookmetamethod and getnamecallmethod and newcclosure) then
+        warn("[AutoJoin] executor ไม่รองรับ hookmetamethod")
+        return
+    end
+    logging = true
+    if hooked then return end
+    hooked = true
+    local old
+    old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+        local method = getnamecallmethod()
+        if logging and (method == "FireServer" or method == "InvokeServer") then
+            local parts = {}
+            for _, v in ipairs({ ... }) do table.insert(parts, tostring(v)) end
+            print(("[Remote] %s:%s(%s)"):format(self:GetFullName(), method, table.concat(parts, ", ")))
+        end
+        return old(self, ...)
+    end))
+end
+
+-- ═══════════ UI ═══════════
+local tab = window:AddTab("ออโต้เข้าด่าน", "map-pin")
+
+local worldSection = tab:AddSection({ Title = "เลือกโลก", Description = "Planet Greenie / Walled City", Column = "Left" })
+for _, world in ipairs(WORLD_ORDER) do
+    worldSection:AddToggle({ Name = world, Default = true, Callback = function(v) state.worlds[world] = v end })
+end
+
+local actSection = tab:AddSection({ Title = "เลือก Act", Description = "Act 1-6 แล้วตามด้วย Infinite", Column = "Right" })
+for act = 1, 6 do
+    actSection:AddToggle({ Name = "Act " .. act, Default = true, Callback = function(v) state.acts[act] = v end })
+end
+actSection:AddToggle({ Name = "Infinite", Default = true, Callback = function(v) state.infinite = v end })
+
+local runSection = tab:AddSection({ Title = "ควบคุม", Description = "เริ่ม/หยุด และตั้งค่าเพิ่มเติม", Column = "Left" })
+runSection:AddToggle({ Name = "Friends Only", Default = false, Callback = function(v) state.friends = v end })
+autoToggle = runSection:AddToggle({
+    Name = "เริ่มออโต้เข้าด่าน",
+    Default = false,
+    Callback = function(v)
+        state.running = v
+        if v then runLoop() else runToken += 1 end
+    end,
+})
+runSection:AddButton({ Name = "เข้าประตูตอนนี้ (ทดสอบ)", Callback = enterDoor })
+runSection:AddButton({
+    Name = "จับ Remote (เปิด/ปิด)",
+    Callback = function()
+        if logging then logging = false; print("[AutoJoin] หยุดจับ Remote")
+        else startLogger(); print("[AutoJoin] กำลังจับ Remote — ไปกดเลือกด่านเองแล้วดู Console") end
+    end,
+})
+runSection:AddButton({
+    Name = "แสดงคิวทั้งหมด",
+    Callback = function()
+        for i, e in ipairs(buildQueue()) do print(i, e.world, e.act) end
+    end,
+})
