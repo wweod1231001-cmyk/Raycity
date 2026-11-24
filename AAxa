@@ -1,7 +1,6 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -526,18 +525,6 @@ function Zenthra:CreateWindow(options)
     screen.Destroying:Connect(function() if blur and blur.Parent then blur:Destroy() end end)
     return window
 end
-
--- ══════════════ UI ONLY: ไม่มีระบบออโต้หรือฟังก์ชันเกม ══════════════
-
-local window = Zenthra:CreateWindow({
-    Title = "Zenthra UI",
-    Blur = 0,
-    ToggleKey = Enum.KeyCode.RightShift,
-})
-
--- แท็บเปล่าสำหรับนำไปเพิ่ม UI ภายหลัง
-window:AddTab("หน้าหลัก", "grid")
-
 
 -- ══════════════ AUTO DOOR SELECTOR ══════════════
 local GuiService = game:GetService("GuiService")
