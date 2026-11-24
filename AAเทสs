@@ -527,8 +527,7 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
--- ══════════════ AUTO PLAY: เล่น → Regular Stages → เดินเข้าประตู ══════════════
-local PathfindingService = game:GetService("PathfindingService")
+-- ══════════════ AUTO PLAY: เล่น → Regular Stages → วาปเข้าประตู ══════════════
 local GuiService = game:GetService("GuiService")
 local okVim, VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end)
 if not okVim then VirtualInputManager = nil end
@@ -537,7 +536,7 @@ local window = Zenthra:CreateWindow({Title = "Zenthra UI", Blur = 0, ToggleKey =
 local tab = window:AddTab("ออโต้เล่น", "map-pin")
 local section = tab:AddSection({
     Column = "Left", Title = "Regular Stages",
-    Description = "เล่น → ขั้นตอนปกติ → เดินเข้าประตู", Enabled = true,
+    Description = "เล่น → ขั้นตอนปกติ → วาปเข้าประตู", Enabled = true,
 })
 
 local SPECIAL_FOLDERS = {"_CHALLENGES", "_EVENT_CHALLENGES", "_DUNGEONS"}
@@ -620,7 +619,7 @@ local function press(gui, attempt)
     pcall(mouseClick, button)
 end
 
-local IDLE_TEXT = "เล่น → Regular Stages → เข้าประตู"
+local IDLE_TEXT = "เล่น → Regular Stages → วาปเข้าประตู"
 local walking = false
 local runId = 0
 local runButton
@@ -654,7 +653,7 @@ local function findNearestDoor(root)
     for _, v in ipairs(workspace:GetDescendants()) do
         if v.Name == "Locked" and v:IsA("BoolValue") then
             local lobby = v.Parent
-            if lobby and (includeSpecial or not inSpecialFolder(lobby)) then
+            if lobby and not inSpecialFolder(lobby) then
                 local door = lobby:FindFirstChild("Door")
                 if not (door and door:IsA("BasePart")) then door = lobby:FindFirstChild("Teleport") end
                 if door and door:IsA("BasePart") then
@@ -675,88 +674,52 @@ local function findNearestDoor(root)
     return bestAny
 end
 
-local function getApproachPoints(door, root)
-    local size, cf = door.Size, door.CFrame
-    local floorY = door.Position.Y - size.Y / 2 + 3
-    local function point(worldDir, fullExtent)
-        local p = door.Position + worldDir * (fullExtent / 2 + 4)
-        return Vector3.new(p.X, floorY, p.Z)
-    end
-    local points, first = {}, nil
-    local gui = door:FindFirstChildOfClass("SurfaceGui")
-    if gui then
-        local n = Vector3.FromNormalId(gui.Face)
-        if math.abs(n.Y) < 0.5 then
-            first = point(cf:VectorToWorldSpace(n), math.abs(n.X) * size.X + math.abs(n.Z) * size.Z)
-        end
-    end
-    for _, n in ipairs({Vector3.new(0,0,-1), Vector3.new(0,0,1), Vector3.new(1,0,0), Vector3.new(-1,0,0)}) do
-        table.insert(points, point(cf:VectorToWorldSpace(n), math.abs(n.X) * size.X + math.abs(n.Z) * size.Z))
-    end
-    table.sort(points, function(a, b)
-        return (a - root.Position).Magnitude < (b - root.Position).Magnitude
-    end)
-    if first then table.insert(points, 1, first) end
-    return points
-end
-
-local function computePath(startPos, goalPos)
-    local path = PathfindingService:CreatePath({
-        AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true,
-    })
-    local ok = pcall(function() path:ComputeAsync(startPos, goalPos) end)
-    if ok and path.Status == Enum.PathStatus.Success then return path end
-    return nil
-end
-
-local function walkToDoor(door, id)
+-- วาปไปยังประตู Regular Stages ที่เลือก แล้วลองแตะประตูเพื่อให้เกมรับการเข้า
+local function teleportToDoor(door, id)
     local character = player.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not humanoid or not root or humanoid.Health <= 0 then return "fail" end
-    if not door or not door.Parent then return "fail" end
-
-    local touched = false
-    local touchConn = door.Touched:Connect(function(hit)
-        if hit:IsDescendantOf(character) then touched = true end
-    end)
-
-    local function active()
-        return runId == id and character.Parent ~= nil
-            and humanoid.Health > 0 and door.Parent ~= nil
-    end
-
-    -- วาปไปยังจุดหน้าประตูก่อน แล้วขยับเข้าไปแตะประตู
-    local approachPoints = getApproachPoints(door, root)
-    local target = approachPoints[1]
-    if not target then
-        target = door.Position + Vector3.new(0, door.Size.Y / 2 + 2, 0)
-    end
-
-    if not active() then
-        touchConn:Disconnect()
+    if not humanoid or not root or humanoid.Health <= 0 or not door or not door.Parent then
         return "fail"
     end
 
-    root.AssemblyLinearVelocity = Vector3.zero
-    root.AssemblyAngularVelocity = Vector3.zero
-    root.CFrame = CFrame.lookAt(target, door.Position)
-    task.wait(0.15)
+    local touched = false
+    local touchConn = door.Touched:Connect(function(hit)
+        if hit and hit:IsDescendantOf(character) then touched = true end
+    end)
 
-    if active() and not touched then
-        -- วาปเข้าใกล้ตัวประตูเพื่อให้ตัวละครสัมผัสประตู
-        local touchPosition = door.Position + Vector3.new(0, math.max(2, door.Size.Y / 2), 0)
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-        root.CFrame = CFrame.lookAt(touchPosition, door.Position)
-        task.wait(0.5)
+    -- วางตัวละครไว้ด้านหน้าประตู ไม่วาปเข้าไปกลางชิ้นส่วน
+    local offset = math.max(door.Size.Z, 3) / 2 + 1.5
+    local target = door.CFrame * CFrame.new(0, 0, -offset)
+    local safePosition = Vector3.new(target.Position.X, target.Position.Y + 2.5, target.Position.Z)
+
+    if runId ~= id or not door.Parent then
+        touchConn:Disconnect()
+        return "cancel"
     end
 
+    character:PivotTo(CFrame.new(safePosition, safePosition + door.CFrame.LookVector))
+    root.AssemblyLinearVelocity = Vector3.zero
+    task.wait(0.2)
+
+    -- firetouchinterest ใช้ได้เฉพาะ executor บางตัว; ถ้าไม่มีจะรอการสัมผัสจริง
+    if not touched and typeof(firetouchinterest) == "function" then
+        pcall(firetouchinterest, root, door, 0)
+        task.wait(0.1)
+        pcall(firetouchinterest, root, door, 1)
+    end
+
+    local started = os.clock()
+    while runId == id and os.clock() - started < 2 and not touched do
+        task.wait(0.1)
+    end
     touchConn:Disconnect()
+    if runId ~= id then return "cancel" end
     if touched then return "touched" end
 
-    local flat = Vector3.new(root.Position.X - door.Position.X, 0, root.Position.Z - door.Position.Z).Magnitude
-    if flat <= math.max(door.Size.X, door.Size.Z) / 2 + 6 then return "near" end
+    -- حتى لو Touched لم يطلق محلياً، الشخصية وصلت للبوابة المطلوبة
+    local distance = (root.Position - door.Position).Magnitude
+    if distance <= math.max(door.Size.Magnitude / 2, 8) then return "near" end
     return "fail"
 end
 
@@ -796,28 +759,28 @@ local function run(id)
     local root = character and character:FindFirstChild("HumanoidRootPart")
     if not root then return "fail", "ไม่พบตัวละคร" end
 
-    local door = findNearestDoor(root)
-    if not door then
-        setText("กำลังกด เล่น...")
-        local ok, why = openRegularStages(id)
-        if runId ~= id then return "cancel" end
-        if not ok then return "fail", why end
+    -- ต้องเปิดเมนูและเลือก Regular Stages ทุกครั้ง ห้ามใช้ประตูที่เจอก่อนเปิดเมนู
+    setText("กำลังกด เล่น → Regular Stages...")
+    local ok, why = openRegularStages(id)
+    if runId ~= id then return "cancel" end
+    if not ok then return "fail", why end
 
-        setText("รอโหลดประตูแมพ...")
-        local t0 = os.clock()
-        while runId == id and os.clock() - t0 < 20 and not door do
-            task.wait(0.5)
-            character = player.Character
-            root = character and character:FindFirstChild("HumanoidRootPart")
-            if root then door = findNearestDoor(root) end
-        end
-        if runId ~= id then return "cancel" end
-        if not door then return "fail", "ไม่พบประตูเลือกแมพ" end
-        task.wait(0.5)
+    setText("รอประตู Regular Stages...")
+    local door, t0 = nil, os.clock()
+    while runId == id and os.clock() - t0 < 25 do
+        character = player.Character
+        root = character and character:FindFirstChild("HumanoidRootPart")
+        if root then door = findNearestDoor(root) end
+        if door then break end
+        task.wait(0.35)
     end
+    if runId ~= id then return "cancel" end
+    if not door then return "fail", "ไม่พบประตู Regular Stages (ไม่เลือกประตูโหมดอื่น)" end
 
-    setText("⏹ วาปเข้าประตู (กดเพื่อหยุด)")
-    return walkToDoor(door, id)
+    -- ตรวจซ้ำว่าไม่ได้อยู่ในโฟลเดอร์ Challenge / Event / Dungeon
+    if inSpecialFolder(door) then return "fail", "ประตูนี้ไม่ใช่ Regular Stages" end
+    setText("⏹ วาปเข้าประตู Regular Stages...")
+    return teleportToDoor(door, id)
 end
 
 runButton = section:AddButton({
@@ -854,9 +817,9 @@ runButton = section:AddButton({
 })
 
 section:AddToggle({
-    Name = "รวมประตู Challenge/Event/Dungeon",
-    Default = false,
-    Callback = function(value) includeSpecial = value end,
+    Name = "โหมด Regular Stages เท่านั้น (ล็อกไว้)",
+    Default = true,
+    Callback = function() end,
 })
 
 section:AddButton({
