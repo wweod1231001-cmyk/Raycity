@@ -540,7 +540,28 @@ local section = tab:AddSection({
 })
 
 local SPECIAL_FOLDERS = {"_CHALLENGES", "_EVENT_CHALLENGES", "_DUNGEONS"}
-local includeSpecial = false
+local selectedMap = "Planet Greenie"
+
+local function normalizedName(value)
+    return string.lower((tostring(value or ""):gsub("[^%w]", "")))
+end
+
+-- ตรวจชื่อแมพจากล็อบบี้และโมเดล/โฟลเดอร์แม่
+local function belongsToSelectedMap(lobby)
+    local wanted = normalizedName(selectedMap)
+    local node = lobby
+    while node and node ~= workspace do
+        if normalizedName(node.Name) == wanted then return true end
+        node = node.Parent
+    end
+    -- รองรับเกมที่เก็บชื่อแมพไว้ใน StringValue ภายในล็อบบี้
+    for _, child in ipairs(lobby:GetDescendants()) do
+        if child:IsA("StringValue") and normalizedName(child.Value) == wanted then
+            return true
+        end
+    end
+    return false
+end
 
 local function norm(s)
     s = tostring(s or "")
@@ -619,7 +640,7 @@ local function press(gui, attempt)
     pcall(mouseClick, button)
 end
 
-local IDLE_TEXT = "เล่น → Regular Stages → วาปเข้าประตู"
+local IDLE_TEXT = "เล่น → Regular Stages → วาปเข้าแมพที่เลือก"
 local walking = false
 local runId = 0
 local runButton
@@ -653,9 +674,11 @@ local function findNearestDoor(root)
     for _, v in ipairs(workspace:GetDescendants()) do
         if v.Name == "Locked" and v:IsA("BoolValue") then
             local lobby = v.Parent
-            if lobby and not inSpecialFolder(lobby) then
+            if lobby and not inSpecialFolder(lobby) and belongsToSelectedMap(lobby) then
                 local door = lobby:FindFirstChild("Door")
-                if not (door and door:IsA("BasePart")) then door = lobby:FindFirstChild("Teleport") end
+                if not (door and door:IsA("BasePart")) then
+                    door = lobby:FindFirstChild("Teleport")
+                end
                 if door and door:IsA("BasePart") then
                     local distance = (root.Position - door.Position).Magnitude
                     if not bestAnyDist or distance < bestAnyDist then
@@ -670,8 +693,7 @@ local function findNearestDoor(root)
             end
         end
     end
-    if bestFree then return bestFree end
-    return bestAny
+    return bestFree or bestAny
 end
 
 -- วาปไปยังประตู Regular Stages ที่เลือก แล้วลองแตะประตูเพื่อให้เกมรับการเข้า
@@ -746,6 +768,20 @@ local function openRegularStages(id)
         if not target then return "ไม่พบเมนู Regular Stages" end
         task.wait(0.25)
         press(target, 1)
+
+        -- หลังเข้า Regular Stages ให้เลือกการ์ดแมพตามตัวเลือกใน Zenthra
+        local mapCard
+        local mapWaitStart = os.clock()
+        while runId == id and os.clock() - mapWaitStart < 8 and not mapCard do
+            mapCard = findGui(function(label)
+                return normalizedName(label) == normalizedName(selectedMap)
+            end)
+            if not mapCard then task.wait(0.2) end
+        end
+        if runId ~= id then return "ยกเลิก" end
+        if not mapCard then return "ไม่พบตัวเลือกแมพ " .. selectedMap end
+        press(mapCard, 1)
+        task.wait(0.35)
         return nil
     end)
     window.Screen.Enabled = true
@@ -775,11 +811,11 @@ local function run(id)
         task.wait(0.35)
     end
     if runId ~= id then return "cancel" end
-    if not door then return "fail", "ไม่พบประตู Regular Stages (ไม่เลือกประตูโหมดอื่น)" end
+    if not door then return "fail", "ไม่พบประตูแมพ " .. selectedMap .. " ใน Regular Stages" end
 
     -- ตรวจซ้ำว่าไม่ได้อยู่ในโฟลเดอร์ Challenge / Event / Dungeon
     if inSpecialFolder(door) then return "fail", "ประตูนี้ไม่ใช่ Regular Stages" end
-    setText("⏹ วาปเข้าประตู Regular Stages...")
+    setText("⏹ วาปเข้า " .. selectedMap .. "...")
     return teleportToDoor(door, id)
 end
 
@@ -816,10 +852,37 @@ runButton = section:AddButton({
     end,
 })
 
-section:AddToggle({
-    Name = "โหมด Regular Stages เท่านั้น (ล็อกไว้)",
-    Default = true,
-    Callback = function() end,
+-- ตัวเลือกแมพ: อนุญาตเฉพาะ Planet Greenie และ Walled City
+local planetButton
+local cityButton
+
+local function refreshMapButtons()
+    if planetButton then
+        planetButton.Text = (selectedMap == "Planet Greenie" and "✓ " or "") .. "Planet Greenie"
+    end
+    if cityButton then
+        cityButton.Text = (selectedMap == "Walled City" and "✓ " or "") .. "Walled City"
+    end
+end
+
+planetButton = section:AddButton({
+    Name = "✓ Planet Greenie",
+    Callback = function()
+        if walking then flash("หยุดการทำงานก่อนเปลี่ยนแมพ"); return end
+        selectedMap = "Planet Greenie"
+        refreshMapButtons()
+        flash("เลือกแมพ Planet Greenie แล้ว")
+    end,
+})
+
+cityButton = section:AddButton({
+    Name = "Walled City",
+    Callback = function()
+        if walking then flash("หยุดการทำงานก่อนเปลี่ยนแมพ"); return end
+        selectedMap = "Walled City"
+        refreshMapButtons()
+        flash("เลือกแมพ Walled City แล้ว")
+    end,
 })
 
 section:AddButton({
