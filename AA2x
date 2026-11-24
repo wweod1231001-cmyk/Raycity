@@ -1,0 +1,803 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+
+if not game:IsLoaded() then game.Loaded:Wait() end
+local player = Players.LocalPlayer
+while not player do
+    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    player = Players.LocalPlayer
+end
+local playerGui = player:WaitForChild("PlayerGui")
+if playerGui:FindFirstChild("ZenthraUI") then playerGui.ZenthraUI:Destroy() end
+if Lighting:FindFirstChild("ZenthraUIBlur") then Lighting.ZenthraUIBlur:Destroy() end
+
+local COLORS = {
+    black = Color3.fromRGB(0, 0, 0),
+    card = Color3.fromRGB(4, 4, 5),
+    selected = Color3.fromRGB(37, 37, 39),
+    control = Color3.fromRGB(27, 26, 32),
+    controlHover = Color3.fromRGB(34, 33, 40),
+    border = Color3.fromRGB(79, 78, 83),
+    divider = Color3.fromRGB(62, 61, 65),
+    white = Color3.fromRGB(235, 234, 241),
+    text = Color3.fromRGB(211, 209, 218),
+    dim = Color3.fromRGB(139, 136, 147),
+    muted = Color3.fromRGB(87, 85, 94),
+    switchOff = Color3.fromRGB(43, 42, 51),
+    switchKnob = Color3.fromRGB(117, 115, 128),
+    track = Color3.fromRGB(53, 52, 60),
+}
+
+local EASE = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local FAST = TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local DROP = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local PAGE = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local MINIMIZE = TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+
+local function create(className, properties, parent)
+    local object = Instance.new(className)
+    for key, value in pairs(properties or {}) do object[key] = value end
+    object.Parent = parent
+    return object
+end
+
+local function round(object, pixels)
+    return create("UICorner", {CornerRadius = UDim.new(0, pixels)}, object)
+end
+
+local function outline(object, color, thickness, transparency)
+    return create("UIStroke", {
+        Color = color or COLORS.border,
+        Thickness = thickness or 1,
+        Transparency = transparency or 0,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, object)
+end
+
+local function padding(object, left, right, top, bottom)
+    return create("UIPadding", {
+        PaddingLeft = UDim.new(0, left or 0), PaddingRight = UDim.new(0, right or 0),
+        PaddingTop = UDim.new(0, top or 0), PaddingBottom = UDim.new(0, bottom or 0),
+    }, object)
+end
+
+local function text(parent, value, size, color, bold)
+    return create("TextLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium,
+        Text = value or "", TextSize = size or 15,
+        TextColor3 = color or COLORS.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    }, parent)
+end
+
+local function tween(object, info, properties)
+    local animation = TweenService:Create(object, info or EASE, properties)
+    animation:Play()
+    return animation
+end
+
+local function addHover(button, normal, hover)
+    button.MouseEnter:Connect(function() tween(button, FAST, {BackgroundColor3 = hover}) end)
+    button.MouseLeave:Connect(function() tween(button, FAST, {BackgroundColor3 = normal}) end)
+end
+
+local function makeLogo(parent, position)
+    local logo = create("Frame", {Position = position, Size = UDim2.fromOffset(34, 34), BackgroundTransparency = 1}, parent)
+    local function line(x, y, w, h)
+        create("Frame", {Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = COLORS.white, BorderSizePixel = 0}, logo)
+    end
+    line(0,0,10,2); line(0,0,2,10); line(24,0,10,2); line(32,0,2,10)
+    line(0,32,10,2); line(0,24,2,10); line(24,32,10,2); line(32,24,2,10)
+    return logo
+end
+
+local function makeSearch(parent, position)
+    local holder = create("Frame", {Position = position, Size = UDim2.fromOffset(34,34), BackgroundTransparency = 1}, parent)
+    local ring = create("Frame", {Position = UDim2.fromOffset(3,2), Size = UDim2.fromOffset(18,18), BackgroundTransparency = 1}, holder)
+    round(ring, 20); outline(ring, Color3.fromRGB(205,204,211), 3, 0)
+    local handle = create("Frame", {Position = UDim2.fromOffset(19,19), Size = UDim2.fromOffset(12,3), Rotation = 45, BackgroundColor3 = Color3.fromRGB(205,204,211), BorderSizePixel = 0}, holder)
+    round(handle, 2)
+    return holder
+end
+
+local function makeLock(parent)
+    local lock = create("Frame", {AnchorPoint = Vector2.new(1,0), Position = UDim2.new(1,-22,0,20), Size = UDim2.fromOffset(27,29), BackgroundTransparency = 1}, parent)
+    local shackle = create("Frame", {Position = UDim2.fromOffset(7,1), Size = UDim2.fromOffset(14,15), BackgroundTransparency = 1}, lock)
+    round(shackle, 8); outline(shackle, Color3.fromRGB(145,144,154), 2.5, 0)
+    local body = create("Frame", {Position = UDim2.fromOffset(4,11), Size = UDim2.fromOffset(20,15), BackgroundColor3 = COLORS.card, BorderSizePixel = 0}, lock)
+    round(body,4); outline(body, Color3.fromRGB(145,144,154), 2, 0)
+    round(create("Frame", {Position = UDim2.fromOffset(12,16), Size = UDim2.fromOffset(4,7), BackgroundColor3 = Color3.fromRGB(145,144,154), BorderSizePixel = 0}, lock), 2)
+    return lock
+end
+
+local function makeSlidersIcon(parent)
+    local icon = create("Frame", {Size = UDim2.fromOffset(24,28), BackgroundTransparency = 1}, parent)
+    for index, x in ipairs({3,11,19}) do
+        create("Frame", {Position = UDim2.fromOffset(x,3), Size = UDim2.fromOffset(2,21), BackgroundColor3 = Color3.fromRGB(128,126,137), BorderSizePixel = 0}, icon)
+        local y = ({7,15,10})[index]
+        round(create("Frame", {Position = UDim2.fromOffset(x-2,y), Size = UDim2.fromOffset(6,5), BackgroundColor3 = Color3.fromRGB(128,126,137), BorderSizePixel = 0}, icon), 2)
+    end
+    return icon
+end
+
+local function makeSwitch(parent, initial, callback)
+    local button = create("TextButton", {
+        Size = UDim2.fromOffset(51,28), BackgroundColor3 = initial and Color3.fromRGB(215,214,222) or COLORS.switchOff,
+        BorderSizePixel = 0, Text = "", AutoButtonColor = false,
+    }, parent)
+    round(button, 20)
+    local knob = create("Frame", {
+        Position = initial and UDim2.fromOffset(27,3) or UDim2.fromOffset(4,3),
+        Size = UDim2.fromOffset(22,22), BorderSizePixel = 0,
+        BackgroundColor3 = initial and Color3.fromRGB(35,34,40) or COLORS.switchKnob,
+    }, button)
+    round(knob, 20)
+    local value = initial == true
+    local busy = false
+    local function set(nextValue, silent)
+        value = nextValue == true
+        tween(button, EASE, {BackgroundColor3 = value and Color3.fromRGB(215,214,222) or COLORS.switchOff})
+        tween(knob, TweenInfo.new(.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            Position = value and UDim2.fromOffset(27,3) or UDim2.fromOffset(4,3),
+            BackgroundColor3 = value and Color3.fromRGB(35,34,40) or COLORS.switchKnob,
+        })
+        if not silent and callback then task.spawn(callback, value) end
+    end
+    button.MouseButton1Click:Connect(function()
+        if busy then return end
+        busy = true; set(not value); task.delay(.1, function() busy = false end)
+    end)
+    return {Instance = button, Set = set, Get = function() return value end}
+end
+
+local Zenthra = {}
+Zenthra.__index = Zenthra
+
+function Zenthra:CreateWindow(options)
+    options = options or {}
+    local screen = create("ScreenGui", {
+        Name = "ZenthraUI", IgnoreGuiInset = true, ResetOnSpawn = false,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100,
+    }, playerGui)
+    local blur = create("BlurEffect", {Name = "ZenthraUIBlur", Size = options.Blur or 0}, Lighting)
+
+    local scaleRoot = create("Frame", {
+        AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5),
+        Size = UDim2.fromOffset(1080,680), BackgroundTransparency = 1,
+    }, screen)
+    local scaler = create("UIScale", {Scale = 1}, scaleRoot)
+    local scaleRefreshers = {}
+    local function rescale()
+        local camera = workspace.CurrentCamera
+        if camera then
+            local viewport = camera.ViewportSize
+            scaler.Scale = math.clamp(math.min(viewport.X/1080, viewport.Y/680) * .70, .30, .90)
+            task.defer(function()
+                for _, refresh in ipairs(scaleRefreshers) do refresh() end
+            end)
+        end
+    end
+    rescale()
+    if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale) end
+
+    local shadow = create("Frame", {
+        AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5),
+        Size = UDim2.fromOffset(1100,700), BackgroundColor3 = Color3.new(0,0,0),
+        BackgroundTransparency = .48, BorderSizePixel = 0, ZIndex = 0,
+    }, scaleRoot)
+    round(shadow, 25)
+
+    local shell = create("Frame", {
+        AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5), Size = UDim2.fromOffset(1080,680),
+        BackgroundColor3 = COLORS.black, BorderSizePixel = 0, ClipsDescendants = false, ZIndex = 1,
+    }, scaleRoot)
+    round(shell, 18)
+
+    local outerBorder = create("Frame", {
+        AnchorPoint = Vector2.new(.5,.5), Position = shell.Position,
+        Size = shell.Size, BackgroundTransparency = 1, BorderSizePixel = 0,
+        Active = false, ZIndex = 100,
+    }, scaleRoot)
+    round(outerBorder, 18)
+    local outerStroke = outline(outerBorder, Color3.fromRGB(158,158,164), 2.5, 0)
+    create("UIGradient", {
+        Rotation = 90,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(205,205,209)),
+            ColorSequenceKeypoint.new(.18, Color3.fromRGB(125,125,130)),
+            ColorSequenceKeypoint.new(.62, Color3.fromRGB(72,72,76)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(118,118,122)),
+        }),
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(.22, .20),
+            NumberSequenceKeypoint.new(.72, .42),
+            NumberSequenceKeypoint.new(1, .14),
+        }),
+    }, outerStroke)
+
+    local header = create("TextButton", {
+        Size = UDim2.new(1,0,0,94), BackgroundColor3 = Color3.fromRGB(74,74,76), BorderSizePixel = 0,
+        Text = "", AutoButtonColor = false, ZIndex = 5,
+    }, shell)
+    round(header, 18)
+    create("UIGradient", {Rotation = 90, Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(111,111,113)),
+        ColorSequenceKeypoint.new(.28, Color3.fromRGB(65,65,67)),
+        ColorSequenceKeypoint.new(.72, Color3.fromRGB(25,25,27)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(4,4,5)),
+    })}, header)
+
+    local sheen = create("Frame", {
+        Size = UDim2.new(1,0,0,52), BackgroundColor3 = Color3.fromRGB(255,255,255),
+        BackgroundTransparency = 0, BorderSizePixel = 0, Active = false,
+    }, header)
+    round(sheen, 18)
+    create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, .78),
+            NumberSequenceKeypoint.new(.34, .91),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    }, sheen)
+    local logo = makeLogo(header, UDim2.fromOffset(25,22))
+    local title = text(header, options.Title or "Zenthra UI", 21, Color3.fromRGB(248,248,248), true)
+    title.Position = UDim2.fromOffset(70,9); title.Size = UDim2.fromOffset(210,54)
+    local search = makeSearch(header, UDim2.new(1,-55,0,22))
+
+    local body = create("Frame", {
+        Position = UDim2.fromOffset(0,76), Size = UDim2.new(1,0,1,-76),
+        BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 6,
+    }, shell)
+    local sidebar = create("Frame", {Size = UDim2.fromOffset(270,604), BackgroundTransparency = 1}, body)
+    create("Frame", {Position = UDim2.new(1,-1,0,36), Size = UDim2.new(0,1,1,-72), BackgroundColor3 = Color3.fromRGB(46,46,49), BorderSizePixel = 0}, sidebar)
+    local tabHolder = create("Frame", {Position = UDim2.fromOffset(28,25), Size = UDim2.fromOffset(212,420), BackgroundTransparency = 1}, sidebar)
+    create("UIListLayout", {Padding = UDim.new(0,7), SortOrder = Enum.SortOrder.LayoutOrder}, tabHolder)
+
+    local pageArea = create("Frame", {Position = UDim2.fromOffset(270,0), Size = UDim2.new(1,-270,1,0), BackgroundTransparency = 1, ClipsDescendants = true}, body)
+
+    local window = {
+        Screen = screen, Shell = shell, Header = header, Body = body, Sidebar = sidebar,
+        PageArea = pageArea, Tabs = {}, ActiveTab = nil, Minimized = false,
+    }
+
+    local dragging, dragStart, shellStart, moved = false, nil, nil, false
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; moved = false; dragStart = input.Position; shellStart = shell.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 5 then moved = true end
+            shell.Position = shellStart + UDim2.fromOffset(delta.X/scaler.Scale, delta.Y/scaler.Scale)
+            shadow.Position = shell.Position
+            outerBorder.Position = shell.Position
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            dragging = false
+            if not moved then window:SetMinimized(not window.Minimized) end
+        end
+    end)
+
+    function window:SetMinimized(state)
+        if self._minimizing or self.Minimized == state then return end
+        self._minimizing = true; self.Minimized = state
+        if state then
+            search.Visible = false
+            body.Visible = false
+            task.delay(.13, function()
+                if self.Minimized then body.Visible = false end
+                tween(shell, MINIMIZE, {Size = UDim2.fromOffset(184,78)})
+                tween(header, MINIMIZE, {Size = UDim2.new(1,0,0,78)})
+                tween(outerBorder, MINIMIZE, {Size = UDim2.fromOffset(184,78)})
+                tween(shadow, MINIMIZE, {Size = UDim2.fromOffset(204,98)})
+            end)
+        else
+            body.Visible = true
+            local resize = tween(shell, MINIMIZE, {Size = UDim2.fromOffset(1080,680)})
+            tween(header, MINIMIZE, {Size = UDim2.new(1,0,0,94)})
+            tween(outerBorder, MINIMIZE, {Size = UDim2.fromOffset(1080,680)})
+            tween(shadow, MINIMIZE, {Size = UDim2.fromOffset(1100,700)})
+            resize.Completed:Connect(function()
+                if not self.Minimized then
+                    search.Visible = true
+                    body.Visible = true
+                end
+            end)
+        end
+        task.delay(.42, function() self._minimizing = false end)
+    end
+
+    function window:AddTab(name, icon)
+        local tabButton = create("TextButton", {
+            Size = UDim2.fromOffset(212,57), BackgroundColor3 = COLORS.selected, BackgroundTransparency = 1,
+            BorderSizePixel = 0, Text = "", AutoButtonColor = false,
+        }, tabHolder)
+        round(tabButton,8)
+        local rail = create("Frame", {Position = UDim2.fromOffset(0,17), Size = UDim2.fromOffset(3,25), BackgroundColor3 = COLORS.white, BorderSizePixel = 0, Visible = false}, tabButton)
+        round(rail,3)
+        local glyphs = {grid="⌘", eye="◉", image="▧", sliders="", gear="✿", ["map-pin"]="⚑"}
+        local glyph = text(tabButton, glyphs[icon] or icon or "•", icon == "grid" and 24 or 21, COLORS.muted, true)
+        glyph.Position = UDim2.fromOffset(17,8); glyph.Size = UDim2.fromOffset(33,41); glyph.TextXAlignment = Enum.TextXAlignment.Center
+
+        local iconParts = {}
+        if icon == "sliders" then
+            local vectorIcon = create("Frame", {
+                Position = UDim2.fromOffset(22,16), Size = UDim2.fromOffset(24,26),
+                BackgroundTransparency = 1,
+            }, tabButton)
+            local knobX = {6,15,10}
+            for index, y in ipairs({5,13,21}) do
+                local line = create("Frame", {
+                    Position = UDim2.fromOffset(1,y), Size = UDim2.fromOffset(22,2),
+                    BackgroundColor3 = COLORS.muted, BorderSizePixel = 0,
+                }, vectorIcon)
+                round(line,2); table.insert(iconParts,line)
+                local knob = create("Frame", {
+                    Position = UDim2.fromOffset(knobX[index],y-2), Size = UDim2.fromOffset(5,6),
+                    BackgroundColor3 = COLORS.muted, BorderSizePixel = 0,
+                }, vectorIcon)
+                round(knob,2); table.insert(iconParts,knob)
+            end
+        end
+
+        local caption = text(tabButton, name, 16, COLORS.dim, true)
+        caption.Position = UDim2.fromOffset(58,8); caption.Size = UDim2.fromOffset(140,41)
+
+        local page = create("Frame", {
+            Position = UDim2.fromOffset(24,25), Size = UDim2.new(1,-47,1,-25),
+            BackgroundTransparency = 1, ClipsDescendants = true, Visible = false,
+        }, pageArea)
+        local columns = create("Frame", {Size = UDim2.new(1,-10,1,0), BackgroundTransparency = 1}, page)
+        local left = create("ScrollingFrame", {
+            Size = UDim2.new(.5,-11,1,0), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 6, ScrollBarImageColor3 = Color3.fromRGB(207,206,214),
+            ScrollBarImageTransparency = 0, AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            CanvasSize = UDim2.fromOffset(0,0), ElasticBehavior = Enum.ElasticBehavior.Always,
+            ScrollingDirection = Enum.ScrollingDirection.Y,
+        }, columns)
+        local right = create("ScrollingFrame", {
+            Position = UDim2.new(.5,11,0,0), Size = UDim2.new(.5,-11,1,0), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 6, ScrollBarImageColor3 = Color3.fromRGB(207,206,214),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.fromOffset(0,0),
+            ElasticBehavior = Enum.ElasticBehavior.Always, ScrollingDirection = Enum.ScrollingDirection.Y,
+        }, columns)
+        for _, column in ipairs({left,right}) do
+            padding(column,3,14,3,27)
+            create("UIListLayout", {Padding = UDim.new(0,14), SortOrder = Enum.SortOrder.LayoutOrder}, column)
+        end
+
+        local tab = {Name=name, Button=tabButton, Rail=rail, Glyph=glyph, IconParts=iconParts, Caption=caption, Page=page, Left=left, Right=right, Sections=0, Window=window}
+        table.insert(window.Tabs, tab)
+
+        function window:SelectTab(selected)
+            if self.ActiveTab == selected then return end
+            local previous = self.ActiveTab
+            self.ActiveTab = selected
+            for _, item in ipairs(self.Tabs) do
+                local active = item == selected
+                tween(item.Button, PAGE, {BackgroundTransparency = active and 0 or 1})
+                tween(item.Glyph, PAGE, {TextColor3 = active and COLORS.white or COLORS.muted})
+                for _, iconPart in ipairs(item.IconParts or {}) do
+                    tween(iconPart, PAGE, {BackgroundColor3 = active and COLORS.white or COLORS.muted})
+                end
+                tween(item.Caption, PAGE, {TextColor3 = active and COLORS.white or COLORS.dim})
+                item.Rail.Visible = active
+            end
+            if previous then
+                tween(previous.Page, TweenInfo.new(.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(14,25)})
+                task.delay(.12, function() if self.ActiveTab ~= previous then previous.Page.Visible = false end end)
+            end
+            selected.Page.Visible = true; selected.Page.Position = UDim2.fromOffset(34,25)
+            tween(selected.Page, PAGE, {Position = UDim2.fromOffset(24,25)})
+        end
+        tabButton.MouseButton1Click:Connect(function() window:SelectTab(tab) end)
+        if not window.ActiveTab then window:SelectTab(tab) end
+
+        function tab:AddSection(config)
+            config = config or {}; self.Sections += 1
+            local target = config.Column == "Right" and self.Right or (config.Column == "Left" and self.Left or (self.Sections%2 == 0 and self.Right or self.Left))
+            local section = create("Frame", {
+                Size = UDim2.new(1,0,0,154), AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundColor3 = COLORS.card, BorderSizePixel = 0, ClipsDescendants = true,
+            }, target)
+            round(section,15); outline(section, COLORS.border, 1.5, .05)
+            local headerPart = create("Frame", {Size = UDim2.new(1,0,0,95), BackgroundTransparency = 1}, section)
+            local sectionTitle = text(headerPart, config.Title or "Section", 16, COLORS.white, true)
+            sectionTitle.Position = UDim2.fromOffset(22,14); sectionTitle.Size = UDim2.new(1,-72,0,28)
+            local description = text(headerPart, config.Description or "Example section", 13, COLORS.dim, false)
+            description.Position = UDim2.fromOffset(22,45); description.Size = UDim2.new(1,-46,0,24)
+            makeLock(headerPart)
+
+            local master = create("Frame", {Position = UDim2.fromOffset(0,95), Size = UDim2.new(1,0,0,57), BackgroundTransparency = 1}, section)
+            create("Frame", {Size = UDim2.new(1,0,0,1), BackgroundColor3 = COLORS.divider, BorderSizePixel = 0}, master)
+            local masterIcon = makeSlidersIcon(master)
+            masterIcon.Position = UDim2.fromOffset(25,14)
+            local itemsClip = create("Frame", {
+                Position = UDim2.fromOffset(0,152), Size = UDim2.new(1,0,0,0),
+                BackgroundTransparency = 1, ClipsDescendants = true,
+            }, section)
+            local items = create("Frame", {
+                Size = UDim2.new(1,0,0,0), AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+            }, itemsClip)
+            local itemsLayout = create("UIListLayout", {SortOrder = Enum.SortOrder.LayoutOrder}, items)
+            local sectionExpanded = config.Enabled ~= false
+            local sectionTransition = 0
+
+            local function contentHeight()
+                return math.max(0, itemsLayout.AbsoluteContentSize.Y / math.max(scaler.Scale, 0.01))
+            end
+
+            local function setSectionExpanded(state, instant)
+                sectionExpanded = state == true
+                sectionTransition += 1
+                local transitionId = sectionTransition
+                itemsClip.Visible = true
+                if sectionExpanded then
+                    local targetHeight = contentHeight()
+                    if instant then
+                        itemsClip.Size = UDim2.new(1,0,0,targetHeight)
+                    else
+                        tween(itemsClip, DROP, {Size = UDim2.new(1,0,0,targetHeight)})
+                    end
+                else
+                    if instant then
+                        itemsClip.Size = UDim2.new(1,0,0,0)
+                        itemsClip.Visible = false
+                    else
+                        tween(itemsClip, DROP, {Size = UDim2.new(1,0,0,0)})
+                        task.delay(DROP.Time, function()
+                            if transitionId == sectionTransition and not sectionExpanded then
+                                itemsClip.Visible = false
+                            end
+                        end)
+                    end
+                end
+            end
+
+            local masterSwitch = makeSwitch(master, sectionExpanded, function(state)
+                setSectionExpanded(state, false)
+                if config.Callback then task.spawn(config.Callback, state) end
+            end)
+            masterSwitch.Instance.AnchorPoint = Vector2.new(1,.5)
+            masterSwitch.Instance.Position = UDim2.new(1,-20,.5,0)
+
+            local function refreshSectionHeight()
+                if sectionExpanded then
+                    itemsClip.Size = UDim2.new(1,0,0,contentHeight())
+                end
+            end
+            itemsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(refreshSectionHeight)
+            table.insert(scaleRefreshers, refreshSectionHeight)
+            setSectionExpanded(sectionExpanded, true)
+
+            local sectionObject = {
+                Instance=section, Items=items, Master=masterSwitch,
+                SetExpanded=function(_,state) masterSwitch.Set(state) end,
+                IsExpanded=function() return sectionExpanded end,
+            }
+
+            function sectionObject:AddToggle(data)
+                data = data or {}
+                local row = create("Frame", {Size = UDim2.new(1,0,0,47), BackgroundTransparency = 1}, items)
+                local caption = text(row, data.Name or "Toggle", 15, COLORS.text, true)
+                caption.Position = UDim2.fromOffset(27,4); caption.Size = UDim2.new(1,-110,1,-8)
+                local control = makeSwitch(row, data.Default == true, data.Callback)
+                control.Instance.AnchorPoint=Vector2.new(1,.5); control.Instance.Position=UDim2.new(1,-20,.5,0)
+                return control
+            end
+
+            function sectionObject:AddButton(data)
+                data = data or {}
+                local row = create("Frame", {Size=UDim2.new(1,0,0,54), BackgroundTransparency=1}, items)
+                local button = create("TextButton", {Position=UDim2.fromOffset(22,6), Size=UDim2.new(1,-44,0,41), BackgroundColor3=COLORS.control, BorderSizePixel=0, Text=data.Name or "Example Button", Font=Enum.Font.GothamBold, TextSize=14, TextColor3=COLORS.text, AutoButtonColor=false}, row)
+                round(button,8); outline(button,Color3.fromRGB(58,57,65),1,0); addHover(button,COLORS.control,COLORS.controlHover)
+                button.MouseButton1Down:Connect(function() tween(button,FAST,{Size=UDim2.new(1,-50,0,38),Position=UDim2.fromOffset(25,8)}) end)
+                button.MouseButton1Up:Connect(function() tween(button,FAST,{Size=UDim2.new(1,-44,0,41),Position=UDim2.fromOffset(22,6)}); if data.Callback then task.spawn(data.Callback) end end)
+                return button
+            end
+
+            return sectionObject
+        end
+        return tab
+    end
+
+    UserInputService.InputBegan:Connect(function(input,processed)
+        if not processed and input.KeyCode==(options.ToggleKey or Enum.KeyCode.RightShift) then
+            shell.Visible=not shell.Visible
+            shadow.Visible=shell.Visible
+            outerBorder.Visible=shell.Visible
+            blur.Enabled=shell.Visible
+        end
+    end)
+    screen.Destroying:Connect(function() if blur and blur.Parent then blur:Destroy() end end)
+    return window
+end
+
+-- ══════════════ UI ONLY: ไม่มีระบบออโต้หรือฟังก์ชันเกม ══════════════
+
+local window = Zenthra:CreateWindow({
+    Title = "Zenthra UI",
+    Blur = 0,
+    ToggleKey = Enum.KeyCode.RightShift,
+})
+
+-- แท็บเปล่าสำหรับนำไปเพิ่ม UI ภายหลัง
+window:AddTab("หน้าหลัก", "grid")
+
+
+-- ══════════════ AUTO DOOR SELECTOR ══════════════
+local GuiService = game:GetService("GuiService")
+
+local window = Zenthra:CreateWindow({
+    Title = "Zenthra UGC",
+    Blur = 0,
+    ToggleKey = Enum.KeyCode.RightShift,
+})
+
+local tab = window:AddTab("เลือกด่าน", "map-pin")
+local section = tab:AddSection({
+    Column = "Left",
+    Title = "เลือกแมพและด่าน",
+    Description = "เลือก Planet Greenie / Walled City และ Act",
+    Enabled = true,
+})
+
+local maps = {"Planet Greenie", "Walled City"}
+local stages = {"Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6", "Infinite Record"}
+local mapIndex, stageIndex = 1, 1
+local running, runId = false, 0
+local mapButton, stageButton, startButton
+
+local function clean(value)
+    value = string.lower(tostring(value or ""))
+    value = value:gsub("<[^>]->", "")
+    value = value:gsub("[^%w]", "")
+    return value
+end
+
+local function updateLabels()
+    if mapButton then mapButton.Text = "แมพ: " .. maps[mapIndex] end
+    if stageButton then stageButton.Text = "ด่าน: " .. stages[stageIndex] end
+    if startButton then
+        startButton.Text = running and "หยุดการทำงาน" or "เริ่มเกม / วาปเข้าประตู"
+    end
+end
+
+mapButton = section:AddButton({
+    Name = "แมพ: Planet Greenie",
+    Callback = function()
+        if running then return end
+        mapIndex = mapIndex % #maps + 1
+        updateLabels()
+    end,
+})
+
+stageButton = section:AddButton({
+    Name = "ด่าน: Act 1",
+    Callback = function()
+        if running then return end
+        stageIndex = stageIndex % #stages + 1
+        updateLabels()
+    end,
+})
+
+local function isVisible(gui)
+    local node = gui
+    while node and node ~= playerGui do
+        if node:IsA("GuiObject") and not node.Visible then return false end
+        if node:IsA("ScreenGui") and not node.Enabled then return false end
+        node = node.Parent
+    end
+    return gui.AbsoluteSize.X > 0 and gui.AbsoluteSize.Y > 0
+end
+
+local function buttonFor(gui)
+    local node = gui
+    while node and node ~= playerGui do
+        if node:IsA("GuiButton") then return node end
+        node = node.Parent
+    end
+end
+
+local function findTextGui(wanted)
+    local target
+    for _, item in ipairs(playerGui:GetDescendants()) do
+        if (item:IsA("TextLabel") or item:IsA("TextButton")) and isVisible(item) then
+            if clean(item.Text) == clean(wanted) then
+                local clickable = buttonFor(item)
+                if clickable then return clickable end
+                target = target or item
+            end
+        end
+    end
+    return target
+end
+
+local function clickGui(gui)
+    if not gui then return false end
+    local btn = buttonFor(gui) or gui
+    if not btn:IsA("GuiButton") then return false end
+    local ok = pcall(function() btn:Activate() end)
+    if ok then return true end
+
+    local vim
+    pcall(function() vim = game:GetService("VirtualInputManager") end)
+    if not vim then return false end
+    local pos = btn.AbsolutePosition + btn.AbsoluteSize / 2
+    local inset = GuiService:GetGuiInset().Y
+    local inputOk = pcall(function()
+        vim:SendMouseMoveEvent(pos.X, pos.Y + inset, game)
+        vim:SendMouseButtonEvent(pos.X, pos.Y + inset, 0, true, game, 1)
+        task.wait(0.05)
+        vim:SendMouseButtonEvent(pos.X, pos.Y + inset, 0, false, game, 1)
+    end)
+    return inputOk
+end
+
+local specialNames = {"_CHALLENGES", "_EVENT_CHALLENGES", "_DUNGEONS"}
+local function isSpecial(inst)
+    for _, folderName in ipairs(specialNames) do
+        local folder = workspace:FindFirstChild(folderName)
+        if folder and inst:IsDescendantOf(folder) then return true end
+    end
+    return false
+end
+
+local function labelText(door, labelName)
+    for _, item in ipairs(door:GetDescendants()) do
+        if item:IsA("TextLabel") and item.Name == labelName then
+            return item.Text
+        end
+    end
+    return ""
+end
+
+local function findSelectedDoor()
+    local wantedMap = clean(maps[mapIndex])
+    local wantedStage = clean(stages[stageIndex])
+    local best, bestDistance
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    for _, item in ipairs(workspace:GetDescendants()) do
+        if item:IsA("BasePart") and item.Name == "Door" and not isSpecial(item) then
+            local mapName = labelText(item, "MapName")
+            local levelName = labelText(item, "LevelName")
+            local lobby = item.Parent
+            local locked = lobby and lobby:FindFirstChild("Locked")
+            local teleporting = lobby and lobby:FindFirstChild("Teleporting")
+
+            local available = not (locked and locked:IsA("BoolValue") and locked.Value)
+                and not (teleporting and teleporting:IsA("BoolValue") and teleporting.Value)
+
+            if clean(mapName) == wantedMap and clean(levelName) == wantedStage and available then
+                local distance = root and (root.Position - item.Position).Magnitude or 0
+                if not bestDistance or distance < bestDistance then
+                    best, bestDistance = item, distance
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function teleportToDoor(door, id)
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not character or not root or not door or not door.Parent then
+        return false, "ไม่พบตัวละครหรือประตู"
+    end
+    if runId ~= id then return false, "ยกเลิก" end
+
+    local offset = math.max(door.Size.Z, 3) / 2 + 1.5
+    local target = door.CFrame * CFrame.new(0, 0, -offset)
+    local position = target.Position + Vector3.new(0, 2.5, 0)
+
+    local ok = pcall(function()
+        character:PivotTo(CFrame.new(position, position + door.CFrame.LookVector))
+        root.AssemblyLinearVelocity = Vector3.zero
+    end)
+    if not ok then return false, "วาปไปที่ประตูไม่สำเร็จ" end
+
+    if typeof(firetouchinterest) == "function" then
+        pcall(firetouchinterest, root, door, 0)
+        task.wait(0.1)
+        pcall(firetouchinterest, root, door, 1)
+    end
+    return true, "วาปไปที่ประตูแล้ว"
+end
+
+local function runSelected(id)
+    local play = findTextGui("Play") or findTextGui("เล่น")
+    if not play then return false, "ไม่พบปุ่ม Play/เล่น" end
+    if not clickGui(play) then return false, "กดปุ่ม Play ไม่สำเร็จ" end
+    task.wait(0.8)
+    if runId ~= id then return false, "ยกเลิก" end
+
+    local regular
+    local started = os.clock()
+    while running and runId == id and os.clock() - started < 8 and not regular do
+        regular = findTextGui("Regular Stages") or findTextGui("ขั้นตอนปกติ")
+        if not regular then task.wait(0.2) end
+    end
+    if runId ~= id then return false, "ยกเลิก" end
+    if not regular then return false, "ไม่พบเมนู Regular Stages" end
+    if not clickGui(regular) then return false, "กด Regular Stages ไม่สำเร็จ" end
+    task.wait(0.8)
+
+    local mapCard
+    started = os.clock()
+    while running and runId == id and os.clock() - started < 10 and not mapCard do
+        mapCard = findTextGui(maps[mapIndex])
+        if not mapCard then task.wait(0.2) end
+    end
+    if runId ~= id then return false, "ยกเลิก" end
+    if not mapCard then return false, "ไม่พบการ์ดแมพ " .. maps[mapIndex] end
+    if not clickGui(mapCard) then return false, "เลือกแมพไม่สำเร็จ" end
+    task.wait(0.8)
+
+    local door
+    started = os.clock()
+    while running and runId == id and os.clock() - started < 20 and not door do
+        door = findSelectedDoor()
+        if not door then task.wait(0.35) end
+    end
+    if runId ~= id then return false, "ยกเลิก" end
+    if not door then
+        return false, "ไม่พบประตู " .. maps[mapIndex] .. " / " .. stages[stageIndex]
+    end
+    return teleportToDoor(door, id)
+end
+
+startButton = section:AddButton({
+    Name = "เริ่มเกม / วาปเข้าประตู",
+    Callback = function()
+        if running then
+            runId += 1
+            running = false
+            updateLabels()
+            return
+        end
+
+        runId += 1
+        local id = runId
+        running = true
+        updateLabels()
+
+        task.spawn(function()
+            local callOk, success, message = pcall(runSelected, id)
+            if runId ~= id then return end
+            running = false
+            updateLabels()
+
+            if not callOk then
+                warn("[Zenthra UGC]", success)
+                startButton.Text = "ผิดพลาด - ดู F9"
+            elseif not success then
+                warn("[Zenthra UGC]", message or "ทำงานไม่สำเร็จ")
+                startButton.Text = tostring(message or "ทำงานไม่สำเร็จ")
+            else
+                startButton.Text = "สำเร็จ: " .. tostring(message or "ถึงประตูแล้ว")
+                task.delay(2.5, function()
+                    if startButton and not running then updateLabels() end
+                end)
+            end
+        end)
+    end,
+})
+
+updateLabels()
