@@ -812,31 +812,69 @@ end
 -- ราคาต่อยูนิต: ใส่เองได้ (เช่น [U1] = 1400) ถ้าไม่ใส่ สคริปต์จะเรียนรู้เองจากเงินที่ลดลงหลังวางครั้งแรก
 local COSTS = {}
 
+-- นับ Model ในแมพที่อยู่ใกล้จุดวาง (รัศมี ~3.5 studs) ใช้ยืนยันว่ามียูนิตโผล่ขึ้นมาจริง
+local function modelsNear(tx, tz)
+    local n = 0
+    for _, m in ipairs(workspace:GetDescendants()) do
+        if m:IsA("Model") and not Players:GetPlayerFromCharacter(m) then
+            local ok, pv = pcall(function() return m:GetPivot() end)
+            if ok then
+                local dx, dz = pv.X - tx, pv.Z - tz
+                if dx * dx + dz * dz <= 12 then n += 1 end
+            end
+        end
+    end
+    return n
+end
+
+-- นับข้อความ "Not enough money!" ที่เห็นอยู่บนจอ
+local function noMoneyCount()
+    local n = 0
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" and d.Text:lower():find("not enough money", 1, true) and guiVisible(d) then
+                    n += 1
+                end
+            end
+        end
+    end
+    return n
+end
+
 local function tryPlace(item)
+    local tx, tz = item[2], item[4]
     local need = COSTS[item[1]]
     local before = getMoney()
     if need and before and before < need then
         return false, "รอเงิน " .. tostring(before) .. "/" .. tostring(need)
     end
+
+    local near0 = modelsNear(tx, tz)
+    local nm0 = noMoneyCount()
     local ok, res = pcall(function()
         return C2S.spawn_unit:InvokeServer(item[1], CFrame.new(item[2], item[3], item[4]))
     end)
     warn("[Zenthra] spawn_unit | ok =", tostring(ok), "| res =", tostring(res), "| เงินก่อน =", tostring(before))
     if not ok or res == false then return false, "เซิร์ฟเวอร์ปฏิเสธ" end
 
-    -- ยืนยันว่าวางสำเร็จจริงจากเงินที่ลดลง (ไม่เชื่อค่าที่เซิร์ฟเวอร์ตอบอย่างเดียว)
-    if before then
+    -- ยืนยันว่าวางสำเร็จจริง: ต้องมี Model โผล่ที่จุดนั้น และต้องไม่มีข้อความเงินไม่พอเพิ่มขึ้น
+    local placed = false
+    for _ = 1, 2 do
         task.wait(0.8)
-        local after = getMoney()
-        if after then
-            if after >= before then return false, "เงินไม่ลด วางไม่สำเร็จ" end
-            if not COSTS[item[1]] then COSTS[item[1]] = before - after end
-            return true
-        end
+        if noMoneyCount() > nm0 then return false, "เงินไม่พอ" end
+        if modelsNear(tx, tz) > near0 then placed = true; break end
     end
-    -- อ่านเงินไม่ได้ ยืนยันไม่ได้ เชื่อค่าที่เซิร์ฟเวอร์ตอบ
-    warn("[Zenthra] อ่านเงินไม่ได้ ใช้ค่าที่เซิร์ฟเวอร์ตอบแทน")
-    return true
+
+    local after = getMoney()
+    if before and after and after < before and not COSTS[item[1]] then
+        COSTS[item[1]] = before - after
+    end
+    if placed then return true end
+
+    -- ไม่เจอ Model: ลองใช้เงินที่ลดลงเป็นตัวยืนยันแทน
+    if before and after and after < before then return true end
+    return false, "ยังไม่พบยูนิตที่จุดวาง"
 end
 
 local function runPlacing(gen)
