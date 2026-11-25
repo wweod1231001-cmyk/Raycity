@@ -1,4 +1,3 @@
--- แจ้งทันทีที่ไฟล์เริ่มทำงาน: ถ้าไม่เห็นข้อความนี้ แปลว่าไฟล์ไม่ถูกรันเลย (executor ขึ้น syntax error)
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "เริ่มโหลดสคริปต์...", Duration = 3})
 end)
@@ -6,7 +5,6 @@ local __ok, __err = pcall(function()
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -33,7 +31,6 @@ local COLORS = {
     muted = Color3.fromRGB(87, 85, 94),
     switchOff = Color3.fromRGB(43, 42, 51),
     switchKnob = Color3.fromRGB(117, 115, 128),
-    track = Color3.fromRGB(53, 52, 60),
 }
 
 local EASE = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
@@ -253,7 +250,7 @@ function Zenthra:CreateWindow(options)
             NumberSequenceKeypoint.new(1, 1),
         }),
     }, sheen)
-    local logo = makeLogo(header, UDim2.fromOffset(25,22))
+    makeLogo(header, UDim2.fromOffset(25,22))
     local title = text(header, options.Title or "Zenthra UI", 21, Color3.fromRGB(248,248,248), true)
     title.Position = UDim2.fromOffset(70,9); title.Size = UDim2.fromOffset(210,54)
     local search = makeSearch(header, UDim2.new(1,-55,0,22))
@@ -532,10 +529,10 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
--- ══════════════ วาปเข้าประตู Namek (Planet Greenie) ══════════════
+-- ══════════════ ส่วนวาปเข้าประตู + เลือกด่าน + เริ่มเกม ══════════════
 local StarterGui = game:GetService("StarterGui")
 local DOOR_POS = Vector3.new(-43, 195, -491)
-local STEP_STUDS = 4   -- ระยะที่ก้าวหลังวาป (1 ก้าว)
+local STEP_STUDS = 4
 
 local function notify(msg)
     pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = tostring(msg), Duration = 5}) end)
@@ -549,7 +546,7 @@ local window = Zenthra:CreateWindow({
 local farmTab = window:AddTab("ฟาม", "grid")
 local section = farmTab:AddSection({
     Title = "ประตูเลือกด่าน",
-    Description = "วาปเข้าประตู Namek แล้วเลือก Planet Greenie",
+    Description = "เลือกด่านฝั่งขวาก่อน แล้วกดปุ่มนี้ครั้งเดียว",
     Column = "Left",
 })
 
@@ -593,7 +590,6 @@ local function waitFor(fn, timeout)
     end
 end
 
--- ก้าวไปข้างหน้า 1 ก้าว (ตามทิศที่ตัวละครหันอยู่)
 local function stepForward(char, root)
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum then return end
@@ -606,57 +602,19 @@ local function stepForward(char, root)
     conn:Disconnect()
 end
 
-local selectLevelAndConfirm   -- กำหนดค่าทีหลัง (อยู่ในส่วนเลือกด่านด้านล่าง)
-local busy = false
-section:AddButton({
-    Name = "วาปเข้าประตู + เลือก Planet Greenie",
-    Callback = function()
-        if busy then return end
-        busy = true
-        task.spawn(function()
-            local ok, err = pcall(function()
-                local char = player.Character
-                local root = char and char:FindFirstChild("HumanoidRootPart")
-                if not root then notify("ไม่เจอตัวละคร"); return end
+local selectLevelAndConfirm
+local startGame
 
-                root.CFrame = CFrame.new(DOOR_POS)
-                task.wait(0.4)
-                stepForward(char, root)   -- ขยับ 1 ก้าวให้เข้าเขตประตู
-
-                local btn = waitFor(function()
-                    local b = findGreenie()
-                    return b and guiVisible(b) and b or nil
-                end, 5)
-                if not btn then
-                    notify("หน้า Select World ไม่เปิด ลองกดซ้ำอีกครั้ง")
-                    return
-                end
-                task.wait(0.4)
-                if clickButton(btn) > 0 then
-                    notify("เลือก Planet Greenie แล้ว")
-                    task.wait(1)
-                    selectLevelAndConfirm()
-                else
-                    notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
-                end
-            end)
-            if not ok then notify("error: " .. tostring(err)) end
-            busy = false
-        end)
-    end,
-})
-
--- ══════════════ เลือกด่าน Infinite / Act 1-6 แล้วกด Select ══════════════
+-- ══════════════ เลือกด่าน Infinite / Act 1-6 ══════════════
 local LEVELS = {"Infinite", "Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6"}
 local selectedLevel = 1
 
 local levelSection = farmTab:AddSection({
     Title = "เลือกด่าน",
-    Description = "เลือกด่านก่อน แล้วกดวาปเข้าประตูทางซ้าย",
+    Description = "กดเลือกด่านที่ต้องการ (✔ = ด่านที่เลือก)",
     Column = "Right",
 })
 
--- ข้อความทุกอันในปุ่ม (ปุ่มด่านมีป้าย "Clear!" ซ้อนอยู่)
 local function allLabels(btn)
     local list = {}
     if btn:IsA("TextButton") and btn.Text ~= "" then table.insert(list, btn.Text) end
@@ -666,13 +624,17 @@ local function allLabels(btn)
     return list
 end
 
+local function cleanLabel(s)
+    s = s:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    return s
+end
+
 local function findButtonByText(root, wanted)
     wanted = wanted:lower()
     for _, d in ipairs(root:GetDescendants()) do
         if d:IsA("GuiButton") and guiVisible(d) then
-            for _, text in ipairs(allLabels(d)) do
-                local label = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
-                if label == wanted then return d end
+            for _, t in ipairs(allLabels(d)) do
+                if cleanLabel(t) == wanted then return d end
             end
         end
     end
@@ -699,13 +661,12 @@ refreshLevelButtons()
 selectLevelAndConfirm = function()
     local level = LEVELS[selectedLevel]
     local gui = playerGui:FindFirstChild("LevelSelectGui")
-    if not gui then notify("ไม่เจอ LevelSelectGui"); return end
+    if not gui then notify("ไม่เจอ LevelSelectGui"); return false end
 
-    -- ต้องเปิดหน้า "Planet Greenie (Unit Level...)" อยู่ (ปุ่มด่านต้องเห็น)
     local levelBtn = waitFor(function() return findButtonByText(gui, level) end, 4)
     if not levelBtn then
         notify("ไม่เจอปุ่ม " .. level .. " ต้องเปิดหน้าเลือกด่านของ Planet Greenie ก่อน")
-        return
+        return false
     end
     clickButton(levelBtn)
     task.wait(0.7)
@@ -713,23 +674,118 @@ selectLevelAndConfirm = function()
     local selectBtn = waitFor(function() return findButtonByText(gui, "select") end, 3)
     if not selectBtn then
         notify("เลือก " .. level .. " แล้ว แต่ไม่เจอปุ่ม Select")
-        return
+        return false
     end
     if clickButton(selectBtn) > 0 then
         notify("เลือก " .. level .. " แล้วกด Select")
-    else
-        notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
+        return true
+    end
+    notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
+    return false
+end
+
+-- ══════════════ กดปุ่มเริ่มเกม ══════════════
+-- ถ้าปุ่มเริ่มในเกมใช้คำอื่น เพิ่มคำลงในลิสต์นี้ (ตัวพิมพ์เล็ก)
+local START_WORDS = {"start", "start game", "play", "begin", "ready", "go", "เริ่ม", "เริ่มเกม"}
+
+local function findStartButton()
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("GuiButton") and guiVisible(d) then
+                    for _, t in ipairs(allLabels(d)) do
+                        local label = cleanLabel(t)
+                        for _, w in ipairs(START_WORDS) do
+                            if label == w then return d end
+                        end
+                    end
+                end
+            end
+        end
     end
 end
 
+startGame = function()
+    local btn = waitFor(findStartButton, 6)
+    if not btn then
+        -- ปริ้นปุ่มที่เห็นอยู่ทั้งหมดลง console (F9) เพื่อดูว่าปุ่มเริ่มชื่ออะไร
+        for _, g in ipairs(playerGui:GetChildren()) do
+            if g.Name ~= "ZenthraUI" then
+                for _, d in ipairs(g:GetDescendants()) do
+                    if d:IsA("GuiButton") and guiVisible(d) then
+                        warn("[Zenthra] ปุ่ม:", d:GetFullName(), "|", table.concat(allLabels(d), " / "))
+                    end
+                end
+            end
+        end
+        notify("ไม่เจอปุ่มเริ่มเกม (ดูรายชื่อปุ่มใน F9 แล้วเพิ่มใน START_WORDS)")
+        return false
+    end
+    task.wait(0.4)
+    if clickButton(btn) > 0 then
+        notify("กดเริ่มเกมแล้ว")
+        return true
+    end
+    notify("กดปุ่มเริ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
+    return false
+end
+
+-- ══════════════ ปุ่มหลัก: วาป → Greenie → เลือกด่าน → Select → เริ่มเกม ══════════════
+local busy = false
+section:AddButton({
+    Name = "วาปเข้าประตู + เลือกด่าน + เริ่มเกม",
+    Callback = function()
+        if busy then return end
+        busy = true
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local char = player.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if not root then notify("ไม่เจอตัวละคร"); return end
+
+                root.CFrame = CFrame.new(DOOR_POS)
+                task.wait(0.4)
+                stepForward(char, root)
+
+                local btn = waitFor(function()
+                    local b = findGreenie()
+                    return b and guiVisible(b) and b or nil
+                end, 5)
+                if not btn then
+                    notify("หน้า Select World ไม่เปิด ลองกดซ้ำอีกครั้ง")
+                    return
+                end
+                task.wait(0.4)
+                if clickButton(btn) == 0 then
+                    notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
+                    return
+                end
+                notify("เลือก Planet Greenie แล้ว")
+                task.wait(1)
+                if selectLevelAndConfirm() then
+                    task.wait(1)
+                    startGame()
+                end
+            end)
+            if not ok then notify("error: " .. tostring(err)) end
+            busy = false
+        end)
+    end,
+})
+
 local starting = false
 levelSection:AddButton({
-    Name = "เลือกด่านที่ค้างอยู่ + กด Select (ไม่วาป)",
+    Name = "เลือกด่านที่ค้างอยู่ + Select + เริ่มเกม (ไม่วาป)",
     Callback = function()
         if starting then return end
         starting = true
         task.spawn(function()
-            local ok, err = pcall(selectLevelAndConfirm)
+            local ok, err = pcall(function()
+                if selectLevelAndConfirm() then
+                    task.wait(1)
+                    startGame()
+                end
+            end)
             if not ok then notify("error: " .. tostring(err)) end
             starting = false
         end)
