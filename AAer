@@ -1,0 +1,138 @@
+-- หาประตู Planet Greenie (Namek) -> วาปไปที่ประตู -> แสดงผลบนหน้าจอ (คัดลอกได้) + คลิปบอร์ด + ไฟล์
+local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
+local player = Players.LocalPlayer
+local KEYS = {"greenie", "namek"}
+
+local log = {}
+local function say(...)
+    local parts = table.pack(...)
+    for i = 1, parts.n do parts[i] = tostring(parts[i]) end
+    local line = table.concat(parts, " ")
+    table.insert(log, line)
+    print("[greenie] " .. line)
+end
+local function notify(msg)
+    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Greenie", Text = msg, Duration = 5}) end)
+end
+
+local function showLog()
+    local text = table.concat(log, "\n")
+    pcall(function() if setclipboard then setclipboard(text) end end)
+    pcall(function() if writefile then writefile("greenie_log.txt", text) end end)
+    pcall(function()
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "GreenieLog"; gui.ResetOnSpawn = false; gui.DisplayOrder = 999
+        gui.Parent = player:WaitForChild("PlayerGui")
+        local box = Instance.new("TextBox")
+        box.Size = UDim2.fromScale(0.6, 0.6); box.Position = UDim2.fromScale(0.2, 0.2)
+        box.BackgroundColor3 = Color3.fromRGB(20, 20, 24); box.TextColor3 = Color3.new(1, 1, 1)
+        box.TextXAlignment = Enum.TextXAlignment.Left; box.TextYAlignment = Enum.TextYAlignment.Top
+        box.ClearTextOnFocus = false; box.MultiLine = true; box.TextEditable = false
+        box.TextSize = 14; box.Font = Enum.Font.Code; box.TextWrapped = true
+        box.Text = text .. "\n\n(แตะที่กล่องแล้วเลือก/คัดลอกข้อความ — พิมพ์ลงคลิปบอร์ดให้แล้วถ้า executor รองรับ)"
+        box.Parent = gui
+        local close = Instance.new("TextButton")
+        close.Size = UDim2.fromOffset(80, 30); close.Position = UDim2.new(1, -84, 0, 4)
+        close.Text = "ปิด"; close.Parent = box
+        close.MouseButton1Click:Connect(function() gui:Destroy() end)
+    end)
+end
+
+local function main()
+    notify("เริ่มสแกนประตู Namek...")
+
+    local function has(str)
+        str = str:lower()
+        for _, k in ipairs(KEYS) do if str:find(k, 1, true) then return true end end
+        return false
+    end
+    local function matches(obj)
+        if has(obj.Name) then return true end
+        if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and has(obj.Text) then return true end
+        if obj:IsA("StringValue") and has(obj.Value) then return true end
+        return false
+    end
+
+    local hits, n = {}, 0
+    for _, root in ipairs({workspace, player:WaitForChild("PlayerGui")}) do
+        for _, obj in ipairs(root:GetDescendants()) do
+            n += 1
+            if n % 1500 == 0 then task.wait() end   -- กันเกมค้าง
+            local ok, hit = pcall(matches, obj)
+            if ok and hit and obj.Name ~= "namek_grass" then   -- ข้ามหญ้าตกแต่งที่มีเป็นร้อย
+                table.insert(hits, obj)
+            end
+        end
+    end
+    say(("สแกน %d อินสแตนซ์ เจอ %d รายการ"):format(n, #hits))
+    for i, obj in ipairs(hits) do
+        if i > 40 then say("... (ตัดเหลือ 40 รายการแรก)"); break end
+        say("-", obj.ClassName, obj:GetFullName(), obj:IsA("TextLabel") and ("text=" .. obj.Text) or "")
+    end
+
+    local lobbies = workspace:FindFirstChild("_DUNGEONS") and workspace._DUNGEONS:FindFirstChild("Lobbies")
+    if lobbies then
+        say("ล็อบบี้ใน _DUNGEONS.Lobbies:")
+        for _, m in ipairs(lobbies:GetChildren()) do say("  *", m.Name, m.ClassName) end
+    else
+        say("ไม่มี Workspace._DUNGEONS.Lobbies")
+    end
+
+    local lobbyModel
+    if lobbies then
+        for _, obj in ipairs(hits) do
+            if obj:IsDescendantOf(lobbies) then
+                local cur = obj
+                while cur.Parent and cur.Parent ~= lobbies do cur = cur.Parent end
+                lobbyModel = cur
+                break
+            end
+        end
+    end
+
+    -- ถ้าไม่เจอในล็อบบี้ ใช้ผลแรกที่มีตำแหน่งในโลกแทน
+    local target = lobbyModel
+    if not target then
+        for _, obj in ipairs(hits) do
+            if obj:IsA("BasePart") or obj:IsA("Model") then target = obj; break end
+            local p = obj:FindFirstAncestorWhichIsA("BasePart") or obj:FindFirstAncestorWhichIsA("Model")
+            if p and p:IsDescendantOf(workspace) then target = p; break end
+        end
+    end
+    if not target then
+        say("ไม่เจอประตู Namek ในโลก — เดินเข้าใกล้ประตูแล้วรันใหม่")
+        return
+    end
+    say("เป้าหมาย:", target:GetFullName())
+
+    local container = lobbyModel or target
+    for k, v in pairs(container:GetAttributes()) do say("  attr", k, v) end
+    for _, c in ipairs(container:GetDescendants()) do
+        if c:IsA("ValueBase") then say("  value", c.Name, "=", c.Value) end
+    end
+
+    local pivot = target:IsA("Model") and target:GetPivot() or target.CFrame
+    local char = player.Character or player.CharacterAdded:Wait()
+    local root = char:WaitForChild("HumanoidRootPart", 5)
+    if root then
+        root.CFrame = pivot * CFrame.new(0, 3, 6)
+        say("วาปแล้วที่", tostring(pivot.Position))
+        task.wait(0.5)
+        for _, d in ipairs(container:GetDescendants()) do
+            if d:IsA("ProximityPrompt") and fireproximityprompt then
+                pcall(fireproximityprompt, d); say("fire prompt", d:GetFullName())
+            elseif d:IsA("TouchTransmitter") and firetouchinterest and d.Parent:IsA("BasePart") then
+                pcall(function() firetouchinterest(root, d.Parent, 0); firetouchinterest(root, d.Parent, 1) end)
+                say("touch", d.Parent:GetFullName())
+            end
+        end
+    else
+        say("ไม่เจอ HumanoidRootPart")
+    end
+end
+
+local ok, err = pcall(main)
+if not ok then say("ERROR:", err) end
+notify(ok and "เสร็จ ดูผลบนหน้าจอ" or "มี error ดูผลบนหน้าจอ")
+showLog()
