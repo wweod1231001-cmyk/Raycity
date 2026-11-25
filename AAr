@@ -710,4 +710,150 @@ startSection:AddToggle({
     end,
 })
 
+
+-- ══════════════ เลือกด่าน Planet Greenie (Namek) ผ่าน UI ของเกม ══════════════
+local pgui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local LEVELS = {"Infinite", "Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6"}
+State.LevelIndex = 1   -- เริ่มที่ Infinite
+
+local function guiVisible(obj)
+    local cur = obj
+    while cur and cur:IsA("GuiObject") do
+        if not cur.Visible then return false end
+        cur = cur.Parent
+    end
+    local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
+    return sg == nil or sg.Enabled
+end
+
+local function buttonLabel(btn)
+    if btn:IsA("TextButton") and btn.Text ~= "" then return btn.Text end
+    for _, d in ipairs(btn:GetDescendants()) do
+        if d:IsA("TextLabel") and d.Text ~= "" then return d.Text end
+    end
+    return ""
+end
+
+-- หาปุ่มจากข้อความ (ตรงตัวหรือมีคำนี้) เฉพาะที่มองเห็นอยู่ — เช็คทุกข้อความในปุ่ม (บางปุ่มมีป้าย "Clear!" ซ้อนอยู่)
+local function allLabels(btn)
+    local list = {}
+    if btn:IsA("TextButton") and btn.Text ~= "" then table.insert(list, btn.Text) end
+    for _, d in ipairs(btn:GetDescendants()) do
+        if d:IsA("TextLabel") and d.Text ~= "" then table.insert(list, d.Text) end
+    end
+    return list
+end
+
+local function findButton(root, wanted, exact)
+    wanted = wanted:lower()
+    for _, d in ipairs(root:GetDescendants()) do
+        if d:IsA("GuiButton") and guiVisible(d) then
+            for _, text in ipairs(allLabels(d)) do
+                local label = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+                if (exact and label == wanted) or (not exact and label:find(wanted, 1, true)) then return d end
+            end
+        end
+    end
+end
+
+local function clickButton(btn)
+    local fired = 0
+    for _, sig in ipairs({"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}) do
+        local ok, conns = pcall(function() return getconnections(btn[sig]) end)
+        if ok and conns then
+            for _, c in ipairs(conns) do pcall(function() c:Fire() end); fired += 1 end
+        end
+    end
+    if fired == 0 and firesignal then
+        pcall(function() firesignal(btn.MouseButton1Click) end)
+        pcall(function() firesignal(btn.Activated) end)
+    end
+    return fired
+end
+
+local function waitFor(fn, timeout)
+    local t = os.clock()
+    while os.clock() - t < timeout do
+        local v = fn()
+        if v then return v end
+        task.wait(0.2)
+    end
+end
+
+local function dumpVisibleButtons()
+    local gui = pgui:FindFirstChild("LevelSelectGui")
+    if not gui then return end
+    print("[Zenthra] ปุ่มที่เห็นใน LevelSelectGui:")
+    for _, d in ipairs(gui:GetDescendants()) do
+        if d:IsA("GuiButton") and guiVisible(d) then
+            print("   ", d:GetFullName():sub(#pgui:GetFullName() + 2), "[" .. buttonLabel(d) .. "]")
+        end
+    end
+end
+
+local START_WORDS = {"start", "confirm", "play", "begin", "ready", "เริ่ม"}
+
+local function startSelectedLevel()
+    local level = LEVELS[State.LevelIndex]
+    if not gotoDoor() then return end
+    notify("วาปแล้ว กำลังเลือก Planet Greenie → " .. level)
+
+    local gui = waitFor(function() return pgui:FindFirstChild("LevelSelectGui") end, 5)
+    if not gui then notify("ไม่เจอ LevelSelectGui"); return end
+
+    -- ถ้าเปิดหน้าเลือกแมพก่อน ให้กด namek (Planet Greenie)
+    local mapBtn = waitFor(function()
+        local b = gui:FindFirstChild("namek", true)
+        return b and b:IsA("GuiButton") and guiVisible(b) and b or nil
+    end, 2)
+    if mapBtn then clickButton(mapBtn); task.wait(0.8) end
+
+    -- เลือก Infinite / Act N
+    local lvlBtn = waitFor(function() return findButton(gui, level, true) end, 5)
+    if not lvlBtn then
+        notify("ไม่เจอปุ่ม " .. level .. " (ดูรายการปุ่มใน console F9)")
+        dumpVisibleButtons()
+        return
+    end
+    clickButton(lvlBtn)
+    task.wait(0.8)
+
+    -- กดปุ่มเริ่ม
+    local startBtn
+    for _, w in ipairs(START_WORDS) do
+        startBtn = findButton(gui, w, false)
+        if startBtn then break end
+    end
+    if startBtn then
+        clickButton(startBtn)
+        notify("กดเริ่มด่าน " .. level .. " แล้ว")
+    else
+        notify("เลือก " .. level .. " แล้ว แต่ไม่เจอปุ่มเริ่ม (ดู console F9)")
+        dumpVisibleButtons()
+    end
+end
+
+local levelSection = farmTab:AddSection({
+    Title = "เลือกด่าน Planet Greenie",
+    Description = "วาปไปประตู แล้วเลือก Infinite หรือ Act 1-6",
+    Column = "Right",
+})
+
+local levelButton
+levelButton = levelSection:AddButton({
+    Name = "ด่านที่จะลง: Infinite (กดเพื่อสลับ)",
+    Callback = function()
+        State.LevelIndex = State.LevelIndex % #LEVELS + 1
+        levelButton.Text = "ด่านที่จะลง: " .. LEVELS[State.LevelIndex] .. " (กดเพื่อสลับ)"
+    end,
+})
+
+levelSection:AddButton({
+    Name = "เริ่ม: วาป + เลือก Planet Greenie + เลือกด่าน",
+    Callback = function()
+        local ok, err = pcall(startSelectedLevel)
+        if not ok then notify("error: " .. tostring(err)) end
+    end,
+})
+
 notify("โหลดเสร็จ กด RightShift เพื่อซ่อน/แสดง")
