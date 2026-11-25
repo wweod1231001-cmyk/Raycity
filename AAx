@@ -712,50 +712,31 @@ startGame = function()
     return ok
 end
 
--- ══════════════ ปุ่มหลัก: วาป → Greenie → เลือกด่าน (remote) → เริ่มเกม (remote) ══════════════
-local busy = false
-section:AddButton({
-    Name = "วาปเข้าประตู + เลือกด่าน + เริ่มเกม",
-    Callback = function()
-        if busy then return end
-        busy = true
-        task.spawn(function()
-            local ok, err = pcall(function()
-                local char = player.Character
-                local root = char and char:FindFirstChild("HumanoidRootPart")
-                if not root then notify("ไม่เจอตัวละคร"); return end
+-- ══════════════ ระบบตั้งค่า (จำค่าเปิด/ปิดข้ามรอบ) ══════════════
+local HttpService = game:GetService("HttpService")
+local SETTINGS_FILE = "Zenthra_settings.json"
+local settings = {Lobby = false, Place = false, Skip = false, Start = false}
 
-                root.CFrame = CFrame.new(DOOR_POS)
-                task.wait(0.4)
-                stepForward(char, root)
+pcall(function()
+    if isfile and readfile and isfile(SETTINGS_FILE) then
+        local data = HttpService:JSONDecode(readfile(SETTINGS_FILE))
+        for k in pairs(settings) do
+            if type(data[k]) == "boolean" then settings[k] = data[k] end
+        end
+    end
+end)
 
-                -- เปิดหน้า Planet Greenie (ถ้าไม่เปิดก็ไม่เป็นไร ยิง remote ต่อได้)
-                local btn = waitFor(function()
-                    local b = findGreenie()
-                    return b and guiVisible(b) and b or nil
-                end, 3)
-                if btn then
-                    task.wait(0.3)
-                    clickButton(btn)
-                    task.wait(0.6)
-                end
+local function saveSettings()
+    pcall(function()
+        if writefile then writefile(SETTINGS_FILE, HttpService:JSONEncode(settings)) end
+    end)
+end
 
-                if selectLevelAndConfirm() then
-                    task.wait(1)
-                    startGame()
-                end
-            end)
-            if not ok then notify("error: " .. tostring(err)) end
-            busy = false
-        end)
-    end,
-})
-
--- ══════════════ วางยูนิตอัตโนมัติ + Skip Waves + vote_start (ยืนยันจาก spy) ══════════════
+-- ══════════════ ตั้งค่าการวางยูนิต / Skip ══════════════
 local MAX_TRIES = 20       -- ลองวางแต่ละตัวกี่ครั้งก่อนข้ามไปตัวถัดไป
 local RETRY_DELAY = 2      -- วินาที รอเงินพอระหว่างลอง
 local PLACE_DELAY = 0.6    -- วินาที หน่วงหลังวางสำเร็จ
-local SKIP_INTERVAL = 3    -- วินาที ระหว่างส่ง vote_wave_skip อัตโนมัติ
+local SKIP_INTERVAL = 3    -- วินาที ระหว่างส่ง vote_wave_skip
 
 -- รหัสยูนิตแต่ละตัว (ได้จาก spy ตามลำดับที่คุณวาง) ตั้งชื่อเองได้
 local U1 = "{919b37b8-c32b-46c4-a5e9-288b3a3aacc1}"
@@ -785,12 +766,8 @@ local PLACEMENTS = {
 }
 
 local placing = false
-local autoSkip = false
-local placeSection = farmTab:AddSection({
-    Title = "วางยูนิตอัตโนมัติ",
-    Description = "วางตามลำดับ รอเงินพอแล้วไปตัวถัดไป",
-    Column = "Left",
-})
+local skipping = false
+local voting = false
 
 local function runPlacing()
     for i, item in ipairs(PLACEMENTS) do
@@ -805,7 +782,6 @@ local function runPlacing()
             warn("[Zenthra] spawn_unit ตัวที่", i, "ครั้งที่", tries, "| ok =", tostring(ok), "| res =", tostring(res))
             if ok and res ~= false then
                 placed = true
-                notify("วางตัวที่ " .. i .. "/" .. #PLACEMENTS)
                 task.wait(PLACE_DELAY)
             else
                 task.wait(RETRY_DELAY)
@@ -815,59 +791,139 @@ local function runPlacing()
             notify("ตัวที่ " .. i .. " วางไม่ได้ ข้ามไป")
         end
     end
+    if placing then notify("วางยูนิตครบแล้ว") end
     placing = false
-    notify("วางยูนิตเสร็จ/หยุดแล้ว")
 end
 
-placeSection:AddButton({
-    Name = "เริ่ม/หยุด วางยูนิต",
-    Callback = function()
-        if placing then
-            placing = false
-            notify("กำลังหยุด...")
-            return
-        end
-        placing = true
-        task.spawn(runPlacing)
-    end,
-})
+local function startPlacing()
+    if placing then return end
+    placing = true
+    task.spawn(runPlacing)
+end
 
-placeSection:AddButton({
-    Name = "เริ่ม/หยุด Skip Waves อัตโนมัติ",
-    Callback = function()
-        if autoSkip then
-            autoSkip = false
-            notify("หยุด Skip Waves")
-            return
+local function startSkipping()
+    if skipping then return end
+    skipping = true
+    task.spawn(function()
+        -- ข้ามเวฟเรื่อย ๆ จนกว่าจะปิดสวิตช์ หรือเกมจบ (สคริปต์ถูกปิดตอนย้ายฉาก)
+        while skipping do
+            pcall(function() C2S.vote_wave_skip:InvokeServer() end)
+            task.wait(SKIP_INTERVAL)
         end
-        autoSkip = true
-        notify("เริ่ม Skip Waves อัตโนมัติ")
-        task.spawn(function()
-            while autoSkip do
-                pcall(function() C2S.vote_wave_skip:InvokeServer() end)
-                task.wait(SKIP_INTERVAL)
+    end)
+end
+
+local function startVoting()
+    if voting then return end
+    voting = true
+    task.spawn(function()
+        for _ = 1, 5 do
+            if not settings.Start then break end
+            local ok, res = pcall(function() return C2S.vote_start:InvokeServer() end)
+            warn("[Zenthra] vote_start | ok =", tostring(ok), "| res =", tostring(res))
+            task.wait(2)
+        end
+        voting = false
+    end)
+end
+
+-- ══════════════ ลำดับในล็อบบี้: วาป → Greenie → เลือกด่าน → เริ่มเกม ══════════════
+local lobbyBusy = false
+local function runLobbyFlow()
+    if lobbyBusy then return end
+    lobbyBusy = true
+    task.spawn(function()
+        local ok, err = pcall(function()
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if not root then notify("ไม่เจอตัวละคร"); return end
+
+            root.CFrame = CFrame.new(DOOR_POS)
+            task.wait(0.4)
+            stepForward(char, root)
+
+            -- เปิดหน้า Planet Greenie (ถ้าไม่เปิดก็ไม่เป็นไร ยิง remote ต่อได้)
+            local btn = waitFor(function()
+                local b = findGreenie()
+                return b and guiVisible(b) and b or nil
+            end, 3)
+            if btn then
+                task.wait(0.3)
+                clickButton(btn)
+                task.wait(0.6)
+            end
+
+            if selectLevelAndConfirm() then
+                task.wait(1)
+                startGame()
             end
         end)
+        if not ok then notify("error: " .. tostring(err)) end
+        lobbyBusy = false
+    end)
+end
+
+section:AddButton({
+    Name = "วาปเข้าประตู + เลือกด่าน + เริ่มเกม",
+    Callback = runLobbyFlow,
+})
+
+-- ══════════════ เมนูเปิด/ปิด (จำค่าไว้ใช้รอบถัดไป) ══════════════
+local autoSection = farmTab:AddSection({
+    Title = "ออโต้ (เปิด/ปิด)",
+    Description = "เปิดแล้วจำค่าไว้ รอบหน้าทำงานเอง",
+    Column = "Left",
+})
+
+autoSection:AddToggle({
+    Name = "ล็อบบี้: เลือกด่าน + เริ่มเกม",
+    Default = settings.Lobby,
+    Callback = function(v)
+        settings.Lobby = v; saveSettings()
+        if v then runLobbyFlow() end
     end,
 })
 
-placeSection:AddButton({
-    Name = "Skip Wave 1 ครั้ง",
-    Callback = function()
-        local ok, res = pcall(function() return C2S.vote_wave_skip:InvokeServer() end)
-        warn("[Zenthra] vote_wave_skip | ok =", tostring(ok), "| res =", tostring(res))
-        notify(ok and "ส่ง Skip Wave แล้ว" or ("Skip ไม่ผ่าน: " .. tostring(res)))
+autoSection:AddToggle({
+    Name = "เริ่มด่านอัตโนมัติ (vote_start)",
+    Default = settings.Start,
+    Callback = function(v)
+        settings.Start = v; saveSettings()
+        if v then startVoting() end
     end,
 })
 
-placeSection:AddButton({
-    Name = "เริ่มด่าน (vote_start)",
-    Callback = function()
-        local ok, res = pcall(function() return C2S.vote_start:InvokeServer() end)
-        warn("[Zenthra] vote_start | ok =", tostring(ok), "| res =", tostring(res))
-        notify(ok and "ส่ง vote_start แล้ว" or ("vote_start ไม่ผ่าน: " .. tostring(res)))
+autoSection:AddToggle({
+    Name = "วางยูนิตอัตโนมัติ",
+    Default = settings.Place,
+    Callback = function(v)
+        settings.Place = v; saveSettings()
+        if v then startPlacing() else placing = false end
     end,
 })
+
+autoSection:AddToggle({
+    Name = "Skip Wave อัตโนมัติ (จนจบเกม)",
+    Default = settings.Skip,
+    Callback = function(v)
+        settings.Skip = v; saveSettings()
+        if v then startSkipping() else skipping = false end
+    end,
+})
+
+-- ══════════════ เริ่มทำงานเองตามค่าที่จำไว้ ══════════════
+task.defer(function()
+    task.wait(2)
+    local inLobby = playerGui:FindFirstChild("LevelSelectGui") ~= nil
+    warn("[Zenthra] โหมด:", inLobby and "ล็อบบี้" or "ในเกม", "| ค่าที่จำไว้:", HttpService:JSONEncode(settings))
+    if inLobby then
+        if settings.Lobby then runLobbyFlow() end
+    else
+        if settings.Start then startVoting() end
+        if settings.Place then startPlacing() end
+        if settings.Skip then startSkipping() end
+    end
+end)
 
 end)
 if not __ok then
