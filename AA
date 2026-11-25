@@ -688,6 +688,8 @@ end
 -- ถ้าปุ่มเริ่มในเกมใช้คำอื่น เพิ่มคำลงในลิสต์นี้ (ตัวพิมพ์เล็ก)
 -- โหมดที่จะเลือกในหน้าต่าง "Where do you want to Play?" (เปลี่ยนได้: "summer event" / "misty village" / "regular stages")
 local PLAY_MODE = "regular stages"
+-- หน้าต่าง "Join Matchmaking?" เลือก "play here" (เล่นเอง) หรือ "find match" (หาห้อง)
+local MATCH_CHOICE = "play here"
 
 -- หาปุ่มที่ข้อความมีคำนั้นอยู่ (รองรับป้ายที่ตัดบรรทัด)
 local function findButtonContaining(word)
@@ -714,7 +716,7 @@ local function findSelectVisible()
     end
 end
 
-local START_WORDS = {"start", "start game", "play", "begin", "ready", "go", "เริ่ม", "เริ่มเกม"}
+local START_WORDS = {"start", "start game", "begin", "ready", "เริ่ม", "เริ่มเกม"}
 
 local function findStartButton()
     for _, g in ipairs(playerGui:GetChildren()) do
@@ -740,7 +742,14 @@ startGame = function()
         clickButton(modeBtn)
         notify("เลือกโหมด " .. PLAY_MODE)
         task.wait(1)
-        -- 2) กด Select อีกครั้งถ้ายังเห็นปุ่มอยู่
+        -- 2) หน้าต่าง "Join Matchmaking?" → เลือก Play Here
+        local matchBtn = waitFor(function() return findButtonContaining(MATCH_CHOICE) end, 3)
+        if matchBtn then
+            clickButton(matchBtn)
+            notify("เลือก " .. MATCH_CHOICE)
+            task.wait(1)
+        end
+        -- 3) กด Select อีกครั้งถ้ายังเห็นปุ่มอยู่
         local sel = waitFor(findSelectVisible, 2)
         if sel then
             clickButton(sel)
@@ -815,25 +824,6 @@ section:AddButton({
             end)
             if not ok then notify("error: " .. tostring(err)) end
             busy = false
-        end)
-    end,
-})
-
-local starting = false
-levelSection:AddButton({
-    Name = "เลือกด่านที่ค้างอยู่ + Select + เริ่มเกม (ไม่วาป)",
-    Callback = function()
-        if starting then return end
-        starting = true
-        task.spawn(function()
-            local ok, err = pcall(function()
-                if selectLevelAndConfirm() then
-                    task.wait(1)
-                    startGame()
-                end
-            end)
-            if not ok then notify("error: " .. tostring(err)) end
-            starting = false
         end)
     end,
 })
