@@ -751,53 +751,68 @@ section:AddButton({
     end,
 })
 
--- ══════════════ วางยูนิตอัตโนมัติ + vote_start (ยืนยันจาก spy) ══════════════
-local UNIT_ID = "{8720df30-b6b0-4b55-b960-a1449e0a03c3}"  -- ช่อง 1 (ช่อง 2-6 รอ spy)
-local MAX_TRIES = 30       -- ลองวางจุดละกี่ครั้งก่อนข้ามไปจุดถัดไป
+-- ══════════════ วางยูนิตอัตโนมัติ + Skip Waves + vote_start (ยืนยันจาก spy) ══════════════
+local MAX_TRIES = 20       -- ลองวางแต่ละตัวกี่ครั้งก่อนข้ามไปตัวถัดไป
 local RETRY_DELAY = 2      -- วินาที รอเงินพอระหว่างลอง
 local PLACE_DELAY = 0.6    -- วินาที หน่วงหลังวางสำเร็จ
+local SKIP_INTERVAL = 3    -- วินาที ระหว่างส่ง vote_wave_skip อัตโนมัติ
 
--- จุดวางตามลำดับ {X, Y, Z} (ได้จาก spy) เพิ่ม/ลบ/แก้ได้เอง
-local PLACE_POINTS = {
-    {-2937.997, 91.806, -694.282},
-    {-2938.001, 91.806, -690.135},
-    {-2943.957, 91.806, -689.484},
-    {-2944.261, 91.806, -699.074},
-    {-2946.827, 91.806, -699.870},
+-- รหัสยูนิตแต่ละตัว (ได้จาก spy ตามลำดับที่คุณวาง) ตั้งชื่อเองได้
+local U1 = "{919b37b8-c32b-46c4-a5e9-288b3a3aacc1}"
+local U2 = "{1f7d7fc8-72aa-4136-8b69-aa5758d35153}"
+local U3 = "{dbc09d97-a6ff-4dd1-a2bf-70df554a409d}"
+local U4 = "{0ba4f4b2-20d6-4fd1-8851-31eb42221ff8}"
+local U5 = "{b526ab84-8f10-481e-ba95-4cdd594734c1}"
+local U6 = "{8720df30-b6b0-4b55-b960-a1449e0a03c3}"
+
+-- ลำดับการวาง {รหัสยูนิต, X, Y, Z} เรียงตามที่คุณวางใน spy (แก้/เพิ่ม/ลบได้)
+local PLACEMENTS = {
+    {U1, -2947.921, 91.806, -711.938},
+    {U2, -2953.573, 91.806, -707.773},
+    {U3, -2948.475, 91.806, -702.105},
+    {U4, -2953.558, 91.806, -700.342},
+    {U4, -2953.491, 91.806, -697.263},
+    {U3, -2943.577, 91.806, -688.815},
+    {U3, -2937.944, 91.806, -690.828},
+    {U5, -2944.360, 91.806, -706.671},
+    {U5, -2940.225, 91.806, -706.929},
+    {U5, -2937.102, 91.806, -701.337},
+    {U6, -2942.893, 91.806, -693.680},
+    {U6, -2937.968, 91.806, -699.502},
+    {U6, -2941.918, 91.806, -699.280},
+    {U6, -2944.894, 91.806, -699.422},
+    {U6, -2947.579, 91.806, -699.063},
 }
 
-local function makeCF(p)
-    return CFrame.new(p[1], p[2], p[3], 0, 0, 1, 0, 1, 0, -1, 0, 0)
-end
-
 local placing = false
+local autoSkip = false
 local placeSection = farmTab:AddSection({
     Title = "วางยูนิตอัตโนมัติ",
-    Description = "วางทีละจุด รอเงินพอแล้วไปจุดถัดไป",
+    Description = "วางตามลำดับ รอเงินพอแล้วไปตัวถัดไป",
     Column = "Left",
 })
 
 local function runPlacing()
-    for i, point in ipairs(PLACE_POINTS) do
+    for i, item in ipairs(PLACEMENTS) do
         if not placing then break end
         local placed = false
         local tries = 0
         while placing and not placed and tries < MAX_TRIES do
             tries += 1
             local ok, res = pcall(function()
-                return C2S.spawn_unit:InvokeServer(UNIT_ID, makeCF(point))
+                return C2S.spawn_unit:InvokeServer(item[1], CFrame.new(item[2], item[3], item[4]))
             end)
-            warn("[Zenthra] spawn_unit จุด", i, "ครั้งที่", tries, "| ok =", tostring(ok), "| res =", tostring(res))
+            warn("[Zenthra] spawn_unit ตัวที่", i, "ครั้งที่", tries, "| ok =", tostring(ok), "| res =", tostring(res))
             if ok and res ~= false then
                 placed = true
-                notify("วางจุดที่ " .. i .. " แล้ว")
+                notify("วางตัวที่ " .. i .. "/" .. #PLACEMENTS)
                 task.wait(PLACE_DELAY)
             else
                 task.wait(RETRY_DELAY)
             end
         end
         if not placed and placing then
-            notify("จุดที่ " .. i .. " วางไม่ได้ ข้ามไป")
+            notify("ตัวที่ " .. i .. " วางไม่ได้ ข้ามไป")
         end
     end
     placing = false
@@ -814,6 +829,34 @@ placeSection:AddButton({
         end
         placing = true
         task.spawn(runPlacing)
+    end,
+})
+
+placeSection:AddButton({
+    Name = "เริ่ม/หยุด Skip Waves อัตโนมัติ",
+    Callback = function()
+        if autoSkip then
+            autoSkip = false
+            notify("หยุด Skip Waves")
+            return
+        end
+        autoSkip = true
+        notify("เริ่ม Skip Waves อัตโนมัติ")
+        task.spawn(function()
+            while autoSkip do
+                pcall(function() C2S.vote_wave_skip:InvokeServer() end)
+                task.wait(SKIP_INTERVAL)
+            end
+        end)
+    end,
+})
+
+placeSection:AddButton({
+    Name = "Skip Wave 1 ครั้ง",
+    Callback = function()
+        local ok, res = pcall(function() return C2S.vote_wave_skip:InvokeServer() end)
+        warn("[Zenthra] vote_wave_skip | ok =", tostring(ok), "| res =", tostring(res))
+        notify(ok and "ส่ง Skip Wave แล้ว" or ("Skip ไม่ผ่าน: " .. tostring(res)))
     end,
 })
 
