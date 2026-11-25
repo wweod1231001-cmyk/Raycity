@@ -637,10 +637,11 @@ refreshLevelButtons()
 -- ══════════════ Remote (ยืนยันจาก Remote Spy) ══════════════
 local C2S = ReplicatedStorage:WaitForChild("endpoints"):WaitForChild("client_to_server")
 
-local LOBBY = "_lobbytemplategreen6"   -- ชื่อ lobby (ดูจาก spy ถ้าไม่ติดให้ลองเปลี่ยนเป็น green4)
-local DIFFICULTY = "Hard"
+local LOBBY = "_lobbytemplategreen5"   -- ค่าสำรอง ถ้าหา lobby อัตโนมัติไม่เจอ
+local DIFFICULTY_ACT = "Normal"       -- Act 1-6 (ยืนยันจาก spy)
+local DIFFICULTY_INF = "Hard"         -- Infinite (ยืนยันจาก spy)
 
--- Infinite ยืนยันจาก spy แล้ว / Act 1-6 เป็นการเดา ต้อง spy ยืนยันก่อน
+-- Act 6 = namek_level_6 ยืนยันจาก spy แล้ว / Act 1-5 ใช้รูปแบบเดียวกัน
 local LEVEL_IDS = {
     ["Infinite"] = "namek_infinite",
     ["Act 1"] = "namek_level_1",
@@ -651,27 +652,63 @@ local LEVEL_IDS = {
     ["Act 6"] = "namek_level_6",
 }
 
+-- หา lobby ที่ใกล้ตัวละครที่สุด (ชื่อ lobby เปลี่ยนไปตามประตู: green4/5/6)
+local function findNearestLobby()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local best, bestDist
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d.Name:sub(1, 14) == "_lobbytemplate" and (d:IsA("Model") or d:IsA("Folder") or d:IsA("BasePart")) then
+            local pos
+            if d:IsA("Model") then
+                local ok, pivot = pcall(function() return d:GetPivot().Position end)
+                pos = ok and pivot
+            elseif d:IsA("BasePart") then
+                pos = d.Position
+            else
+                local part = d:FindFirstChildWhichIsA("BasePart", true)
+                pos = part and part.Position
+            end
+            if pos then
+                local dist = (pos - root.Position).Magnitude
+                if not bestDist or dist < bestDist then best, bestDist = d.Name, dist end
+            end
+        end
+    end
+    return best
+end
+
+local currentLobby = LOBBY
+
 selectLevelAndConfirm = function()
     local level = LEVELS[selectedLevel]
     local id = LEVEL_IDS[level]
-    local ok, err = pcall(function()
-        C2S.request_join_lobby:InvokeServer(LOBBY)
+    local diff = (level == "Infinite") and DIFFICULTY_INF or DIFFICULTY_ACT
+    currentLobby = findNearestLobby() or LOBBY
+    warn("[Zenthra] lobby:", currentLobby, "level:", id, "diff:", diff)
+
+    local ok, res1, res2 = pcall(function()
+        local a = C2S.request_join_lobby:InvokeServer(currentLobby)
         task.wait(0.3)
-        C2S.request_lock_level:InvokeServer(LOBBY, id, false, DIFFICULTY)
+        local b = C2S.request_lock_level:InvokeServer(currentLobby, id, false, diff)
+        return a, b
     end)
+    warn("[Zenthra] join =", tostring(res1), "| lock =", tostring(res2))
     if ok then
-        notify("เลือก " .. level .. " แล้ว")
+        notify("เลือก " .. level .. " (" .. currentLobby .. ")")
         return true
     end
-    notify("Select ไม่ผ่าน: " .. tostring(err))
+    notify("Select ไม่ผ่าน: " .. tostring(res1))
     return false
 end
 
 startGame = function()
-    local ok, err = pcall(function()
-        C2S.request_start_game:InvokeServer(LOBBY)
+    local ok, res = pcall(function()
+        return C2S.request_start_game:InvokeServer(currentLobby)
     end)
-    notify(ok and "เริ่มเกมแล้ว" or ("เริ่มเกมไม่ได้: " .. tostring(err)))
+    warn("[Zenthra] start =", tostring(res))
+    notify(ok and "เริ่มเกมแล้ว" or ("เริ่มเกมไม่ได้: " .. tostring(res)))
     return ok
 end
 
