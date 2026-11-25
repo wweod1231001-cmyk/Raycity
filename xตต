@@ -574,6 +574,8 @@ local function loadDoor()
     return doorCF
 end
 
+local refreshLabel = function() end
+
 section:AddButton({
     Name = "บันทึกตำแหน่งที่ยืนอยู่ (ไปยืนที่ประตู Namek ก่อน)",
     Callback = function()
@@ -583,6 +585,7 @@ section:AddButton({
         if getgenv then getgenv().AA_DoorCF = doorCF end
         if writefile then pcall(writefile, DOOR_FILE, table.concat({doorCF:GetComponents()}, ",")) end
         notify("บันทึกตำแหน่งแล้ว: " .. fmt(root.Position))
+        refreshLabel()
     end,
 })
 
@@ -596,6 +599,28 @@ section:AddButton({
         notify("วาปไปที่: " .. fmt(cf.Position))
     end,
 })
+
+-- ป้ายแสดงตำแหน่งที่บันทึกไว้ (อยู่ในกล่องเดียวกับปุ่ม)
+local labelRow = Instance.new("Frame")
+labelRow.Size = UDim2.new(1, 0, 0, 44)
+labelRow.BackgroundTransparency = 1
+labelRow.Parent = section.Items
+local posLabel = Instance.new("TextLabel")
+posLabel.Position = UDim2.fromOffset(22, 4)
+posLabel.Size = UDim2.new(1, -44, 1, -8)
+posLabel.BackgroundTransparency = 1
+posLabel.Font = Enum.Font.GothamBold
+posLabel.TextSize = 14
+posLabel.TextColor3 = Color3.fromRGB(235, 234, 241)
+posLabel.TextXAlignment = Enum.TextXAlignment.Left
+posLabel.TextWrapped = true
+posLabel.Parent = labelRow
+
+refreshLabel = function()
+    local cf = loadDoor()
+    posLabel.Text = cf and ("บันทึกตำแหน่งไว้ที่  " .. fmt(cf.Position)) or "ยังไม่ได้บันทึกตำแหน่ง"
+end
+refreshLabel()
 
 end)
 if not __ok then
