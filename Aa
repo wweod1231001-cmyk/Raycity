@@ -643,6 +643,94 @@ section:AddButton({
     end,
 })
 
+-- ══════════════ เลือกด่าน Infinite / Act 1-6 แล้วกด Select ══════════════
+local LEVELS = {"Infinite", "Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6"}
+local selectedLevel = 1
+
+local levelSection = farmTab:AddSection({
+    Title = "เลือกด่าน",
+    Description = "เลือก Infinite หรือ Act 1-6 แล้วกดเริ่ม",
+    Column = "Right",
+})
+
+-- ข้อความทุกอันในปุ่ม (ปุ่มด่านมีป้าย "Clear!" ซ้อนอยู่)
+local function allLabels(btn)
+    local list = {}
+    if btn:IsA("TextButton") and btn.Text ~= "" then table.insert(list, btn.Text) end
+    for _, d in ipairs(btn:GetDescendants()) do
+        if d:IsA("TextLabel") and d.Text ~= "" then table.insert(list, d.Text) end
+    end
+    return list
+end
+
+local function findButtonByText(root, wanted)
+    wanted = wanted:lower()
+    for _, d in ipairs(root:GetDescendants()) do
+        if d:IsA("GuiButton") and guiVisible(d) then
+            for _, text in ipairs(allLabels(d)) do
+                local label = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+                if label == wanted then return d end
+            end
+        end
+    end
+end
+
+local levelButtons = {}
+local function refreshLevelButtons()
+    for i, b in ipairs(levelButtons) do
+        b.Text = (i == selectedLevel and "✔  " or "") .. LEVELS[i]
+    end
+end
+
+for i, name in ipairs(LEVELS) do
+    levelButtons[i] = levelSection:AddButton({
+        Name = name,
+        Callback = function()
+            selectedLevel = i
+            refreshLevelButtons()
+        end,
+    })
+end
+refreshLevelButtons()
+
+local starting = false
+levelSection:AddButton({
+    Name = "เริ่มด่านที่เลือก (กด Select)",
+    Callback = function()
+        if starting then return end
+        starting = true
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local level = LEVELS[selectedLevel]
+                local gui = playerGui:FindFirstChild("LevelSelectGui")
+                if not gui then notify("ไม่เจอ LevelSelectGui"); return end
+
+                -- ต้องเปิดหน้า "Planet Greenie (Unit Level...)" อยู่ (ปุ่มด่านต้องเห็น)
+                local levelBtn = waitFor(function() return findButtonByText(gui, level) end, 4)
+                if not levelBtn then
+                    notify("ไม่เจอปุ่ม " .. level .. " ต้องเปิดหน้าเลือกด่านของ Planet Greenie ก่อน")
+                    return
+                end
+                clickButton(levelBtn)
+                task.wait(0.7)
+
+                local selectBtn = waitFor(function() return findButtonByText(gui, "select") end, 3)
+                if not selectBtn then
+                    notify("เลือก " .. level .. " แล้ว แต่ไม่เจอปุ่ม Select")
+                    return
+                end
+                if clickButton(selectBtn) > 0 then
+                    notify("เลือก " .. level .. " แล้วกด Select")
+                else
+                    notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
+                end
+            end)
+            if not ok then notify("error: " .. tostring(err)) end
+            starting = false
+        end)
+    end,
+})
+
 end)
 if not __ok then
     warn("[Zenthra] ERROR: " .. tostring(__err))
