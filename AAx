@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -526,265 +527,156 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
--- ══════════════ AUTO DOOR SELECTOR ══════════════
+-- ══════════════ AUTO JOIN: Planet Greenie (Regular Stages) ══════════════
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 local GuiService = game:GetService("GuiService")
+local StarterGui = game:GetService("StarterGui")
 
-local window = Zenthra:CreateWindow({
-    Title = "Zenthra UGC",
-    Blur = 0,
-    ToggleKey = Enum.KeyCode.RightShift,
-})
+local remotes = ReplicatedStorage:WaitForChild("endpoints"):WaitForChild("client_to_server")
 
-local tab = window:AddTab("เลือกด่าน", "map-pin")
-local section = tab:AddSection({
-    Column = "Left",
-    Title = "เลือกแมพและด่าน",
-    Description = "เลือก Planet Greenie / Walled City และ Act",
-    Enabled = true,
-})
+local CONFIG = {
+    -- ถ้าสคริปต์หา id จากโมดูล Levels_Namek ไม่เจอ จะใช้ค่าเหล่านี้แทน (แก้ได้)
+    LevelIds = {
+        ["Act 1"] = "namek_level_1", ["Act 2"] = "namek_level_2", ["Act 3"] = "namek_level_3",
+        ["Act 4"] = "namek_level_4", ["Act 5"] = "namek_level_5", ["Act 6"] = "namek_level_6",
+        ["Infinite"] = "namek_infinite",
+    },
+    ActDifficulty = "Normal",
+    InfiniteDifficulty = "Hard", -- โหมด Infinite เล่นได้แค่ Hard
+}
+local MODES = {"Act 1","Act 2","Act 3","Act 4","Act 5","Act 6","Infinite"}
+local state = {mode = "Act 1", friendsOnly = false, busy = false}
 
-local maps = {"Planet Greenie", "Walled City"}
-local stages = {"Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6", "Infinite Record"}
-local mapIndex, stageIndex = 1, 1
-local running, runId = false, 0
-local mapButton, stageButton, startButton
-
-local function clean(value)
-    value = string.lower(tostring(value or ""))
-    value = value:gsub("<[^>]->", "")
-    value = value:gsub("[^%w]", "")
-    return value
+local function notify(msg)
+    print("[AutoJoin] " .. msg)
+    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Auto Join", Text = msg, Duration = 4}) end)
 end
 
-local function updateLabels()
-    if mapButton then mapButton.Text = "แมพ: " .. maps[mapIndex] end
-    if stageButton then stageButton.Text = "ด่าน: " .. stages[stageIndex] end
-    if startButton then
-        startButton.Text = running and "หยุดการทำงาน" or "เริ่มเกม / วาปเข้าประตู"
+-- พยายามอ่าน id ด่านจริงจากโมดูลของเกม
+pcall(function()
+    local mod = ReplicatedStorage.src.Data.Levels["pre-testing"].Levels_Namek
+    local data = require(mod)
+    local ids = {}
+    for k, v in pairs(data) do
+        local id = type(k) == "string" and k or (type(v) == "table" and v.id)
+        if type(id) == "string" then ids[#ids + 1] = id end
     end
-end
-
-mapButton = section:AddButton({
-    Name = "แมพ: Planet Greenie",
-    Callback = function()
-        if running then return end
-        mapIndex = mapIndex % #maps + 1
-        updateLabels()
-    end,
-})
-
-stageButton = section:AddButton({
-    Name = "ด่าน: Act 1",
-    Callback = function()
-        if running then return end
-        stageIndex = stageIndex % #stages + 1
-        updateLabels()
-    end,
-})
-
-local function isVisible(gui)
-    local node = gui
-    while node and node ~= playerGui do
-        if node:IsA("GuiObject") and not node.Visible then return false end
-        if node:IsA("ScreenGui") and not node.Enabled then return false end
-        node = node.Parent
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local n = id:match("level_(%d+)$")
+        if n and CONFIG.LevelIds["Act " .. n] then CONFIG.LevelIds["Act " .. n] = id end
+        if id:lower():find("infinite") then CONFIG.LevelIds["Infinite"] = id end
     end
-    return gui.AbsoluteSize.X > 0 and gui.AbsoluteSize.Y > 0
-end
+end)
 
-local function buttonFor(gui)
-    local node = gui
-    while node and node ~= playerGui do
-        if node:IsA("GuiButton") then return node end
-        node = node.Parent
-    end
-end
+-- ───── ตัวช่วยคลิก UI ─────
+local function norm(s) return (tostring(s):gsub("^%s+", ""):gsub("%s+$", ""):lower()) end
 
-local function findTextGui(wanted)
-    local target
-    for _, item in ipairs(playerGui:GetDescendants()) do
-        if (item:IsA("TextLabel") or item:IsA("TextButton")) and isVisible(item) then
-            if clean(item.Text) == clean(wanted) then
-                local clickable = buttonFor(item)
-                if clickable then return clickable end
-                target = target or item
+local function findGui(text, timeout)
+    local deadline = os.clock() + (timeout or 0)
+    repeat
+        for _, obj in ipairs(playerGui:GetDescendants()) do
+            if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Visible and norm(obj.Text) == norm(text) then
+                local target = obj
+                while target and not target:IsA("GuiButton") do target = target.Parent end
+                return target or obj
             end
         end
-    end
-    return target
+        task.wait(0.25)
+    until os.clock() > deadline
+    return nil
 end
 
-local function clickGui(gui)
-    if not gui then return false end
-    local btn = buttonFor(gui) or gui
-    if not btn:IsA("GuiButton") then return false end
-    local ok = pcall(function() btn:Activate() end)
-    if ok then return true end
-
-    local vim
-    pcall(function() vim = game:GetService("VirtualInputManager") end)
-    if not vim then return false end
-    local pos = btn.AbsolutePosition + btn.AbsoluteSize / 2
-    local inset = GuiService:GetGuiInset().Y
-    local inputOk = pcall(function()
-        vim:SendMouseMoveEvent(pos.X, pos.Y + inset, game)
-        vim:SendMouseButtonEvent(pos.X, pos.Y + inset, 0, true, game, 1)
+local function clickGui(obj)
+    local fired = false
+    if getconnections and obj:IsA("GuiButton") then
+        for _, signal in ipairs({"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}) do
+            pcall(function()
+                for _, c in ipairs(getconnections(obj[signal])) do c:Fire(); fired = true end
+            end)
+        end
+    end
+    if not fired then -- สำรอง: คลิกด้วยเมาส์จำลอง
+        local p, s = obj.AbsolutePosition, obj.AbsoluteSize
+        local x, y = p.X + s.X / 2, p.Y + s.Y / 2 + GuiService:GetGuiInset().Y
+        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
         task.wait(0.05)
-        vim:SendMouseButtonEvent(pos.X, pos.Y + inset, 0, false, game, 1)
-    end)
-    return inputOk
-end
-
-local specialNames = {"_CHALLENGES", "_EVENT_CHALLENGES", "_DUNGEONS"}
-local function isSpecial(inst)
-    for _, folderName in ipairs(specialNames) do
-        local folder = workspace:FindFirstChild(folderName)
-        if folder and inst:IsDescendantOf(folder) then return true end
+        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
     end
-    return false
 end
 
-local function labelText(door, labelName)
-    for _, item in ipairs(door:GetDescendants()) do
-        if item:IsA("TextLabel") and item.Name == labelName then
-            return item.Text
-        end
-    end
-    return ""
-end
-
-local function findSelectedDoor()
-    local wantedMap = clean(maps[mapIndex])
-    local wantedStage = clean(stages[stageIndex])
-    local best, bestDistance
-    local character = player.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-
-    for _, item in ipairs(workspace:GetDescendants()) do
-        if item:IsA("BasePart") and item.Name == "Door" and not isSpecial(item) then
-            local mapName = labelText(item, "MapName")
-            local levelName = labelText(item, "LevelName")
-            local lobby = item.Parent
-            local locked = lobby and lobby:FindFirstChild("Locked")
-            local teleporting = lobby and lobby:FindFirstChild("Teleporting")
-
-            local available = not (locked and locked:IsA("BoolValue") and locked.Value)
-                and not (teleporting and teleporting:IsA("BoolValue") and teleporting.Value)
-
-            if clean(mapName) == wantedMap and clean(levelName) == wantedStage and available then
-                local distance = root and (root.Position - item.Position).Magnitude or 0
-                if not bestDistance or distance < bestDistance then
-                    best, bestDistance = item, distance
-                end
-            end
+-- ───── หาประตูล็อบบี้ของด่านปกติที่ว่าง ─────
+local function findFreeLobby()
+    local best
+    for _, m in ipairs(workspace:GetDescendants()) do
+        if m:IsA("Model") and m.Name:sub(1, 14) == "_lobbytemplate"
+            and m:FindFirstChild("portal") and m:FindFirstChild("Players")
+            and not m:FindFirstAncestor("_CHALLENGES") and not m:FindFirstAncestor("_DUNGEONS")
+            and not m:FindFirstAncestor("_EVENT_CHALLENGES") then
+            if #m.Players:GetChildren() == 0 then return m end
+            best = best or m
         end
     end
     return best
 end
 
-local function teleportToDoor(door, id)
-    local character = player.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not character or not root or not door or not door.Parent then
-        return false, "ไม่พบตัวละครหรือประตู"
-    end
-    if runId ~= id then return false, "ยกเลิก" end
-
-    local offset = math.max(door.Size.Z, 3) / 2 + 1.5
-    local target = door.CFrame * CFrame.new(0, 0, -offset)
-    local position = target.Position + Vector3.new(0, 2.5, 0)
-
-    local ok = pcall(function()
-        character:PivotTo(CFrame.new(position, position + door.CFrame.LookVector))
-        root.AssemblyLinearVelocity = Vector3.zero
-    end)
-    if not ok then return false, "วาปไปที่ประตูไม่สำเร็จ" end
-
-    if typeof(firetouchinterest) == "function" then
-        pcall(firetouchinterest, root, door, 0)
-        task.wait(0.1)
-        pcall(firetouchinterest, root, door, 1)
-    end
-    return true, "วาปไปที่ประตูแล้ว"
+local function goToDoor(lobby)
+    local char = player.Character or player.CharacterAdded:Wait()
+    local hrp = char:WaitForChild("HumanoidRootPart")
+    local door = lobby.portal:FindFirstChild("door")
+    local part = door and (door:IsA("BasePart") and door or door:FindFirstChildWhichIsA("BasePart", true))
+    part = part or lobby.portal:FindFirstChildWhichIsA("BasePart", true)
+    if part then hrp.CFrame = part.CFrame + Vector3.new(0, 3, 0) end
 end
 
-local function runSelected(id)
-    local play = findTextGui("Play") or findTextGui("เล่น")
-    if not play then return false, "ไม่พบปุ่ม Play/เล่น" end
-    if not clickGui(play) then return false, "กดปุ่ม Play ไม่สำเร็จ" end
-    task.wait(0.8)
-    if runId ~= id then return false, "ยกเลิก" end
-
-    local regular
-    local started = os.clock()
-    while running and runId == id and os.clock() - started < 8 and not regular do
-        regular = findTextGui("Regular Stages") or findTextGui("ขั้นตอนปกติ")
-        if not regular then task.wait(0.2) end
-    end
-    if runId ~= id then return false, "ยกเลิก" end
-    if not regular then return false, "ไม่พบเมนู Regular Stages" end
-    if not clickGui(regular) then return false, "กด Regular Stages ไม่สำเร็จ" end
-    task.wait(0.8)
-
-    local mapCard
-    started = os.clock()
-    while running and runId == id and os.clock() - started < 10 and not mapCard do
-        mapCard = findTextGui(maps[mapIndex])
-        if not mapCard then task.wait(0.2) end
-    end
-    if runId ~= id then return false, "ยกเลิก" end
-    if not mapCard then return false, "ไม่พบการ์ดแมพ " .. maps[mapIndex] end
-    if not clickGui(mapCard) then return false, "เลือกแมพไม่สำเร็จ" end
-    task.wait(0.8)
-
-    local door
-    started = os.clock()
-    while running and runId == id and os.clock() - started < 20 and not door do
-        door = findSelectedDoor()
-        if not door then task.wait(0.35) end
-    end
-    if runId ~= id then return false, "ยกเลิก" end
-    if not door then
-        return false, "ไม่พบประตู " .. maps[mapIndex] .. " / " .. stages[stageIndex]
-    end
-    return teleportToDoor(door, id)
-end
-
-startButton = section:AddButton({
-    Name = "เริ่มเกม / วาปเข้าประตู",
-    Callback = function()
-        if running then
-            runId += 1
-            running = false
-            updateLabels()
-            return
-        end
-
-        runId += 1
-        local id = runId
-        running = true
-        updateLabels()
-
-        task.spawn(function()
-            local callOk, success, message = pcall(runSelected, id)
-            if runId ~= id then return end
-            running = false
-            updateLabels()
-
-            if not callOk then
-                warn("[Zenthra UGC]", success)
-                startButton.Text = "ผิดพลาด - ดู F9"
-            elseif not success then
-                warn("[Zenthra UGC]", message or "ทำงานไม่สำเร็จ")
-                startButton.Text = tostring(message or "ทำงานไม่สำเร็จ")
-            else
-                startButton.Text = "สำเร็จ: " .. tostring(message or "ถึงประตูแล้ว")
-                task.delay(2.5, function()
-                    if startButton and not running then updateLabels() end
-                end)
-            end
+local function startRun()
+    if state.busy then return notify("กำลังทำงานอยู่") end
+    state.busy = true
+    task.spawn(function()
+        local ok, err = pcall(function()
+            -- 1) กด Play
+            local play = findGui("Play", 3)
+            if play then clickGui(play) else notify("ไม่เจอปุ่ม Play (ข้ามขั้นตอนนี้)") end
+            -- 2) เลือก Regular Stages
+            local regular = findGui("Regular Stages", 6) or findGui("Regular", 1)
+            if regular then clickGui(regular) else notify("ไม่เจอปุ่ม Regular Stages") end
+            -- 3) เข้าประตูที่ว่าง
+            local lobby
+            for _ = 1, 40 do lobby = findFreeLobby(); if lobby then break end task.wait(0.5) end
+            assert(lobby, "ไม่เจอประตูล็อบบี้ (ลองเดินไปที่ห้อง Regular Stages ก่อน)")
+            goToDoor(lobby)
+            task.wait(1)
+            local levelId = CONFIG.LevelIds[state.mode]
+            local difficulty = state.mode == "Infinite" and CONFIG.InfiniteDifficulty or CONFIG.ActDifficulty
+            notify(("ประตู %s | %s (%s) | %s"):format(lobby.Name, state.mode, levelId, difficulty))
+            -- 4) เข้า lobby → ล็อกด่าน Planet Greenie → เริ่มเกม
+            print("join", pcall(function() return remotes.request_join_lobby:InvokeServer(lobby.Name) end))
+            task.wait(0.5)
+            print("lock", pcall(function() return remotes.request_lock_level:InvokeServer(lobby.Name, levelId, state.friendsOnly, difficulty) end))
+            task.wait(0.5)
+            print("start", pcall(function() return remotes.request_start_game:InvokeServer(lobby.Name) end))
         end)
-    end,
+        if not ok then notify("ผิดพลาด: " .. tostring(err)) end
+        state.busy = false
+    end)
+end
+
+-- ══════════════ UI ══════════════
+local window = Zenthra:CreateWindow({
+    Title = "Zenthra UI",
+    Blur = 0,
+    ToggleKey = Enum.KeyCode.RightShift,
 })
 
-updateLabels()
+local tab = window:AddTab("ออโต้เล่น", "grid")
+local section = tab:AddSection({Title = "Planet Greenie", Description = "Play > Regular Stages > เข้าประตู > เลือกด่าน > เริ่มเกม", Column = "Left"})
+
+local modeButton
+modeButton = section:AddButton({Name = "โหมด: " .. state.mode .. " (กดเพื่อเปลี่ยน)", Callback = function()
+    local index = table.find(MODES, state.mode) or 1
+    state.mode = MODES[index % #MODES + 1]
+    modeButton.Text = "โหมด: " .. state.mode .. " (กดเพื่อเปลี่ยน)"
+end})
+section:AddToggle({Name = "Friends Only", Default = false, Callback = function(v) state.friendsOnly = v end})
+section:AddButton({Name = "เริ่มเล่น", Callback = startRun})
