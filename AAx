@@ -528,13 +528,26 @@ function Zenthra:CreateWindow(options)
 end
 
 -- ══════════════ ฟาม: เริ่มด่านอัตโนมัติ (อัด -> เล่นซ้ำ) ══════════════
--- ในดัมพ์มีแค่ชื่อ Remote ไม่มี argument จึงใช้วิธี "อัดคำสั่งที่เกมส่งตอนเรากดเริ่มด่านเอง" แล้วเล่นซ้ำ
-
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 
-local c2s = ReplicatedStorage:WaitForChild("endpoints"):WaitForChild("client_to_server")
-local s2c = ReplicatedStorage.endpoints:FindFirstChild("server_to_client")
+local function notify(msg)
+    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = tostring(msg), Duration = 6}) end)
+    print("[Zenthra] " .. tostring(msg))
+end
+
+-- สร้างหน้าต่างก่อน เพื่อให้ UI ขึ้นเสมอ ต่อให้ส่วนเกมพัง
+local window = Zenthra:CreateWindow({
+    Title = "Zenthra UI",
+    Blur = 0,
+    ToggleKey = Enum.KeyCode.RightShift,
+})
+local farmTab = window:AddTab("ฟาม", "grid")
+local startSection = farmTab:AddSection({
+    Title = "เริ่มด่าน",
+    Description = "อัดคำสั่งเริ่มด่าน 1 ครั้ง แล้วให้สคริปต์เล่นซ้ำ",
+    Column = "Left",
+})
 
 local WATCH = {
     request_join_lobby = true, request_lock_level = true, select_difficulty = true,
@@ -542,40 +555,45 @@ local WATCH = {
     request_start_infinite_tower = true, open_infinite_tower_portal = true, use_portal = true,
 }
 
-local State = {
-    Recording = false, Replaying = false, AutoStart = false,
-    LastWave = 0, LastStart = 0,
-    Seq = getgenv and getgenv().AA_StartSeq or {},   -- คำสั่งที่อัดไว้ (อยู่ต่อแม้รันสคริปต์ซ้ำ)
-    HookOk = false,
-}
+local State = {Recording = false, Replaying = false, AutoStart = false, LastWave = 0, LastStart = 0, HookOk = false}
+State.Seq = (getgenv and getgenv().AA_StartSeq) or {}
 if getgenv then getgenv().AA_StartSeq = State.Seq end
 
-local function notify(msg)
-    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = msg, Duration = 4}) end)
+local c2s, s2c
+do
+    local endpoints = ReplicatedStorage:WaitForChild("endpoints", 10)
+    if endpoints then
+        c2s = endpoints:WaitForChild("client_to_server", 10)
+        s2c = endpoints:FindFirstChild("server_to_client")
+    end
+    if not c2s then
+        notify("ไม่เจอ ReplicatedStorage.endpoints.client_to_server — เข้าผิดเกม/แมพหรือเปล่า")
+    end
 end
 
--- ดักการเรียก Remote ตอนอัด
-local hookOk = pcall(function()
-    local old
-    old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-        if State.Recording and not State.Replaying then
-            local method = getnamecallmethod()
-            if (method == "InvokeServer" or method == "FireServer")
-                and typeof(self) == "Instance" and self.Parent == c2s and WATCH[self.Name] then
-                table.insert(State.Seq, {name = self.Name, args = table.pack(...), t = os.clock()})
+if c2s then
+    local ok, err = pcall(function()
+        local old
+        old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            if State.Recording and not State.Replaying then
+                local method = getnamecallmethod()
+                if (method == "InvokeServer" or method == "FireServer")
+                    and typeof(self) == "Instance" and self.Parent == c2s and WATCH[self.Name] then
+                    table.insert(State.Seq, {name = self.Name, args = table.pack(...), t = os.clock()})
+                end
             end
-        end
-        return old(self, ...)
-    end))
-end)
-State.HookOk = hookOk
+            return old(self, ...)
+        end))
+    end)
+    State.HookOk = ok
+    if not ok then notify("hookmetamethod ใช้ไม่ได้: " .. tostring(err)) end
 
--- รู้ว่ากำลังอยู่ในด่านไหม จากสัญญาณ wave_started
-if s2c and s2c:FindFirstChild("wave_started") then
-    s2c.wave_started.OnClientEvent:Connect(function() State.LastWave = os.clock() end)
+    local wave = s2c and s2c:FindFirstChild("wave_started")
+    if wave then wave.OnClientEvent:Connect(function() State.LastWave = os.clock() end) end
 end
 
 local function replayStart()
+    if not c2s then notify("ไม่มีโฟลเดอร์ Remote ของเกม"); return false end
     if State.Replaying then return false end
     if #State.Seq == 0 then notify("ยังไม่ได้อัดคำสั่งเริ่มด่าน"); return false end
     State.Replaying = true
@@ -590,7 +608,7 @@ local function replayStart()
                     remote:FireServer(table.unpack(step.args, 1, step.args.n))
                 end
             end)
-            if not ok then warn("[Zenthra] " .. step.name .. " ล้มเหลว: " .. tostring(result)) end
+            if not ok then notify(step.name .. " ล้มเหลว: " .. tostring(result)) end
         end
         local nextStep = State.Seq[i + 1]
         task.wait(nextStep and math.clamp(nextStep.t - step.t, 0.15, 1.5) or 0.2)
@@ -599,41 +617,25 @@ local function replayStart()
     return true
 end
 
--- ลูปออโต้: ถ้าไม่ได้อยู่ในด่าน (ไม่มี wave_started 25 วิ) และห่างจากการเริ่มรอบก่อน 30 วิ ก็เริ่มใหม่
 task.spawn(function()
     while task.wait(2) do
         if State.AutoStart and not State.Recording and not State.Replaying
             and os.clock() - State.LastWave > 25 and os.clock() - State.LastStart > 30 then
-            replayStart()
+            local ok, err = pcall(replayStart)
+            if not ok then State.Replaying = false; notify("auto start error: " .. tostring(err)) end
         end
     end
 end)
 
-local window = Zenthra:CreateWindow({
-    Title = "Zenthra UI",
-    Blur = 0,
-    ToggleKey = Enum.KeyCode.RightShift,
-})
-
-local farmTab = window:AddTab("ฟาม", "grid")
-local startSection = farmTab:AddSection({
-    Title = "เริ่มด่าน",
-    Description = "อัดคำสั่งเริ่มด่าน 1 ครั้ง แล้วให้สคริปต์เล่นซ้ำ",
-    Column = "Left",
-})
-
 startSection:AddToggle({
-    Name = "1) อัดคำสั่ง (เปิดแล้วกดเริ่มด่านเองในเกม)",
+    Name = "1) อัดคำสั่ง (เปิดแล้วกดเริ่มด่านเอง)",
     Default = false,
     Callback = function(on)
         if on then
-            if not State.HookOk then
-                notify("executor ไม่รองรับ hookmetamethod อัดไม่ได้")
-                return
-            end
+            if not State.HookOk then notify("อัดไม่ได้: hook ไม่ทำงาน"); return end
             table.clear(State.Seq)
             State.Recording = true
-            notify("กำลังอัด... ไปกดเริ่มด่าน Infinite ในเกม แล้วกลับมาปิดสวิตช์นี้")
+            notify("กำลังอัด... ไปกดเริ่มด่านในเกม แล้วกลับมาปิดสวิตช์นี้")
         else
             State.Recording = false
             notify("อัดได้ " .. #State.Seq .. " คำสั่ง")
@@ -643,7 +645,10 @@ startSection:AddToggle({
 
 startSection:AddButton({
     Name = "2) ทดสอบเริ่มด่านด้วยคำสั่งที่อัด",
-    Callback = function() task.spawn(replayStart) end,
+    Callback = function()
+        local ok, err = pcall(replayStart)
+        if not ok then State.Replaying = false; notify("error: " .. tostring(err)) end
+    end,
 })
 
 startSection:AddToggle({
@@ -654,3 +659,5 @@ startSection:AddToggle({
         if on and #State.Seq == 0 then notify("ยังไม่ได้อัดคำสั่ง ไปทำข้อ 1 ก่อน") end
     end,
 })
+
+notify("โหลดเสร็จ กด RightShift เพื่อซ่อน/แสดง")
