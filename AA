@@ -978,16 +978,39 @@ autoSection:AddToggle({
 })
 
 -- ══════════════ เริ่มทำงานเองตามค่าที่จำไว้ ══════════════
+-- แยกโหมดด้วยสิ่งที่เห็นบนจอ: ป้ายเงิน ¥ / "Vote start" / "Enemies Remaining" = อยู่ในเกม
+local function isInGame()
+    if getMoney() then return true end
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" then
+                    local t = d.Text:lower()
+                    if (t:find("vote start", 1, true) or t:find("enemies remaining", 1, true)) and guiVisible(d) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function startInGameFeatures()
+    if settings.Start then startVoting() end
+    if settings.Place then startPlacing() end
+    if settings.Skip then startSkipping() end
+end
+
 task.defer(function()
     task.wait(2)
-    local inLobby = playerGui:FindFirstChild("LevelSelectGui") ~= nil
-    warn("[Zenthra] โหมด:", inLobby and "ล็อบบี้" or "ในเกม", "| ค่าที่จำไว้:", HttpService:JSONEncode(settings))
-    if inLobby then
-        if settings.Lobby then runLobbyFlow() end
-    else
-        if settings.Start then startVoting() end
-        if settings.Place then startPlacing() end
-        if settings.Skip then startSkipping() end
+    local inGame = waitFor(isInGame, 10)
+    local hasLobbyGui = playerGui:FindFirstChild("LevelSelectGui") ~= nil
+    warn("[Zenthra] โหมด:", inGame and "ในเกม" or (hasLobbyGui and "ล็อบบี้" or "ไม่ทราบ (ถือว่าในเกม)"), "| ค่าที่จำไว้:", HttpService:JSONEncode(settings))
+    if inGame or not hasLobbyGui then
+        startInGameFeatures()
+    elseif settings.Lobby then
+        runLobbyFlow()
     end
 end)
 
