@@ -529,8 +529,9 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
--- ══════════════ ส่วนวาปเข้าประตู + เลือกด่าน + เริ่มเกม ══════════════
+-- ══════════════ ส่วนวาปเข้าประตู + เลือกด่าน + เริ่มเกม (ยิง Remote ตรง) ══════════════
 local StarterGui = game:GetService("StarterGui")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DOOR_POS = Vector3.new(-43, 195, -491)
 local STEP_STUDS = 4
 
@@ -575,23 +576,6 @@ local function clickButton(btn)
     return fired
 end
 
--- คลิกเมาส์จำลองที่กลางปุ่ม (ใช้เมื่อกดด้วยสัญญาณไม่ติด)
-local GuiService = game:GetService("GuiService")
-local function realClick(obj)
-    local ok = pcall(function()
-        local vim = game:GetService("VirtualInputManager")
-        local pos = obj.AbsolutePosition + obj.AbsoluteSize / 2
-        local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
-        if sg and not sg.IgnoreGuiInset then pos = pos + GuiService:GetGuiInset() end
-        vim:SendMouseMoveEvent(pos.X, pos.Y, game)
-        task.wait(0.05)
-        vim:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
-        task.wait(0.06)
-        vim:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
-    end)
-    return ok
-end
-
 local function findGreenie()
     local gui = playerGui:FindFirstChild("LevelSelectGui")
     local b = gui and gui:FindFirstChild("namek", true)
@@ -632,127 +616,6 @@ local levelSection = farmTab:AddSection({
     Column = "Right",
 })
 
-local function allLabels(btn)
-    local list = {}
-    if btn:IsA("TextButton") and btn.Text ~= "" then table.insert(list, btn.Text) end
-    for _, d in ipairs(btn:GetDescendants()) do
-        if d:IsA("TextLabel") and d.Text ~= "" then table.insert(list, d.Text) end
-    end
-    return list
-end
-
-local function cleanLabel(s)
-    s = s:lower():gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-    return s
-end
-
-local function findButtonByText(root, wanted)
-    wanted = wanted:lower()
-    for _, d in ipairs(root:GetDescendants()) do
-        if d:IsA("GuiButton") and guiVisible(d) then
-            for _, t in ipairs(allLabels(d)) do
-                if cleanLabel(t) == wanted then return d end
-            end
-        end
-    end
-end
-
--- หาปุ่ม Select: ป้ายข้อความ "select" ตรงตัว แล้วไต่ขึ้นไปหาปุ่ม (หรือใช้ตัวป้ายเอง)
-local function directSelect(root)
-    local ls = root:FindFirstChild("LevelSelect")
-    local bs = ls and ls:FindFirstChild("Buttons")
-    local b = bs and bs:FindFirstChild("Select")
-    if b and b:IsA("GuiButton") and guiVisible(b) then return b end
-end
-
-local function findSelectIn(root)
-    local direct = directSelect(root)
-    if direct then return direct end
-    for _, d in ipairs(root:GetDescendants()) do
-        if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and cleanLabel(d.Text) == "select" and guiVisible(d) then
-            local cur = d
-            while cur and cur ~= root do
-                if cur:IsA("GuiButton") then return cur end
-                cur = cur.Parent
-            end
-            return d
-        end
-    end
-end
-
-local popupOpen -- กำหนดค่าทีหลัง (เช็คว่าหน้าต่างโหมดเปิดแล้วหรือยัง)
-
--- รวบรวมตัวที่น่าจะเป็นปุ่ม Select: ปุ่มที่ทับกลางป้าย (ตามตำแหน่งบนจอ), ปุ่มแม่ของป้าย, และตัวป้ายเอง
-local function selectCandidates(root)
-    local label = directSelect(root)
-    if not label then
-        for _, d in ipairs(root:GetDescendants()) do
-            if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and cleanLabel(d.Text) == "select" and guiVisible(d) then
-                label = d
-                break
-            end
-        end
-    end
-    if not label then return nil end
-    local list, seen = {}, {}
-    local function add(o)
-        if o and not seen[o] then seen[o] = true; table.insert(list, o) end
-    end
-    local c = label.AbsolutePosition + label.AbsoluteSize / 2
-    local best, bestArea
-    for _, d in ipairs(root:GetDescendants()) do
-        if d:IsA("GuiButton") and guiVisible(d) then
-            local pos, sz = d.AbsolutePosition, d.AbsoluteSize
-            if c.X >= pos.X and c.X <= pos.X + sz.X and c.Y >= pos.Y and c.Y <= pos.Y + sz.Y then
-                local area = sz.X * sz.Y
-                if not bestArea or area < bestArea then best, bestArea = d, area end
-            end
-        end
-    end
-    if label:IsA("GuiButton") then add(label) end
-    add(best)
-    local cur = label
-    while cur and cur ~= root do
-        if cur:IsA("GuiButton") then add(cur) end
-        cur = cur.Parent
-    end
-    add(label)
-    return list, label
-end
-
--- กด Select หลายวิธี ลองทีละวิธีจนกว่าจะมีผล (หน้าต่างโหมดเด้ง หรือปุ่ม/หน้าต่างหายไป)
-local function pressSelect(root)
-    local list, label = selectCandidates(root)
-    if not list then return false end
-    local function done()
-        return (popupOpen and popupOpen()) or not root.Enabled or not label.Parent or not guiVisible(label)
-    end
-    local methods = {
-        function(t) clickButton(t) end,
-        function(t)
-            local vim = game:GetService("VirtualInputManager")
-            pcall(function() t.Selectable = true end)
-            GuiService.SelectedObject = t
-            task.wait(0.15)
-            vim:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
-            task.wait(0.05)
-            vim:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
-            task.wait(0.1)
-            GuiService.SelectedObject = nil
-        end,
-        function(t) realClick(t) end,
-    }
-    for _, target in ipairs(list) do
-        warn("[Zenthra] ลองกด Select ที่:", target:GetFullName(), target.ClassName)
-        for _, method in ipairs(methods) do
-            pcall(method, target)
-            task.wait(0.9)
-            if done() then return true end
-        end
-    end
-    return false
-end
-
 local levelButtons = {}
 local function refreshLevelButtons()
     for i, b in ipairs(levelButtons) do
@@ -771,144 +634,48 @@ for i, name in ipairs(LEVELS) do
 end
 refreshLevelButtons()
 
+-- ══════════════ Remote (ยืนยันจาก Remote Spy) ══════════════
+local C2S = ReplicatedStorage:WaitForChild("endpoints"):WaitForChild("client_to_server")
+
+local LOBBY = "_lobbytemplategreen6"   -- ชื่อ lobby (ดูจาก spy ถ้าไม่ติดให้ลองเปลี่ยนเป็น green4)
+local DIFFICULTY = "Hard"
+
+-- Infinite ยืนยันจาก spy แล้ว / Act 1-6 เป็นการเดา ต้อง spy ยืนยันก่อน
+local LEVEL_IDS = {
+    ["Infinite"] = "namek_infinite",
+    ["Act 1"] = "namek_level_1",
+    ["Act 2"] = "namek_level_2",
+    ["Act 3"] = "namek_level_3",
+    ["Act 4"] = "namek_level_4",
+    ["Act 5"] = "namek_level_5",
+    ["Act 6"] = "namek_level_6",
+}
+
 selectLevelAndConfirm = function()
     local level = LEVELS[selectedLevel]
-    local gui = playerGui:FindFirstChild("LevelSelectGui")
-    if not gui then notify("ไม่เจอ LevelSelectGui"); return false end
-
-    local levelBtn = waitFor(function() return findButtonByText(gui, level) end, 4)
-    if not levelBtn then
-        notify("ไม่เจอปุ่ม " .. level .. " ต้องเปิดหน้าเลือกด่านของ Planet Greenie ก่อน")
-        return false
-    end
-    clickButton(levelBtn)
-    task.wait(0.7)
-
-    local selectBtn = waitFor(function() return findSelectIn(gui) end, 3)
-    if not selectBtn then
-        notify("เลือก " .. level .. " แล้ว แต่ไม่เจอปุ่ม Select")
-        return false
-    end
-    if pressSelect(gui) then
-        notify("เลือก " .. level .. " แล้วกด Select")
+    local id = LEVEL_IDS[level]
+    local ok, err = pcall(function()
+        C2S.request_join_lobby:InvokeServer(LOBBY)
+        task.wait(0.3)
+        C2S.request_lock_level:InvokeServer(LOBBY, id, false, DIFFICULTY)
+    end)
+    if ok then
+        notify("เลือก " .. level .. " แล้ว")
         return true
     end
-    notify("กดปุ่ม Select ไม่ติด (ดูรายชื่อที่ลองกดใน F9)")
+    notify("Select ไม่ผ่าน: " .. tostring(err))
     return false
-end
-
--- ══════════════ กดปุ่มเริ่มเกม ══════════════
--- ถ้าปุ่มเริ่มในเกมใช้คำอื่น เพิ่มคำลงในลิสต์นี้ (ตัวพิมพ์เล็ก)
--- โหมดที่จะเลือกในหน้าต่าง "Where do you want to Play?" (เปลี่ยนได้: "summer event" / "misty village" / "regular stages")
-local PLAY_MODE = "regular stages"
--- หน้าต่าง "Join Matchmaking?" เลือก "play here" (เล่นเอง) หรือ "find match" (หาห้อง)
-local MATCH_CHOICE = "play here"
-
--- หาปุ่มจากป้ายข้อความที่มีคำนั้นอยู่ (รองรับป้ายที่ตัดบรรทัด) แล้วไต่ขึ้นไปหาปุ่มแม่
-local function findButtonContaining(word)
-    for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" then
-            for _, d in ipairs(g:GetDescendants()) do
-                if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and guiVisible(d)
-                    and cleanLabel(d.Text):find(word, 1, true) then
-                    local cur = d
-                    while cur and cur ~= g do
-                        if cur:IsA("GuiButton") then return cur end
-                        cur = cur.Parent
-                    end
-                    return d
-                end
-            end
-        end
-    end
-end
-
--- กดปุ่ม: ลองสัญญาณก่อน ถ้าปุ่มยังไม่หายไปค่อยคลิกเมาส์จำลอง
-local function press(obj)
-    clickButton(obj)
-    task.wait(0.8)
-    if obj.Parent and guiVisible(obj) then
-        realClick(obj)
-        task.wait(0.5)
-    end
-end
-
-popupOpen = function()
-    return findButtonContaining(PLAY_MODE) ~= nil or findButtonContaining(MATCH_CHOICE) ~= nil
-end
-
--- หาปุ่ม Select ที่เห็นอยู่
-local function findSelectVisible()
-    for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" then
-            local b = findSelectIn(g)
-            if b then return b end
-        end
-    end
-end
-
-local START_WORDS = {"start", "start game", "begin", "ready", "เริ่ม", "เริ่มเกม"}
-
-local function findStartButton()
-    for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" then
-            for _, d in ipairs(g:GetDescendants()) do
-                if d:IsA("GuiButton") and guiVisible(d) then
-                    for _, t in ipairs(allLabels(d)) do
-                        local label = cleanLabel(t)
-                        for _, w in ipairs(START_WORDS) do
-                            if label == w then return d end
-                        end
-                    end
-                end
-            end
-        end
-    end
 end
 
 startGame = function()
-    -- ตรวจหน้าต่างที่เด้งขึ้นมาทีละอัน (ด่าน Infinite ไม่มีหน้าต่างเลือกโหมด ข้ามไปได้)
-    local deadline = os.clock() + 8
-    local didSomething = false
-    while os.clock() < deadline do
-        local matchBtn = findButtonContaining(MATCH_CHOICE)
-        if matchBtn then
-            press(matchBtn)
-            notify("เลือก " .. MATCH_CHOICE)
-            return true
-        end
-        local modeBtn = findButtonContaining(PLAY_MODE)
-        if modeBtn then
-            press(modeBtn)
-            notify("เลือกโหมด " .. PLAY_MODE)
-            didSomething = true
-            deadline = os.clock() + 5 -- รอดูหน้าต่าง Matchmaking ที่จะเด้งต่อ
-        end
-        task.wait(0.3)
-    end
-    if didSomething then return true end
-
-    -- ไม่มีหน้าต่างให้เลือกเลย ลองหาปุ่มเริ่มเกมทั่วไป
-    local btn = findStartButton()
-    if btn then
-        press(btn)
-        notify("กดเริ่มเกมแล้ว")
-        return true
-    end
-    for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" then
-            for _, d in ipairs(g:GetDescendants()) do
-                if d:IsA("GuiButton") and guiVisible(d) then
-                    warn("[Zenthra] ปุ่ม:", d:GetFullName(), "|", table.concat(allLabels(d), " / "))
-                end
-            end
-        end
-    end
-    notify("ไม่เจอหน้าต่างเลือกโหมด/Matchmaking (ดูรายชื่อปุ่มใน F9)")
-    return false
+    local ok, err = pcall(function()
+        C2S.request_start_game:InvokeServer(LOBBY)
+    end)
+    notify(ok and "เริ่มเกมแล้ว" or ("เริ่มเกมไม่ได้: " .. tostring(err)))
+    return ok
 end
 
--- ══════════════ ปุ่มหลัก: วาป → Greenie → เลือกด่าน → Select → เริ่มเกม ══════════════
+-- ══════════════ ปุ่มหลัก: วาป → Greenie → เลือกด่าน (remote) → เริ่มเกม (remote) ══════════════
 local busy = false
 section:AddButton({
     Name = "วาปเข้าประตู + เลือกด่าน + เริ่มเกม",
@@ -925,21 +692,17 @@ section:AddButton({
                 task.wait(0.4)
                 stepForward(char, root)
 
+                -- เปิดหน้า Planet Greenie (ถ้าไม่เปิดก็ไม่เป็นไร ยิง remote ต่อได้)
                 local btn = waitFor(function()
                     local b = findGreenie()
                     return b and guiVisible(b) and b or nil
-                end, 5)
-                if not btn then
-                    notify("หน้า Select World ไม่เปิด ลองกดซ้ำอีกครั้ง")
-                    return
+                end, 3)
+                if btn then
+                    task.wait(0.3)
+                    clickButton(btn)
+                    task.wait(0.6)
                 end
-                task.wait(0.4)
-                if clickButton(btn) == 0 then
-                    notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
-                    return
-                end
-                notify("เลือก Planet Greenie แล้ว")
-                task.wait(1)
+
                 if selectLevelAndConfirm() then
                     task.wait(1)
                     startGame()
