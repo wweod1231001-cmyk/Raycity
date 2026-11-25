@@ -1338,11 +1338,6 @@ local function runCheckOnly()
 end
 
 section:AddButton({
-    Name = "วาปไปเช็กด่านที่ผ่าน (ยังไม่เริ่มเกม)",
-    Callback = runCheckOnly,
-})
-
-section:AddButton({
     Name = "วาปเข้าประตู + เลือกด่าน + เริ่มเกม",
     Callback = runLobbyFlow,
 })
@@ -1369,7 +1364,11 @@ autoSection:AddToggle({
     Callback = function(v)
         autoPick = v
         settings.Auto = v; saveSettings()
-        if v then selectedLevel = autoLevel(); refreshLevelButtons() end
+        if v then
+            -- เปิดแล้ววาปไปเช็กด่านที่ผ่านทันที แล้วเลือกด่านถัดไปให้เอง
+            selectedLevel = autoLevel(); refreshLevelButtons()
+            runCheckOnly()
+        end
     end,
 })
 
