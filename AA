@@ -774,10 +774,18 @@ local voting = false
 local moneyLabel
 local function parseMoney(label)
     local t = label.Text:gsub("<[^>]+>", "")
-    if not (t:find("¥", 1, true) or t:find("￥", 1, true)) then return nil end
+    local function hasYen(str) return str:find("¥", 1, true) or str:find("￥", 1, true) end
     local digits = t:gsub("[¥￥%s]", "")
-    if digits:match("^[%d,%.]+$") then
-        return tonumber((digits:gsub(",", "")))
+    if not digits:match("^[%d,%.]+$") then return nil end
+    if hasYen(t) then return tonumber((digits:gsub(",", ""))) end
+    -- กรณีตัวเลขกับ ¥ แยกเป็นคนละป้าย (พี่น้องกัน)
+    local parent = label.Parent
+    if parent then
+        for _, sib in ipairs(parent:GetChildren()) do
+            if sib ~= label and sib:IsA("TextLabel") and hasYen(sib.Text) then
+                return tonumber((digits:gsub(",", "")))
+            end
+        end
     end
 end
 
@@ -812,7 +820,7 @@ end
 -- ราคาต่อยูนิต: ใส่เองได้ (เช่น [U1] = 1400) ถ้าไม่ใส่ สคริปต์จะเรียนรู้เองจากเงินที่ลดลงหลังวางครั้งแรก
 local COSTS = {}
 
--- นับ Model ในแมพที่อยู่ใกล้จุดวาง (รัศมี ~3.5 studs) ใช้ยืนยันว่ามียูนิตโผล่ขึ้นมาจริง
+-- นับ Model ในแมพที่อยู่ใกล้จุดวาง (ใช้เป็นตัวสำรองเมื่ออ่านเงินไม่ได้เท่านั้น)
 local function modelsNear(tx, tz)
     local n = 0
     for _, m in ipairs(workspace:GetDescendants()) do
@@ -842,12 +850,48 @@ local function noMoneyCount()
     return n
 end
 
+-- พยายามหาราคายูนิตจากช่องในแถบยูนิต (ช่องที่ชื่อหรือแอตทริบิวต์ตรงกับรหัสยูนิต)
+local costLookedUp = {}
+local function guiCost(id)
+    if costLookedUp[id] then return COSTS[id] end
+    costLookedUp[id] = true
+    pcall(function()
+        for _, g in ipairs(playerGui:GetChildren()) do
+            if g.Name ~= "ZenthraUI" then
+                for _, d in ipairs(g:GetDescendants()) do
+                    local match = d.Name == id
+                    if not match then
+                        for _, v in pairs(d:GetAttributes()) do
+                            if v == id then match = true; break end
+                        end
+                    end
+                    if match then
+                        for _, x in ipairs(d:GetDescendants()) do
+                            if x:IsA("TextLabel") and (x.Text:find("¥", 1, true) or x.Text:find("￥", 1, true)) then
+                                local digits = x.Text:gsub("<[^>]+>", ""):gsub("[¥￥%s,]", "")
+                                local v = tonumber(digits)
+                                if v then COSTS[id] = v; warn("[Zenthra] ราคาจาก GUI", id, "=", v); return end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return COSTS[id]
+end
+
+local warnedNoMoney = false
 local function tryPlace(item)
     local tx, tz = item[2], item[4]
-    local need = COSTS[item[1]]
+    local need = COSTS[item[1]] or guiCost(item[1])
     local before = getMoney()
+    if not before and not warnedNoMoney then
+        warnedNoMoney = true
+        notify("อ่านป้ายเงินไม่ได้ ใช้วิธีสำรอง (ส่งบรรทัดใน F9 ให้ผม)")
+    end
     if need and before and before < need then
-        return false, "รอเงิน " .. tostring(before) .. "/" .. tostring(need)
+        return false, "รอเงิน " .. tostring(before) .. "/" .. tostring(need), true
     end
 
     local near0 = modelsNear(tx, tz)
@@ -855,26 +899,27 @@ local function tryPlace(item)
     local ok, res = pcall(function()
         return C2S.spawn_unit:InvokeServer(item[1], CFrame.new(item[2], item[3], item[4]))
     end)
-    warn("[Zenthra] spawn_unit | ok =", tostring(ok), "| res =", tostring(res), "| เงินก่อน =", tostring(before))
+    warn("[Zenthra] spawn_unit | ok =", tostring(ok), "| res =", tostring(res), "| เงินก่อน =", tostring(before), "| ราคา =", tostring(need))
     if not ok or res == false then return false, "เซิร์ฟเวอร์ปฏิเสธ" end
 
-    -- ยืนยันว่าวางสำเร็จจริง: ต้องมี Model โผล่ที่จุดนั้น และต้องไม่มีข้อความเงินไม่พอเพิ่มขึ้น
-    local placed = false
-    for _ = 1, 2 do
-        task.wait(0.8)
-        if noMoneyCount() > nm0 then return false, "เงินไม่พอ" end
-        if modelsNear(tx, tz) > near0 then placed = true; break end
-    end
-
+    task.wait(0.9)
+    if noMoneyCount() > nm0 then return false, "เงินไม่พอ" end
     local after = getMoney()
-    if before and after and after < before and not COSTS[item[1]] then
-        COSTS[item[1]] = before - after
-    end
-    if placed then return true end
 
-    -- ไม่เจอ Model: ลองใช้เงินที่ลดลงเป็นตัวยืนยันแทน
-    if before and after and after < before then return true end
-    return false, "ยังไม่พบยูนิตที่จุดวาง"
+    -- ตัวยืนยันหลัก: เงินต้องลดลงจริง (อย่างน้อย 60% ของราคา ถ้ารู้ราคา)
+    if before and after then
+        local drop = before - after
+        local threshold = need and need * 0.6 or 1
+        if drop >= threshold then
+            if not COSTS[item[1]] then COSTS[item[1]] = drop end
+            return true
+        end
+        return false, "เงินไม่ลด (" .. tostring(before) .. " → " .. tostring(after) .. ")"
+    end
+
+    -- อ่านเงินไม่ได้: สำรองด้วย Model ที่โผล่ใหม่ที่จุดวาง
+    if modelsNear(tx, tz) > near0 then return true end
+    return false, "ยืนยันไม่ได้ว่าวางสำเร็จ"
 end
 
 local function runPlacing(gen)
@@ -886,13 +931,27 @@ local function runPlacing(gen)
 
     while placing and gen == placeGen and #queue > 0 do
         local entry = table.remove(queue, 1)
-        local ok, why = tryPlace(entry.item)
+        local ok, why, waiting = tryPlace(entry.item)
+        if waiting then
+            -- แค่รอเงินให้พอ ไม่นับเป็นการลองวาง
+            table.insert(queue, 1, entry)
+            task.wait(RETRY_DELAY)
+            continue
+        end
         if ok then
             done += 1
             notify("วางแล้ว " .. done .. "/" .. total)
             task.wait(PLACE_DELAY)
         else
             entry.tries += 1
+            entry.total = (entry.total or 0) + 1
+            if entry.total >= 80 then
+                warn("[Zenthra] ยอมแพ้ตัวที่", entry.n, "หลังลอง 80 ครั้ง:", tostring(why))
+                notify("ข้ามตัวที่ " .. entry.n .. " (วางไม่ได้)")
+                total -= 1
+                task.wait(RETRY_DELAY)
+                continue
+            end
             if entry.tries >= MAX_TRIES then
                 warn("[Zenthra] ตัวที่", entry.n, "ยังวางไม่ได้:", tostring(why), "(จะลองใหม่ต่อ)")
                 entry.tries = 0
