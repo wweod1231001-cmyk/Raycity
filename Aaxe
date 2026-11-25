@@ -529,11 +529,17 @@ end
 
 -- ══════════════ AUTO JOIN: Planet Greenie (Regular Stages) ══════════════
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local VirtualInputManager = game:GetService("VirtualInputManager")
+local okVim, VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end)
+if not okVim then VirtualInputManager = nil end
 local GuiService = game:GetService("GuiService")
 local StarterGui = game:GetService("StarterGui")
 
-local remotes = ReplicatedStorage:WaitForChild("endpoints"):WaitForChild("client_to_server")
+-- ดึง remote แบบไม่บล็อกตอนโหลด (รอไม่เกิน 5 วินาทีตอนใช้งานจริง)
+local remotes = setmetatable({}, {__index = function(_, name)
+    local folder = ReplicatedStorage:WaitForChild("endpoints", 5)
+    folder = folder and folder:WaitForChild("client_to_server", 5)
+    return folder and folder:WaitForChild(name, 5)
+end})
 
 local CONFIG = {
     -- ถ้าสคริปต์หา id จากโมดูล Levels_Namek ไม่เจอ จะใช้ค่าเหล่านี้แทน (แก้ได้)
@@ -553,8 +559,8 @@ local function notify(msg)
     pcall(function() StarterGui:SetCore("SendNotification", {Title = "Auto Join", Text = msg, Duration = 4}) end)
 end
 
--- พยายามอ่าน id ด่านจริงจากโมดูลของเกม
-pcall(function()
+-- พยายามอ่าน id ด่านจริงจากโมดูลของเกม (รันแยก ไม่บล็อกการสร้าง UI)
+task.spawn(pcall, function()
     local mod = ReplicatedStorage.src.Data.Levels["pre-testing"].Levels_Namek
     local data = require(mod)
     local ids = {}
@@ -608,7 +614,7 @@ local function clickGui(obj)
             end)
         end
     end
-    if not fired then -- สำรอง: คลิกด้วยเมาส์จำลอง
+    if not fired and VirtualInputManager then -- สำรอง: คลิกด้วยเมาส์จำลอง
         local p, s = obj.AbsolutePosition, obj.AbsoluteSize
         local x, y = p.X + s.X / 2, p.Y + s.Y / 2 + GuiService:GetGuiInset().Y
         VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
@@ -792,3 +798,4 @@ section:AddButton({Name = "เริ่มเล่น", Callback = startRun})
 section:AddButton({Name = "แสดงประตูทั้งหมด (ดีบัก)", Callback = debugLobbies})
 section:AddButton({Name = "จำประตูนี้ (ยืนใกล้ประตูก่อน)", Callback = saveNearestDoor})
 section:AddToggle({Name = "โหมดทดสอบ (ไม่กดเริ่มเกม)", Default = true, Callback = function(v) state.dryRun = v end})
+print("[AutoJoin] โหลดสำเร็จ")
