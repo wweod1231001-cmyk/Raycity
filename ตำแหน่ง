@@ -527,333 +527,67 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
--- ══════════════ ฟาม: เริ่มด่านอัตโนมัติ (อัด -> เล่นซ้ำ) ══════════════
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-- ══════════════ บันทึกตำแหน่ง + วาป ══════════════
 local StarterGui = game:GetService("StarterGui")
-local Players = game:GetService("Players")
 
 local function notify(msg)
-    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = tostring(msg), Duration = 6}) end)
-    print("[Zenthra] " .. tostring(msg))
+    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = tostring(msg), Duration = 5}) end)
 end
 
--- สร้างหน้าต่างก่อน เพื่อให้ UI ขึ้นเสมอ ต่อให้ส่วนเกมพัง
 local window = Zenthra:CreateWindow({
     Title = "Zenthra UI",
     Blur = 0,
     ToggleKey = Enum.KeyCode.RightShift,
 })
 local farmTab = window:AddTab("ฟาม", "grid")
-local startSection = farmTab:AddSection({
-    Title = "เริ่มด่าน",
-    Description = "อัดคำสั่งเริ่มด่าน 1 ครั้ง แล้วให้สคริปต์เล่นซ้ำ",
+local section = farmTab:AddSection({
+    Title = "ตำแหน่ง",
+    Description = "บันทึกที่ยืนอยู่ แล้ววาปกลับมาได้",
     Column = "Left",
 })
 
-local WATCH = {
-    request_join_lobby = true, request_lock_level = true, select_difficulty = true,
-    request_start_game = true, vote_start = true,
-    request_start_infinite_tower = true, open_infinite_tower_portal = true, use_portal = true,
-}
+local DOOR_FILE = "namek_door_pos.txt"
+local doorCF = getgenv and getgenv().AA_DoorCF or nil
 
-local State = {Recording = false, Replaying = false, AutoStart = false, LastWave = 0, LastStart = 0, HookOk = false}
-State.Seq = (getgenv and getgenv().AA_StartSeq) or {}
-if getgenv then getgenv().AA_StartSeq = State.Seq end
-
-local c2s, s2c
-do
-    local endpoints = ReplicatedStorage:WaitForChild("endpoints", 10)
-    if endpoints then
-        c2s = endpoints:WaitForChild("client_to_server", 10)
-        s2c = endpoints:FindFirstChild("server_to_client")
-    end
-    if not c2s then
-        notify("ไม่เจอ ReplicatedStorage.endpoints.client_to_server — เข้าผิดเกม/แมพหรือเปล่า")
-    end
-end
-
-if c2s then
-    local ok, err = pcall(function()
-        local old
-        old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-            if State.Recording and not State.Replaying then
-                local method = getnamecallmethod()
-                if (method == "InvokeServer" or method == "FireServer")
-                    and typeof(self) == "Instance" and self.Parent == c2s and WATCH[self.Name] then
-                    table.insert(State.Seq, {name = self.Name, args = table.pack(...), t = os.clock()})
-                end
-            end
-            return old(self, ...)
-        end))
-    end)
-    State.HookOk = ok
-    if not ok then notify("hookmetamethod ใช้ไม่ได้: " .. tostring(err)) end
-
-    local wave = s2c and s2c:FindFirstChild("wave_started")
-    if wave then wave.OnClientEvent:Connect(function() State.LastWave = os.clock() end) end
-end
-
-
--- ตำแหน่งประตู: บันทึกที่ยืนอยู่ แล้ววาปกลับมาได้ (เก็บใน getgenv และไฟล์ ถ้ารองรับ)
 local function getRoot()
-    local char = Players.LocalPlayer.Character
+    local char = player.Character
     return char and char:FindFirstChild("HumanoidRootPart")
 end
-local DOOR_FILE = "namek_door_pos.txt"
-local function saveDoor()
-    local root = getRoot()
-    if not root then notify("ไม่เจอตัวละคร"); return end
-    local c = {root.CFrame:GetComponents()}
-    State.DoorCF = root.CFrame
-    if getgenv then getgenv().AA_DoorCF = root.CFrame end
-    if writefile then pcall(writefile, DOOR_FILE, table.concat(c, ",")) end
-    notify(("บันทึกตำแหน่งแล้ว (%.0f, %.0f, %.0f)"):format(root.Position.X, root.Position.Y, root.Position.Z))
-end
+
+local function fmt(v) return ("%.0f, %.0f, %.0f"):format(v.X, v.Y, v.Z) end
+
 local function loadDoor()
-    if State.DoorCF then return State.DoorCF end
-    if getgenv and getgenv().AA_DoorCF then State.DoorCF = getgenv().AA_DoorCF; return State.DoorCF end
+    if doorCF then return doorCF end
     if readfile and isfile and isfile(DOOR_FILE) then
         local ok, cf = pcall(function()
             local nums = {}
             for v in string.gmatch(readfile(DOOR_FILE), "[^,]+") do table.insert(nums, tonumber(v)) end
             return CFrame.new(table.unpack(nums))
         end)
-        if ok then State.DoorCF = cf end
+        if ok then doorCF = cf end
     end
-    return State.DoorCF
-end
-local function gotoDoor()
-    local cf, root = loadDoor(), getRoot()
-    if not cf then notify("ยังไม่ได้บันทึกตำแหน่ง ไปยืนที่ประตูแล้วกดปุ่มบันทึกก่อน"); return false end
-    if not root then notify("ไม่เจอตัวละคร"); return false end
-    root.CFrame = cf
-    return true
+    return doorCF
 end
 
-local function replayStart()
-    if not c2s then notify("ไม่มีโฟลเดอร์ Remote ของเกม"); return false end
-    if State.Replaying then return false end
-    if #State.Seq == 0 then notify("ยังไม่ได้อัดคำสั่งเริ่มด่าน"); return false end
-    State.Replaying = true
-    State.LastStart = os.clock()
-    if loadDoor() then gotoDoor(); task.wait(1) end
-    for i, step in ipairs(State.Seq) do
-        local remote = c2s:FindFirstChild(step.name)
-        if remote then
-            local ok, result = pcall(function()
-                if remote:IsA("RemoteFunction") then
-                    return remote:InvokeServer(table.unpack(step.args, 1, step.args.n))
-                else
-                    remote:FireServer(table.unpack(step.args, 1, step.args.n))
-                end
-            end)
-            if not ok then notify(step.name .. " ล้มเหลว: " .. tostring(result)) end
-        end
-        local nextStep = State.Seq[i + 1]
-        task.wait(nextStep and math.clamp(nextStep.t - step.t, 0.15, 1.5) or 0.2)
-    end
-    State.Replaying = false
-    return true
-end
-
-task.spawn(function()
-    while task.wait(2) do
-        if State.AutoStart and not State.Recording and not State.Replaying
-            and os.clock() - State.LastWave > 25 and os.clock() - State.LastStart > 30 then
-            local ok, err = pcall(replayStart)
-            if not ok then State.Replaying = false; notify("auto start error: " .. tostring(err)) end
-        end
-    end
-end)
-
-
-startSection:AddButton({
+section:AddButton({
     Name = "บันทึกตำแหน่งที่ยืนอยู่ (ไปยืนที่ประตู Namek ก่อน)",
-    Callback = saveDoor,
+    Callback = function()
+        local root = getRoot()
+        if not root then notify("ไม่เจอตัวละคร"); return end
+        doorCF = root.CFrame
+        if getgenv then getgenv().AA_DoorCF = doorCF end
+        if writefile then pcall(writefile, DOOR_FILE, table.concat({doorCF:GetComponents()}, ",")) end
+        notify("บันทึกตำแหน่งแล้ว: " .. fmt(root.Position))
+    end,
 })
 
-startSection:AddButton({
+section:AddButton({
     Name = "วาปไปตำแหน่งที่บันทึก",
-    Callback = function() gotoDoor() end,
-})
-
-startSection:AddToggle({
-    Name = "1) อัดคำสั่ง (เปิดแล้วกดเริ่มด่านเอง)",
-    Default = false,
-    Callback = function(on)
-        if on then
-            if not State.HookOk then notify("อัดไม่ได้: hook ไม่ทำงาน"); return end
-            table.clear(State.Seq)
-            State.Recording = true
-            notify("กำลังอัด... ไปกดเริ่มด่านในเกม แล้วกลับมาปิดสวิตช์นี้")
-        else
-            State.Recording = false
-            notify("อัดได้ " .. #State.Seq .. " คำสั่ง")
-        end
-    end,
-})
-
-startSection:AddButton({
-    Name = "2) ทดสอบเริ่มด่านด้วยคำสั่งที่อัด",
     Callback = function()
-        local ok, err = pcall(replayStart)
-        if not ok then State.Replaying = false; notify("error: " .. tostring(err)) end
+        local cf, root = loadDoor(), getRoot()
+        if not cf then notify("ยังไม่ได้บันทึกตำแหน่ง"); return end
+        if not root then notify("ไม่เจอตัวละคร"); return end
+        root.CFrame = cf
+        notify("วาปไปที่: " .. fmt(cf.Position))
     end,
 })
-
-startSection:AddToggle({
-    Name = "3) ออโต้เริ่มด่านวนไป",
-    Default = false,
-    Callback = function(on)
-        State.AutoStart = on
-        if on and #State.Seq == 0 then notify("ยังไม่ได้อัดคำสั่ง ไปทำข้อ 1 ก่อน") end
-    end,
-})
-
-
--- ══════════════ เลือกด่าน Planet Greenie (Namek) ผ่าน UI ของเกม ══════════════
-local pgui = Players.LocalPlayer:WaitForChild("PlayerGui")
-local LEVELS = {"Infinite", "Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6"}
-State.LevelIndex = 1   -- เริ่มที่ Infinite
-
-local function guiVisible(obj)
-    local cur = obj
-    while cur and cur:IsA("GuiObject") do
-        if not cur.Visible then return false end
-        cur = cur.Parent
-    end
-    local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
-    return sg == nil or sg.Enabled
-end
-
-local function buttonLabel(btn)
-    if btn:IsA("TextButton") and btn.Text ~= "" then return btn.Text end
-    for _, d in ipairs(btn:GetDescendants()) do
-        if d:IsA("TextLabel") and d.Text ~= "" then return d.Text end
-    end
-    return ""
-end
-
--- หาปุ่มจากข้อความ (ตรงตัวหรือมีคำนี้) เฉพาะที่มองเห็นอยู่ — เช็คทุกข้อความในปุ่ม (บางปุ่มมีป้าย "Clear!" ซ้อนอยู่)
-local function allLabels(btn)
-    local list = {}
-    if btn:IsA("TextButton") and btn.Text ~= "" then table.insert(list, btn.Text) end
-    for _, d in ipairs(btn:GetDescendants()) do
-        if d:IsA("TextLabel") and d.Text ~= "" then table.insert(list, d.Text) end
-    end
-    return list
-end
-
-local function findButton(root, wanted, exact)
-    wanted = wanted:lower()
-    for _, d in ipairs(root:GetDescendants()) do
-        if d:IsA("GuiButton") and guiVisible(d) then
-            for _, text in ipairs(allLabels(d)) do
-                local label = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
-                if (exact and label == wanted) or (not exact and label:find(wanted, 1, true)) then return d end
-            end
-        end
-    end
-end
-
-local function clickButton(btn)
-    local fired = 0
-    for _, sig in ipairs({"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}) do
-        local ok, conns = pcall(function() return getconnections(btn[sig]) end)
-        if ok and conns then
-            for _, c in ipairs(conns) do pcall(function() c:Fire() end); fired += 1 end
-        end
-    end
-    if fired == 0 and firesignal then
-        pcall(function() firesignal(btn.MouseButton1Click) end)
-        pcall(function() firesignal(btn.Activated) end)
-    end
-    return fired
-end
-
-local function waitFor(fn, timeout)
-    local t = os.clock()
-    while os.clock() - t < timeout do
-        local v = fn()
-        if v then return v end
-        task.wait(0.2)
-    end
-end
-
-local function dumpVisibleButtons()
-    local gui = pgui:FindFirstChild("LevelSelectGui")
-    if not gui then return end
-    print("[Zenthra] ปุ่มที่เห็นใน LevelSelectGui:")
-    for _, d in ipairs(gui:GetDescendants()) do
-        if d:IsA("GuiButton") and guiVisible(d) then
-            print("   ", d:GetFullName():sub(#pgui:GetFullName() + 2), "[" .. buttonLabel(d) .. "]")
-        end
-    end
-end
-
-local START_WORDS = {"start", "confirm", "play", "begin", "ready", "เริ่ม"}
-
-local function startSelectedLevel()
-    local level = LEVELS[State.LevelIndex]
-    if not gotoDoor() then return end
-    notify("วาปแล้ว กำลังเลือก Planet Greenie → " .. level)
-
-    local gui = waitFor(function() return pgui:FindFirstChild("LevelSelectGui") end, 5)
-    if not gui then notify("ไม่เจอ LevelSelectGui"); return end
-
-    -- ถ้าเปิดหน้าเลือกแมพก่อน ให้กด namek (Planet Greenie)
-    local mapBtn = waitFor(function()
-        local b = gui:FindFirstChild("namek", true)
-        return b and b:IsA("GuiButton") and guiVisible(b) and b or nil
-    end, 2)
-    if mapBtn then clickButton(mapBtn); task.wait(0.8) end
-
-    -- เลือก Infinite / Act N
-    local lvlBtn = waitFor(function() return findButton(gui, level, true) end, 5)
-    if not lvlBtn then
-        notify("ไม่เจอปุ่ม " .. level .. " (ดูรายการปุ่มใน console F9)")
-        dumpVisibleButtons()
-        return
-    end
-    clickButton(lvlBtn)
-    task.wait(0.8)
-
-    -- กดปุ่มเริ่ม
-    local startBtn
-    for _, w in ipairs(START_WORDS) do
-        startBtn = findButton(gui, w, false)
-        if startBtn then break end
-    end
-    if startBtn then
-        clickButton(startBtn)
-        notify("กดเริ่มด่าน " .. level .. " แล้ว")
-    else
-        notify("เลือก " .. level .. " แล้ว แต่ไม่เจอปุ่มเริ่ม (ดู console F9)")
-        dumpVisibleButtons()
-    end
-end
-
-local levelSection = farmTab:AddSection({
-    Title = "เลือกด่าน Planet Greenie",
-    Description = "วาปไปประตู แล้วเลือก Infinite หรือ Act 1-6",
-    Column = "Right",
-})
-
-local levelButton
-levelButton = levelSection:AddButton({
-    Name = "ด่านที่จะลง: Infinite (กดเพื่อสลับ)",
-    Callback = function()
-        State.LevelIndex = State.LevelIndex % #LEVELS + 1
-        levelButton.Text = "ด่านที่จะลง: " .. LEVELS[State.LevelIndex] .. " (กดเพื่อสลับ)"
-    end,
-})
-
-levelSection:AddButton({
-    Name = "เริ่ม: วาป + เลือก Planet Greenie + เลือกด่าน",
-    Callback = function()
-        local ok, err = pcall(startSelectedLevel)
-        if not ok then notify("error: " .. tostring(err)) end
-    end,
-})
-
-notify("โหลดเสร็จ กด RightShift เพื่อซ่อน/แสดง")
