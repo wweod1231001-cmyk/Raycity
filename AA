@@ -751,6 +751,81 @@ section:AddButton({
     end,
 })
 
+-- ══════════════ วางยูนิตอัตโนมัติ + vote_start (ยืนยันจาก spy) ══════════════
+local UNIT_ID = "{8720df30-b6b0-4b55-b960-a1449e0a03c3}"  -- ช่อง 1 (ช่อง 2-6 รอ spy)
+local MAX_TRIES = 30       -- ลองวางจุดละกี่ครั้งก่อนข้ามไปจุดถัดไป
+local RETRY_DELAY = 2      -- วินาที รอเงินพอระหว่างลอง
+local PLACE_DELAY = 0.6    -- วินาที หน่วงหลังวางสำเร็จ
+
+-- จุดวางตามลำดับ {X, Y, Z} (ได้จาก spy) เพิ่ม/ลบ/แก้ได้เอง
+local PLACE_POINTS = {
+    {-2937.997, 91.806, -694.282},
+    {-2938.001, 91.806, -690.135},
+    {-2943.957, 91.806, -689.484},
+    {-2944.261, 91.806, -699.074},
+    {-2946.827, 91.806, -699.870},
+}
+
+local function makeCF(p)
+    return CFrame.new(p[1], p[2], p[3], 0, 0, 1, 0, 1, 0, -1, 0, 0)
+end
+
+local placing = false
+local placeSection = farmTab:AddSection({
+    Title = "วางยูนิตอัตโนมัติ",
+    Description = "วางทีละจุด รอเงินพอแล้วไปจุดถัดไป",
+    Column = "Left",
+})
+
+local function runPlacing()
+    for i, point in ipairs(PLACE_POINTS) do
+        if not placing then break end
+        local placed = false
+        local tries = 0
+        while placing and not placed and tries < MAX_TRIES do
+            tries += 1
+            local ok, res = pcall(function()
+                return C2S.spawn_unit:InvokeServer(UNIT_ID, makeCF(point))
+            end)
+            warn("[Zenthra] spawn_unit จุด", i, "ครั้งที่", tries, "| ok =", tostring(ok), "| res =", tostring(res))
+            if ok and res ~= false then
+                placed = true
+                notify("วางจุดที่ " .. i .. " แล้ว")
+                task.wait(PLACE_DELAY)
+            else
+                task.wait(RETRY_DELAY)
+            end
+        end
+        if not placed and placing then
+            notify("จุดที่ " .. i .. " วางไม่ได้ ข้ามไป")
+        end
+    end
+    placing = false
+    notify("วางยูนิตเสร็จ/หยุดแล้ว")
+end
+
+placeSection:AddButton({
+    Name = "เริ่ม/หยุด วางยูนิต",
+    Callback = function()
+        if placing then
+            placing = false
+            notify("กำลังหยุด...")
+            return
+        end
+        placing = true
+        task.spawn(runPlacing)
+    end,
+})
+
+placeSection:AddButton({
+    Name = "เริ่มด่าน (vote_start)",
+    Callback = function()
+        local ok, res = pcall(function() return C2S.vote_start:InvokeServer() end)
+        warn("[Zenthra] vote_start | ok =", tostring(ok), "| res =", tostring(res))
+        notify(ok and "ส่ง vote_start แล้ว" or ("vote_start ไม่ผ่าน: " .. tostring(res)))
+    end,
+})
+
 end)
 if not __ok then
     warn("[Zenthra] ERROR: " .. tostring(__err))
