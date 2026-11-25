@@ -546,7 +546,7 @@ local CONFIG = {
     InfiniteDifficulty = "Hard", -- โหมด Infinite เล่นได้แค่ Hard
 }
 local MODES = {"Act 1","Act 2","Act 3","Act 4","Act 5","Act 6","Infinite"}
-local state = {mode = "Act 1", friendsOnly = false, busy = false}
+local state = {mode = "Act 1", friendsOnly = false, busy = false, dryRun = true}
 
 local function notify(msg)
     print("[AutoJoin] " .. msg)
@@ -573,11 +573,21 @@ end)
 -- ───── ตัวช่วยคลิก UI ─────
 local function norm(s) return (tostring(s):gsub("^%s+", ""):gsub("%s+$", ""):lower()) end
 
+local function isShown(obj)
+    local node = obj
+    while node and node ~= playerGui do
+        if node:IsA("GuiObject") and not node.Visible then return false end
+        if node:IsA("ScreenGui") and not node.Enabled then return false end
+        node = node.Parent
+    end
+    return true
+end
+
 local function findGui(text, timeout)
     local deadline = os.clock() + (timeout or 0)
     repeat
         for _, obj in ipairs(playerGui:GetDescendants()) do
-            if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Visible and norm(obj.Text) == norm(text) then
+            if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and norm(obj.Text) == norm(text) and isShown(obj) then
                 local target = obj
                 while target and not target:IsA("GuiButton") do target = target.Parent end
                 return target or obj
@@ -589,6 +599,7 @@ local function findGui(text, timeout)
 end
 
 local function clickGui(obj)
+    print("[AutoJoin] คลิก: " .. obj:GetFullName())
     local fired = false
     if getconnections and obj:IsA("GuiButton") then
         for _, signal in ipairs({"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}) do
@@ -607,14 +618,29 @@ local function clickGui(obj)
 end
 
 -- ───── หาประตูล็อบบี้ (เลือกอันที่ใกล้ตัวละครที่สุด) ─────
-local EXCLUDE = {"_CHALLENGES", "_DUNGEONS", "_EVENT_CHALLENGES", "_EVENT_AREA"}
+local EXCLUDE = {"_CHALLENGES", "_DUNGEONS", "_EVENT_CHALLENGES", "_EVENT_AREA", "_TOURNAMENT"}
 
 local function doorPart(lobby)
-    local portal = lobby:FindFirstChild("portal")
-    if not portal then return nil end
-    local door = portal:FindFirstChild("door")
-    return (door and (door:IsA("BasePart") and door or door:FindFirstChildWhichIsA("BasePart", true)))
-        or portal:FindFirstChildWhichIsA("BasePart", true)
+    local door = lobby:FindFirstChild("Door")
+    if door and door:IsA("BasePart") then return door end
+    return nil
+end
+
+local function lobbyLabel(lobby)
+    local label = ""
+    pcall(function()
+        local surface = lobby.Door.Surface
+        label = ("%s / %s / %s"):format(surface.MapName.Text, surface.LevelName.Text, surface.Status.Players.Text)
+    end)
+    return label
+end
+
+local function isOpen(lobby)
+    local locked = lobby:FindFirstChild("Locked")
+    local teleporting = lobby:FindFirstChild("Teleporting")
+    if locked and locked.Value then return false end
+    if teleporting and teleporting.Value then return false end
+    return #lobby.Players:GetChildren() == 0
 end
 
 local function listLobbies()
@@ -622,14 +648,15 @@ local function listLobbies()
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local list = {}
     for _, m in ipairs(workspace:GetDescendants()) do
-        if m:IsA("Model") and m.Name:sub(1, 14) == "_lobbytemplate" and m:FindFirstChild("portal") and m:FindFirstChild("Players") then
+        if m:IsA("Model") and m.Name:sub(1, 14) == "_lobbytemplate" and m:FindFirstChild("Door") and m:FindFirstChild("Players") then
             local skip = false
             for _, name in ipairs(EXCLUDE) do if m:FindFirstAncestor(name) then skip = true end end
+            if m:GetFullName():lower():find("tourn") then skip = true end
             local part = doorPart(m)
             if not skip and part then
                 list[#list + 1] = {
                     model = m, part = part,
-                    empty = #m.Players:GetChildren() == 0,
+                    empty = isOpen(m),
                     dist = hrp and (hrp.Position - part.Position).Magnitude or math.huge,
                 }
             end
@@ -654,7 +681,7 @@ end
 
 local function debugLobbies()
     for i, item in ipairs(listLobbies()) do
-        print(("[AutoJoin] #%d %s | ว่าง=%s | ห่าง %.0f studs"):format(i, item.model:GetFullName(), tostring(item.empty), item.dist))
+        print(("[AutoJoin] #%d %s | %s | ว่าง=%s | ห่าง %.0f studs"):format(i, item.model:GetFullName(), lobbyLabel(item.model), tostring(item.empty), item.dist))
         local box = Instance.new("Highlight")
         box.Adornee = item.model; box.FillColor = item.empty and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
         box.Parent = item.model
@@ -666,8 +693,28 @@ end
 local function goToDoor(lobby)
     local char = player.Character or player.CharacterAdded:Wait()
     local hrp = char:WaitForChild("HumanoidRootPart")
-    local part = doorPart(lobby)
-    if part then hrp.CFrame = part.CFrame + Vector3.new(0, 3, 0) end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    local door = doorPart(lobby)
+    assert(door, "ประตูไม่มีพาร์ต Door")
+    -- ยืนที่ด้านนอกประตู (พาร์ต Out) ไม่วาร์ปเข้าไปในกำแพง
+    local out = lobby:FindFirstChild("Out")
+    if out and out:IsA("BasePart") then
+        hrp.CFrame = out.CFrame + Vector3.new(0, 3, 0)
+    else
+        hrp.CFrame = CFrame.lookAt(door.Position + door.CFrame.LookVector * 8 + Vector3.new(0, 3, 0), door.Position)
+    end
+    task.wait(0.4)
+    -- เดินเข้าประตูแล้วกระตุ้น TouchInterest
+    if humanoid then humanoid:MoveTo(door.Position) end
+    if firetouchinterest then
+        firetouchinterest(hrp, door, 0); task.wait(0.1); firetouchinterest(hrp, door, 1)
+    end
+    -- รอให้เข้าห้องจริง (มีผู้เล่นในห้อง หรือแผงเลือกด่านขึ้น)
+    for _ = 1, 20 do
+        if #lobby.Players:GetChildren() > 0 or findGui("Select World", 0) or findGui("Planet Greenie", 0) then return true end
+        task.wait(0.25)
+    end
+    return false
 end
 
 local function startRun()
@@ -684,7 +731,7 @@ local function startRun()
             local lobby
             for _ = 1, 40 do lobby = findFreeLobby(); if lobby then break end task.wait(0.5) end
             assert(lobby, "ไม่เจอประตูล็อบบี้ (ยืนใกล้ประตูแล้วกด 'จำประตูนี้')")
-            goToDoor(lobby)
+            if not goToDoor(lobby) then notify("ยังไม่เข้าห้อง ลอง join ด้วย remote"); pcall(function() remotes.request_join_lobby:InvokeServer(lobby.Name) end); task.wait(1) end
             local levelId = CONFIG.LevelIds[state.mode]
             local difficulty = state.mode == "Infinite" and CONFIG.InfiniteDifficulty or CONFIG.ActDifficulty
             notify(("ประตู %s | %s"):format(lobby:GetFullName(), state.mode))
@@ -697,6 +744,7 @@ local function startRun()
                 if mode then clickGui(mode); task.wait(0.4) else notify("ไม่เจอปุ่ม " .. state.mode) end
                 local select = findGui("Select", 3)
                 if select then clickGui(select); task.wait(0.8) else notify("ไม่เจอปุ่ม Select") end
+                if state.dryRun then return notify("โหมดทดสอบ: หยุดก่อนกด Start (ปิดสวิตช์ 'โหมดทดสอบ' เพื่อเล่นจริง)") end
                 local start = findGui("Start", 4)
                 if start then clickGui(start); return end
             else
@@ -707,6 +755,7 @@ local function startRun()
                 task.wait(0.5)
             end
             -- 4) สำรอง: สั่งเริ่มเกมด้วย remote
+            if state.dryRun then return notify("โหมดทดสอบ: ไม่เริ่มเกม") end
             print("start", pcall(function() return remotes.request_start_game:InvokeServer(lobby.Name) end))
         end)
         if not ok then notify("ผิดพลาด: " .. tostring(err)) end
@@ -742,3 +791,4 @@ section:AddToggle({Name = "Friends Only", Default = false, Callback = function(v
 section:AddButton({Name = "เริ่มเล่น", Callback = startRun})
 section:AddButton({Name = "แสดงประตูทั้งหมด (ดีบัก)", Callback = debugLobbies})
 section:AddButton({Name = "จำประตูนี้ (ยืนใกล้ประตูก่อน)", Callback = saveNearestDoor})
+section:AddToggle({Name = "โหมดทดสอบ (ไม่กดเริ่มเกม)", Default = true, Callback = function(v) state.dryRun = v end})
