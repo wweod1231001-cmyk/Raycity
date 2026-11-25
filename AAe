@@ -733,8 +733,8 @@ local function saveSettings()
 end
 
 -- ══════════════ ตั้งค่าการวางยูนิต / Skip ══════════════
-local MAX_TRIES = 20       -- ลองวางแต่ละตัวกี่ครั้งก่อนข้ามไปตัวถัดไป
-local RETRY_DELAY = 2      -- วินาที รอเงินพอระหว่างลอง
+local MAX_TRIES = 15       -- ลองตัวเดิมกี่ครั้งก่อนสลับไปท้ายคิว (ไม่ทิ้งตัวไหน)
+local RETRY_DELAY = 1.5    -- วินาที รอเงินพอระหว่างลอง
 local PLACE_DELAY = 0.6    -- วินาที หน่วงหลังวางสำเร็จ
 local SKIP_INTERVAL = 3    -- วินาที ระหว่างส่ง vote_wave_skip
 
@@ -769,29 +769,95 @@ local placing = false
 local skipping = false
 local voting = false
 
-local function runPlacing()
-    for i, item in ipairs(PLACEMENTS) do
-        if not placing then break end
-        local placed = false
-        local tries = 0
-        while placing and not placed and tries < MAX_TRIES do
-            tries += 1
-            local ok, res = pcall(function()
-                return C2S.spawn_unit:InvokeServer(item[1], CFrame.new(item[2], item[3], item[4]))
-            end)
-            warn("[Zenthra] spawn_unit ตัวที่", i, "ครั้งที่", tries, "| ok =", tostring(ok), "| res =", tostring(res))
-            if ok and res ~= false then
-                placed = true
-                task.wait(PLACE_DELAY)
-            else
-                task.wait(RETRY_DELAY)
+-- อ่านเงินจากป้าย "2207 ¥" กลางล่างจอ (เลือกป้ายที่ตัวใหญ่สุดที่เป็นตัวเลข+¥ ล้วน ๆ)
+local moneyLabel
+local function parseMoney(label)
+    local t = label.Text:gsub("<[^>]+>", "")
+    if not (t:find("¥", 1, true) or t:find("￥", 1, true)) then return nil end
+    local digits = t:gsub("[¥￥%s]", "")
+    if digits:match("^[%d,%.]+$") then
+        return tonumber((digits:gsub(",", "")))
+    end
+end
+
+local function getMoney()
+    if moneyLabel and moneyLabel.Parent then
+        local v = parseMoney(moneyLabel)
+        if v then return v end
+    end
+    moneyLabel = nil
+    local bestSize
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" and parseMoney(d) and guiVisible(d) then
+                    if not bestSize or d.TextSize > bestSize then
+                        moneyLabel, bestSize = d, d.TextSize
+                    end
+                end
             end
         end
-        if not placed and placing then
-            notify("ตัวที่ " .. i .. " วางไม่ได้ ข้ามไป")
+    end
+    return moneyLabel and parseMoney(moneyLabel) or nil
+end
+
+-- ราคาต่อยูนิต: ใส่เองได้ (เช่น [U1] = 1400) ถ้าไม่ใส่ สคริปต์จะเรียนรู้เองจากเงินที่ลดลงหลังวางครั้งแรก
+local COSTS = {}
+
+local function tryPlace(item)
+    local need = COSTS[item[1]]
+    local before = getMoney()
+    if need and before and before < need then
+        return false, "รอเงิน " .. tostring(before) .. "/" .. tostring(need)
+    end
+    local ok, res = pcall(function()
+        return C2S.spawn_unit:InvokeServer(item[1], CFrame.new(item[2], item[3], item[4]))
+    end)
+    warn("[Zenthra] spawn_unit | ok =", tostring(ok), "| res =", tostring(res), "| เงินก่อน =", tostring(before))
+    if not ok or res == false then return false, "เซิร์ฟเวอร์ปฏิเสธ" end
+    if res == nil then
+        -- เซิร์ฟเวอร์ไม่ตอบค่าอะไร ใช้เงินที่ลดลงเป็นตัวยืนยัน
+        task.wait(0.8)
+        local after = getMoney()
+        if before and after then
+            if after >= before then return false, "เงินไม่ลด (ไม่น่าสำเร็จ)" end
+            if not COSTS[item[1]] then COSTS[item[1]] = before - after end
+        end
+    elseif before then
+        task.wait(0.5)
+        local after = getMoney()
+        if after and after < before and not COSTS[item[1]] then COSTS[item[1]] = before - after end
+    end
+    return true
+end
+
+local function runPlacing()
+    -- คิวรอวาง: วางทีละตัวตามลำดับ ตัวไหนยังไม่ผ่านจะย้ายไปท้ายคิวแล้วกลับมาลองใหม่ ไม่ทิ้งตัวใด
+    local queue = {}
+    for i, item in ipairs(PLACEMENTS) do queue[i] = {item = item, n = i, tries = 0} end
+    local total = #queue
+    local done = 0
+
+    while placing and #queue > 0 do
+        local entry = table.remove(queue, 1)
+        local ok, why = tryPlace(entry.item)
+        if ok then
+            done += 1
+            notify("วางแล้ว " .. done .. "/" .. total)
+            task.wait(PLACE_DELAY)
+        else
+            entry.tries += 1
+            if entry.tries >= MAX_TRIES then
+                warn("[Zenthra] ตัวที่", entry.n, "ยังวางไม่ได้:", tostring(why), "(จะลองใหม่ต่อ)")
+                entry.tries = 0
+                table.insert(queue, entry)         -- ไปท้ายคิว
+            else
+                table.insert(queue, 1, entry)      -- ลองตัวเดิมต่อ
+            end
+            task.wait(RETRY_DELAY)
         end
     end
-    if placing then notify("วางยูนิตครบแล้ว") end
+    if placing then notify("วางยูนิตครบ " .. done .. "/" .. total) end
     placing = false
 end
 
