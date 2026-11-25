@@ -747,6 +747,17 @@ local U4 = "{0ba4f4b2-20d6-4fd1-8851-31eb42221ff8}"
 local U5 = "{b526ab84-8f10-481e-ba95-4cdd594734c1}"
 local U6 = "{8720df30-b6b0-4b55-b960-a1449e0a03c3}"
 
+-- ราคายูนิต (ดูจากแถบยูนิตในเกม) ใส่แล้วจะวาง "ตัวที่ถูกที่สุดก่อน" ได้ตั้งแต่รอบแรก
+-- ตัวอย่าง: [U1] = 1400,  (เอา -- ข้างหน้าออกแล้วแก้เลข)
+local MANUAL_COSTS = {
+    -- [U1] = 0,
+    -- [U2] = 0,
+    -- [U3] = 0,
+    -- [U4] = 0,
+    -- [U5] = 0,
+    -- [U6] = 0,
+}
+
 -- ลำดับการวาง {รหัสยูนิต, X, Y, Z} เรียงตามที่คุณวางใน spy (แก้/เพิ่ม/ลบได้)
 local PLACEMENTS = {
     {U1, -2948.835, 91.806, -703.637},
@@ -816,6 +827,22 @@ end
 
 -- ราคาต่อยูนิต: ใส่เองได้ (เช่น COSTS[U1] = 1400) ถ้าไม่ใส่ สคริปต์จะเรียนรู้เองจากเงินที่ลดลงหลังวางครั้งแรก
 local COSTS = {}
+local COSTS_FILE = "Zenthra_costs.json"
+-- โหลดราคาที่เรียนรู้ไว้จากรอบก่อน (รอบถัดไปจะรู้ราคาตั้งแต่ต้น)
+pcall(function()
+    if isfile and readfile and isfile(COSTS_FILE) then
+        local data = HttpService:JSONDecode(readfile(COSTS_FILE))
+        for k, v in pairs(data) do
+            if type(v) == "number" then COSTS[k] = v end
+        end
+    end
+end)
+for k, v in pairs(MANUAL_COSTS) do COSTS[k] = v end   -- ราคาที่ใส่เองสำคัญสุด
+local function saveCosts()
+    pcall(function()
+        if writefile then writefile(COSTS_FILE, HttpService:JSONEncode(COSTS)) end
+    end)
+end
 
 -- นับ Model ในแมพที่อยู่ใกล้จุดวาง (ใช้เป็นตัวสำรองเมื่ออ่านเงินไม่ได้เท่านั้น)
 local function modelsNear(tx, tz)
@@ -878,6 +905,21 @@ local function guiCost(id)
     return COSTS[id]
 end
 
+-- พิมพ์ป้ายที่มี ¥ ที่เห็นบนจอลง F9 (ไว้ช่วยหาว่าราคายูนิตอยู่ป้ายไหน)
+local function dumpYenLabels()
+    local n = 0
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" and (d.Text:find("¥", 1, true) or d.Text:find("￥", 1, true)) and guiVisible(d) then
+                    n += 1
+                    if n <= 20 then warn("[Zenthra] ป้าย ¥:", d:GetFullName(), "| =", d.Text) end
+                end
+            end
+        end
+    end
+end
+
 local warnedNoMoney = false
 -- คืนค่า: สำเร็จไหม, เหตุผล, รอเงินไหม (true = รอเงินจริง, "soft" = เซิร์ฟเวอร์ปฏิเสธโดยไม่รู้สาเหตุ)
 local function tryPlace(item)
@@ -916,7 +958,11 @@ local function tryPlace(item)
         local drop = before - after
         local threshold = need and need * 0.6 or 1
         if drop >= threshold then
-            if not COSTS[id] then COSTS[id] = drop end
+            if not COSTS[id] then
+                COSTS[id] = drop
+                saveCosts()
+                warn("[Zenthra] เรียนรู้ราคา", id, "=", drop)
+            end
             return true
         end
         -- เงินไม่ลดตามคาด (อาจมีรายได้เข้าพอดี) เช็กว่ามียูนิตโผล่ที่จุดวางไหม กันวางซ้ำ
@@ -931,6 +977,7 @@ end
 
 local function runPlacing(gen)
     -- วางตามลำดับ ตัวไหนเงินยังไม่พอจะรอจนพอแล้ววางทันที
+    pcall(dumpYenLabels)
     local queue = {}
     for i, item in ipairs(PLACEMENTS) do
         queue[i] = {item = item, n = i, tries = 0, total = 0, soft = 0}
@@ -939,14 +986,17 @@ local function runPlacing(gen)
     local done = 0
 
     while placing and gen == placeGen and #queue > 0 do
-        -- เลือกตัวแรกในคิว (ตามลำดับตาราง) ที่เงินพอ ตัวที่ยังแพงเกินไปจะข้ามไปก่อน
+        -- เลือกตัวที่ "ถูกที่สุด" ในบรรดาตัวที่เงินพอ (ราคาเท่ากันใช้ลำดับในตาราง)
+        -- ตัวที่ยังไม่รู้ราคาจะถูกจัดไว้ท้ายสุด
         local money = getMoney()
-        local pick
+        local pick, pickKey
         for i, e in ipairs(queue) do
             local need = COSTS[e.item[1]] or guiCost(e.item[1])
             if not need or not money or money >= need then
-                pick = i
-                break
+                local key = need or math.huge
+                if not pickKey or key < pickKey then
+                    pick, pickKey = i, key
+                end
             end
         end
         if not pick then
