@@ -527,156 +527,149 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
--- ══════════════ AUTO JOIN: Planet Greenie (Regular Stages) ══════════════
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local VirtualInputManager = game:GetService("VirtualInputManager")
-local GuiService = game:GetService("GuiService")
-local StarterGui = game:GetService("StarterGui")
 
-local remotes = ReplicatedStorage:WaitForChild("endpoints"):WaitForChild("client_to_server")
+-- ══════════════ GAME FLOW: UGC / PLANET GREENIE ══════════════
+-- หมายเหตุ: dump ที่ให้มาแสดงชื่อ RemoteFunction เท่านั้น ไม่ได้มี arguments
+-- จึงใช้การกดปุ่ม GUI ที่มองเห็นอยู่จริง แทนการเดา arguments ของ Remote
 
-local CONFIG = {
-    -- ถ้าสคริปต์หา id จากโมดูล Levels_Namek ไม่เจอ จะใช้ค่าเหล่านี้แทน (แก้ได้)
-    LevelIds = {
-        ["Act 1"] = "namek_level_1", ["Act 2"] = "namek_level_2", ["Act 3"] = "namek_level_3",
-        ["Act 4"] = "namek_level_4", ["Act 5"] = "namek_level_5", ["Act 6"] = "namek_level_6",
-        ["Infinite"] = "namek_infinite",
-    },
-    ActDifficulty = "Normal",
-    InfiniteDifficulty = "Hard", -- โหมด Infinite เล่นได้แค่ Hard
-}
-local MODES = {"Act 1","Act 2","Act 3","Act 4","Act 5","Act 6","Infinite"}
-local state = {mode = "Act 1", friendsOnly = false, busy = false}
-
-local function notify(msg)
-    print("[AutoJoin] " .. msg)
-    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Auto Join", Text = msg, Duration = 4}) end)
-end
-
--- พยายามอ่าน id ด่านจริงจากโมดูลของเกม
-pcall(function()
-    local mod = ReplicatedStorage.src.Data.Levels["pre-testing"].Levels_Namek
-    local data = require(mod)
-    local ids = {}
-    for k, v in pairs(data) do
-        local id = type(k) == "string" and k or (type(v) == "table" and v.id)
-        if type(id) == "string" then ids[#ids + 1] = id end
-    end
-    table.sort(ids)
-    for _, id in ipairs(ids) do
-        local n = id:match("level_(%d+)$")
-        if n and CONFIG.LevelIds["Act " .. n] then CONFIG.LevelIds["Act " .. n] = id end
-        if id:lower():find("infinite") then CONFIG.LevelIds["Infinite"] = id end
-    end
-end)
-
--- ───── ตัวช่วยคลิก UI ─────
-local function norm(s) return (tostring(s):gsub("^%s+", ""):gsub("%s+$", ""):lower()) end
-
-local function findGui(text, timeout)
-    local deadline = os.clock() + (timeout or 0)
-    repeat
-        for _, obj in ipairs(playerGui:GetDescendants()) do
-            if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Visible and norm(obj.Text) == norm(text) then
-                local target = obj
-                while target and not target:IsA("GuiButton") do target = target.Parent end
-                return target or obj
-            end
-        end
-        task.wait(0.25)
-    until os.clock() > deadline
-    return nil
-end
-
-local function clickGui(obj)
-    local fired = false
-    if getconnections and obj:IsA("GuiButton") then
-        for _, signal in ipairs({"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}) do
-            pcall(function()
-                for _, c in ipairs(getconnections(obj[signal])) do c:Fire(); fired = true end
-            end)
-        end
-    end
-    if not fired then -- สำรอง: คลิกด้วยเมาส์จำลอง
-        local p, s = obj.AbsolutePosition, obj.AbsoluteSize
-        local x, y = p.X + s.X / 2, p.Y + s.Y / 2 + GuiService:GetGuiInset().Y
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-        task.wait(0.05)
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
-    end
-end
-
--- ───── หาประตูล็อบบี้ของด่านปกติที่ว่าง ─────
-local function findFreeLobby()
-    local best
-    for _, m in ipairs(workspace:GetDescendants()) do
-        if m:IsA("Model") and m.Name:sub(1, 14) == "_lobbytemplate"
-            and m:FindFirstChild("portal") and m:FindFirstChild("Players")
-            and not m:FindFirstAncestor("_CHALLENGES") and not m:FindFirstAncestor("_DUNGEONS")
-            and not m:FindFirstAncestor("_EVENT_CHALLENGES") then
-            if #m.Players:GetChildren() == 0 then return m end
-            best = best or m
-        end
-    end
-    return best
-end
-
-local function goToDoor(lobby)
-    local char = player.Character or player.CharacterAdded:Wait()
-    local hrp = char:WaitForChild("HumanoidRootPart")
-    local door = lobby.portal:FindFirstChild("door")
-    local part = door and (door:IsA("BasePart") and door or door:FindFirstChildWhichIsA("BasePart", true))
-    part = part or lobby.portal:FindFirstChildWhichIsA("BasePart", true)
-    if part then hrp.CFrame = part.CFrame + Vector3.new(0, 3, 0) end
-end
-
-local function startRun()
-    if state.busy then return notify("กำลังทำงานอยู่") end
-    state.busy = true
-    task.spawn(function()
-        local ok, err = pcall(function()
-            -- 1) กด Play
-            local play = findGui("Play", 3)
-            if play then clickGui(play) else notify("ไม่เจอปุ่ม Play (ข้ามขั้นตอนนี้)") end
-            -- 2) เลือก Regular Stages
-            local regular = findGui("Regular Stages", 6) or findGui("Regular", 1)
-            if regular then clickGui(regular) else notify("ไม่เจอปุ่ม Regular Stages") end
-            -- 3) เข้าประตูที่ว่าง
-            local lobby
-            for _ = 1, 40 do lobby = findFreeLobby(); if lobby then break end task.wait(0.5) end
-            assert(lobby, "ไม่เจอประตูล็อบบี้ (ลองเดินไปที่ห้อง Regular Stages ก่อน)")
-            goToDoor(lobby)
-            task.wait(1)
-            local levelId = CONFIG.LevelIds[state.mode]
-            local difficulty = state.mode == "Infinite" and CONFIG.InfiniteDifficulty or CONFIG.ActDifficulty
-            notify(("ประตู %s | %s (%s) | %s"):format(lobby.Name, state.mode, levelId, difficulty))
-            -- 4) เข้า lobby → ล็อกด่าน Planet Greenie → เริ่มเกม
-            print("join", pcall(function() return remotes.request_join_lobby:InvokeServer(lobby.Name) end))
-            task.wait(0.5)
-            print("lock", pcall(function() return remotes.request_lock_level:InvokeServer(lobby.Name, levelId, state.friendsOnly, difficulty) end))
-            task.wait(0.5)
-            print("start", pcall(function() return remotes.request_start_game:InvokeServer(lobby.Name) end))
-        end)
-        if not ok then notify("ผิดพลาด: " .. tostring(err)) end
-        state.busy = false
-    end)
-end
-
--- ══════════════ UI ══════════════
 local window = Zenthra:CreateWindow({
-    Title = "Zenthra UI",
+    Title = "Zenthra | UGC",
     Blur = 0,
     ToggleKey = Enum.KeyCode.RightShift,
 })
 
-local tab = window:AddTab("ออโต้เล่น", "grid")
-local section = tab:AddSection({Title = "Planet Greenie", Description = "Play > Regular Stages > เข้าประตู > เลือกด่าน > เริ่มเกม", Column = "Left"})
+local tab = window:AddTab("Planet Greenie", "map-pin")
+local statusSection = tab:AddSection({
+    Title = "Auto Play",
+    Description = "Play > Regular Stages > Planet Greenie > Act / Infinite",
+    Column = "Left",
+})
+local stageSection = tab:AddSection({
+    Title = "เลือกด่าน",
+    Description = "เลือก Act 1-6 หรือ Infinite แล้วเริ่มลำดับอัตโนมัติ",
+    Column = "Right",
+})
 
-local modeButton
-modeButton = section:AddButton({Name = "โหมด: " .. state.mode .. " (กดเพื่อเปลี่ยน)", Callback = function()
-    local index = table.find(MODES, state.mode) or 1
-    state.mode = MODES[index % #MODES + 1]
-    modeButton.Text = "โหมด: " .. state.mode .. " (กดเพื่อเปลี่ยน)"
-end})
-section:AddToggle({Name = "Friends Only", Default = false, Callback = function(v) state.friendsOnly = v end})
-section:AddButton({Name = "เริ่มเล่น", Callback = startRun})
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local busy = false
+local selectedMode = "Act 1"
+
+local function setStatus(message)
+    pcall(function()
+        statusSection.Instance:FindFirstChildWhichIsA("Frame")
+    end)
+    warn("[Zenthra Auto Play] " .. tostring(message))
+end
+
+local function normalize(s)
+    return string.lower((tostring(s or ""):gsub("[%s%p_]+", "")))
+end
+
+local function findButton(labels)
+    local wanted = {}
+    for _, label in ipairs(labels) do wanted[normalize(label)] = true end
+
+    for _, root in ipairs(playerGui:GetChildren()) do
+        for _, obj in ipairs(root:GetDescendants()) do
+            if obj:IsA("GuiButton") and obj.Visible and obj.Active then
+                local ok, value = pcall(function() return obj.Text end)
+                if ok and wanted[normalize(value)] then
+                    return obj
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function clickText(labels, timeout)
+    local deadline = os.clock() + (timeout or 12)
+    repeat
+        local button = findButton(labels)
+        if button then
+            local ok = pcall(function() button:Activate() end)
+            if ok then
+                task.wait(1)
+                return true
+            end
+        end
+        task.wait(0.25)
+    until os.clock() >= deadline
+    return false
+end
+
+local function runSequence(mode)
+    if busy then return end
+    busy = true
+    selectedMode = mode
+
+    task.spawn(function()
+        local ok, err = pcall(function()
+            setStatus("กำลังกด Play...")
+            if not clickText({"Play"}, 10) then error("หา Play ไม่เจอ") end
+
+            setStatus("กำลังเลือก Regular Stages...")
+            if not clickText({"Regular Stages", "Regular"}, 12) then
+                error("หา Regular Stages ไม่เจอ")
+            end
+
+            setStatus("กำลังเลือก Planet Greenie...")
+            if not clickText({"Planet Greenie"}, 15) then
+                error("หา Planet Greenie ไม่เจอ — อาจต้องเดินเข้า/กดประตูด้วยตัวเอง")
+            end
+
+            task.wait(1.5)
+            setStatus("กำลังเลือก " .. mode .. "...")
+            local modeLabels = mode == "Infinite"
+                and {"Infinite", "Infinite Mode"}
+                or {mode, mode:gsub(" ", "")}
+
+            if not clickText(modeLabels, 12) then
+                error("หา " .. mode .. " ไม่เจอ")
+            end
+
+            task.wait(0.8)
+            setStatus("กำลังกด Select...")
+            if not clickText({"Select"}, 10) then
+                error("หา Select ไม่เจอ")
+            end
+
+            task.wait(1)
+            setStatus("กำลังเริ่มเกม...")
+            if not clickText({"Start", "Start Game", "Vote Start"}, 12) then
+                error("ไม่พบปุ่ม Start — ตรวจสอบหน้าล็อบบี้แล้วกดเริ่มเอง")
+            end
+            setStatus("ส่งคำสั่งกดปุ่มครบแล้ว")
+        end)
+
+        if not ok then
+            warn("[Zenthra Auto Play] " .. tostring(err))
+        end
+        busy = false
+    end)
+end
+
+for i = 1, 6 do
+    local act = "Act " .. i
+    stageSection:AddButton({
+        Name = act,
+        Callback = function() runSequence(act) end,
+    })
+end
+
+stageSection:AddButton({
+    Name = "Infinite",
+    Callback = function() runSequence("Infinite") end,
+})
+
+statusSection:AddButton({
+    Name = "หยุดสถานะ / รีเซ็ต",
+    Callback = function()
+        if not busy then setStatus("พร้อมใช้งาน") end
+    end,
+})
+
+-- กดปุ่ม Play/Regular/เลือกโหมด/Select/Start ตามลำดับจาก GUI ที่เปิดอยู่
+-- ถ้าเกมใช้ปุ่มรูปภาพหรือ ProximityPrompt แทน TextButton ขั้นตอนนั้นจะหยุดพร้อมแจ้งใน Output
