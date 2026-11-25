@@ -631,20 +631,30 @@ end)
 
 -- อ่านจากป้าย Planet Greenie "N/6"
 local function readClearedFromGui()
-    local node = playerGui:FindFirstChild("LevelSelectGui")
+    local gui = playerGui:FindFirstChild("LevelSelectGui")
+    if not gui then return false end
+    local node = gui
     for _, n in ipairs({"MapSelect","Main","Wrapper","Container","namek","Main","Main","LevelsCleared","V"}) do
         node = node and node:FindFirstChild(n)
     end
+    if not node then
+        -- ตัวสำรอง: หาแบบลึก namek → LevelsCleared → V
+        local namek = gui:FindFirstChild("namek", true)
+        local lc = namek and namek:FindFirstChild("LevelsCleared", true)
+        node = lc and lc:FindFirstChild("V", true)
+    end
     if node and node:IsA("TextLabel") then
-        local a = node.Text:match("(%d+)%s*/%s*%d+")
-        a = tonumber(a)
-        if a and a ~= clearedCount then
-            clearedCount = a
-            pcall(function()
-                if writefile then writefile(CLEARED_FILE, HttpSvc:JSONEncode({cleared = a})) end
-            end)
+        local a = tonumber(node.Text:match("(%d+)%s*/%s*%d+"))
+        if a then
+            if a ~= clearedCount then
+                warn("[Zenthra] อัปเดตด่านที่ผ่าน:", clearedCount, "→", a)
+                clearedCount = a
+                pcall(function()
+                    if writefile then writefile(CLEARED_FILE, HttpSvc:JSONEncode({cleared = a})) end
+                end)
+            end
+            return true
         end
-        return true
     end
     return false
 end
@@ -830,20 +840,63 @@ local MANUAL_COSTS = {
     -- [U6] = 0,
 }
 
--- ลำดับการวาง {รหัสยูนิต, X, Y, Z} เรียงตามที่คุณวางใน spy (แก้/เพิ่ม/ลบได้)
+-- ลำดับการวาง {ช่องยูนิต 1-6, X, Y, Z}
+-- เลขแรก = "ช่องในแถบยูนิตจากซ้าย" (1 = ช่องซ้ายสุด) สคริปต์จะอ่านว่าช่องนั้นใส่ยูนิตอะไรเอง
+-- ถ้ามียูนิตไม่ครบ ช่องที่ว่างจะถูกข้ามทันที ไม่ลองซ้ำ
+-- (แก้เลขช่องให้ตรงกับตำแหน่งที่คุณอยากให้แต่ละตัวไปวาง)
 local PLACEMENTS = {
-    {U1, -2948.835, 91.806, -703.637},
-    {U2, -2953.035, 91.806, -700.821},
-    {U4, -2953.611, 91.806, -697.769},
-    {U3, -2949.563, 91.806, -694.693},
-    {U5, -2947.317, 91.806, -699.200},
-    {U5, -2943.587, 91.806, -694.771},
-    {U5, -2942.164, 91.806, -699.359},
-    {U6, -2938.050, 91.806, -697.625},
-    {U6, -2938.521, 91.806, -692.486},
-    {U6, -2938.153, 91.806, -689.148},
-    {U6, -2943.650, 91.806, -689.514},
+    {1, -2948.835, 91.806, -703.637},
+    {2, -2953.035, 91.806, -700.821},
+    {4, -2953.611, 91.806, -697.769},
+    {3, -2949.563, 91.806, -694.693},
+    {5, -2947.317, 91.806, -699.200},
+    {5, -2943.587, 91.806, -694.771},
+    {5, -2942.164, 91.806, -699.359},
+    {6, -2938.050, 91.806, -697.625},
+    {6, -2938.521, 91.806, -692.486},
+    {6, -2938.153, 91.806, -689.148},
+    {6, -2943.650, 91.806, -689.514},
 }
+
+-- ใช้เมื่อสคริปต์อ่านแถบยูนิตไม่เจอเลย: ช่อง 1-6 = รหัสเดิมที่จับจาก spy
+local SLOT_FALLBACK = {U1, U2, U3, U4, U5, U6}
+
+-- อ่านรหัสยูนิตที่ใส่อยู่ในแถบล่างจอ เรียงจากซ้ายไปขวา
+local function detectEquipped()
+    local found, seen = {}, {}
+    local camera = workspace.CurrentCamera
+    local minY = camera and camera.ViewportSize.Y * 0.6 or 0
+    local function isId(v)
+        return type(v) == "string" and v:match("^{%x+%-%x+%-%x+%-%x+%-%x+}$") ~= nil
+    end
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("GuiObject") and d.AbsolutePosition.Y >= minY and guiVisible(d) then
+                    local id
+                    if isId(d.Name) then id = d.Name end
+                    if not id then
+                        for _, v in pairs(d:GetAttributes()) do
+                            if isId(v) then id = v; break end
+                        end
+                    end
+                    if not id then
+                        local sv = d:FindFirstChildWhichIsA("StringValue")
+                        if sv and isId(sv.Value) then id = sv.Value end
+                    end
+                    if id and not seen[id] then
+                        seen[id] = true
+                        table.insert(found, {id = id, x = d.AbsolutePosition.X})
+                    end
+                end
+            end
+        end
+    end
+    table.sort(found, function(a, b) return a.x < b.x end)
+    local ids = {}
+    for i, f in ipairs(found) do ids[i] = f.id end
+    return ids
+end
 
 local placing = false
 local placeGen = 0
@@ -1054,10 +1107,26 @@ local function runPlacing(gen)
     -- วางตามลำดับ ตัวไหนเงินยังไม่พอจะรอจนพอแล้ววางทันที
     pcall(dumpYenLabels)
     local queue = {}
+    local equipped = detectEquipped()
+    warn("[Zenthra] ยูนิตที่ใส่อยู่ (" .. #equipped .. " ช่อง):", table.concat(equipped, ", "))
+    local useFallback = #equipped == 0
+    if useFallback then
+        warn("[Zenthra] อ่านแถบยูนิตไม่เจอ ใช้รหัสเดิม")
+    end
     for i, item in ipairs(PLACEMENTS) do
-        queue[i] = {item = item, n = i, tries = 0, total = 0, soft = 0}
+        local id = useFallback and SLOT_FALLBACK[item[1]] or equipped[item[1]]
+        if id then
+            queue[#queue + 1] = {item = {id, item[2], item[3], item[4]}, n = i, tries = 0, total = 0, soft = 0}
+        else
+            warn("[Zenthra] ข้ามจุดที่", i, "- ช่อง", item[1], "ไม่มียูนิต")
+        end
     end
     local total = #queue
+    if total == 0 then
+        notify("ไม่พบยูนิตในแถบ วางไม่ได้")
+        if gen == placeGen then placing = false end
+        return
+    end
     local done = 0
 
     while placing and alive() and gen == placeGen and #queue > 0 do
@@ -1194,6 +1263,37 @@ local function startVoting()
 end
 
 -- ══════════════ ลำดับในล็อบบี้: วาป → Greenie → เลือกด่าน → เริ่มเกม ══════════════
+-- วาปไปประตู เปิดหน้า Planet Greenie แล้วรออ่านค่า "N/6" ให้นิ่งก่อน (หน้าจะรีเฟรชตัวเลขตอนเปิด)
+local function checkCleared(char, root)
+    root.CFrame = CFrame.new(DOOR_POS)
+    task.wait(0.4)
+    stepForward(char, root)
+
+    local btn = waitFor(function()
+        local b = findGreenie()
+        return b and guiVisible(b) and b or nil
+    end, 3)
+    if btn then
+        task.wait(0.3)
+        clickButton(btn)
+    end
+
+    -- อ่านซ้ำประมาณ 2.5 วินาที ใช้ค่าสุดท้าย (กันอ่านโดนค่าเก่า/ค่าเริ่มต้นก่อนหน้าโหลดเสร็จ)
+    local got = false
+    for _ = 1, 10 do
+        task.wait(0.25)
+        local okRead, found = pcall(readClearedFromGui)
+        if okRead and found then got = true end
+    end
+    if not got then
+        warn("[Zenthra] อ่านจำนวนด่านที่ผ่านไม่ได้ ใช้ค่าที่จำไว้ =", clearedCount)
+        notify("อ่านด่านที่ผ่านไม่ได้ ใช้ค่าเดิม (" .. clearedCount .. "/6)")
+    else
+        notify("ผ่านแล้ว " .. clearedCount .. "/6")
+    end
+    return clearedCount
+end
+
 local lobbyBusy = false
 local function runLobbyFlow()
     if lobbyBusy then return end
@@ -1204,25 +1304,11 @@ local function runLobbyFlow()
             local root = char and char:FindFirstChild("HumanoidRootPart")
             if not root then notify("ไม่เจอตัวละคร"); return end
 
-            root.CFrame = CFrame.new(DOOR_POS)
-            task.wait(0.4)
-            stepForward(char, root)
-
-            -- เปิดหน้า Planet Greenie (ถ้าไม่เปิดก็ไม่เป็นไร ยิง remote ต่อได้)
-            local btn = waitFor(function()
-                local b = findGreenie()
-                return b and guiVisible(b) and b or nil
-            end, 3)
-            if btn then
-                task.wait(0.3)
-                clickButton(btn)
-                task.wait(0.6)
-            end
-
-            -- อ่านจำนวนด่านที่ผ่านล่าสุดก่อนเช็กล็อค
-            pcall(readClearedFromGui)
+            -- วาปไปเช็กจำนวนด่านที่ผ่านก่อนเสมอ แล้วค่อยเลือกด่านตามนั้น
+            checkCleared(char, root)
             if autoPick then selectedLevel = autoLevel() end
             pcall(refreshLevelButtons)
+            warn("[Zenthra] ผ่านแล้ว", clearedCount, "/6 → เลือก", LEVELS[selectedLevel])
 
             if selectLevelAndConfirm() then
                 task.wait(1)
@@ -1233,6 +1319,28 @@ local function runLobbyFlow()
         lobbyBusy = false
     end)
 end
+
+local function runCheckOnly()
+    if lobbyBusy then return end
+    lobbyBusy = true
+    task.spawn(function()
+        local ok, err = pcall(function()
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if not root then notify("ไม่เจอตัวละคร"); return end
+            checkCleared(char, root)
+            if autoPick then selectedLevel = autoLevel() end
+            pcall(refreshLevelButtons)
+        end)
+        if not ok then notify("error: " .. tostring(err)) end
+        lobbyBusy = false
+    end)
+end
+
+section:AddButton({
+    Name = "วาปไปเช็กด่านที่ผ่าน (ยังไม่เริ่มเกม)",
+    Callback = runCheckOnly,
+})
 
 section:AddButton({
     Name = "วาปเข้าประตู + เลือกด่าน + เริ่มเกม",
@@ -1326,6 +1434,9 @@ task.defer(function()
         startInGameFeatures()
     elseif settings.Lobby then
         runLobbyFlow()
+    elseif autoPick then
+        -- อยู่ล็อบบี้: วาปไปเช็กด่านที่ผ่านให้เองทุกครั้งที่รันสคริปต์ ปุ่มด่านจะอัปเดตทันที
+        runCheckOnly()
     end
 
     -- เฝ้าดูรอบใหม่: ทุกครั้งที่กล่อง "Vote start" โผล่ขึ้นมาใหม่ (เช่นหลังกดยอมแพ้แล้วเริ่มรอบใหม่)
