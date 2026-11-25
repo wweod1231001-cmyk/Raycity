@@ -1,0 +1,73 @@
+-- Zenthra Inspector (มือถือ): แตะปุ่มในเกม แล้วดูรายชื่อ GUI ที่อยู่ตรงจุดนั้นในกล่องบนจอ
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+if playerGui:FindFirstChild("ZenthraInspector") then playerGui.ZenthraInspector:Destroy() end
+if getgenv and getgenv().__ZenthraInspector then getgenv().__ZenthraInspector:Disconnect() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "ZenthraInspector"; gui.ResetOnSpawn = false; gui.DisplayOrder = 999; gui.IgnoreGuiInset = true
+gui.Parent = playerGui
+
+local panel = Instance.new("Frame")
+panel.Size = UDim2.new(0.6, 0, 0.45, 0); panel.Position = UDim2.new(0.2, 0, 0, 4)
+panel.BackgroundColor3 = Color3.fromRGB(15, 15, 18); panel.BackgroundTransparency = 0.1
+panel.BorderSizePixel = 0; panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
+
+local box = Instance.new("TextBox")
+box.Size = UDim2.new(1, -8, 1, -40); box.Position = UDim2.fromOffset(4, 4)
+box.BackgroundTransparency = 1; box.TextColor3 = Color3.new(1, 1, 1)
+box.Font = Enum.Font.Code; box.TextSize = 12; box.TextWrapped = true
+box.TextXAlignment = Enum.TextXAlignment.Left; box.TextYAlignment = Enum.TextYAlignment.Top
+box.ClearTextOnFocus = false; box.TextEditable = false; box.MultiLine = true
+box.Text = "แตะปุ่ม Select ในเกม 1 ครั้ง ผลจะขึ้นตรงนี้\nกด Copy แล้วส่งมาให้ผม"
+box.Parent = panel
+
+local function button(label, xScale, callback)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0.5, -6, 0, 28); b.Position = UDim2.new(xScale, 4, 1, -32)
+    b.BackgroundColor3 = Color3.fromRGB(40, 40, 46); b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold; b.TextSize = 14; b.Text = label; b.Parent = panel
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+    b.MouseButton1Click:Connect(callback)
+end
+
+button("Copy", 0, function()
+    if setclipboard then
+        setclipboard(box.Text); box.Text = "คัดลอกแล้ว ✔\n\n" .. box.Text
+    else
+        box.Text = "executor นี้ไม่มี setclipboard ให้กดค้างที่ข้อความเพื่อคัดลอก หรือแคปจอส่งมาแทน\n\n" .. box.Text
+    end
+end)
+button("Close", 0.5, function() gui:Destroy() end)
+
+local conn = UIS.InputBegan:Connect(function(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then return end
+
+    local inset = GuiService:GetGuiInset()
+    local found, seen, hitSelf = {}, {}, false
+    for _, pos in ipairs({input.Position, input.Position + inset}) do
+        for _, obj in ipairs(playerGui:GetGuiObjectsAtPosition(pos.X, pos.Y)) do
+            if obj:IsDescendantOf(gui) or obj:IsDescendantOf(playerGui:FindFirstChild("ZenthraUI") or gui) then
+                if obj:IsDescendantOf(gui) then hitSelf = true end
+            elseif not seen[obj] then
+                seen[obj] = true; table.insert(found, obj)
+            end
+        end
+    end
+    if hitSelf then return end -- แตะโดนกล่องนี้เอง ไม่ต้องอัปเดต
+
+    local lines = {"ตรงจุดที่แตะมี " .. #found .. " ตัว (บนสุดอยู่ก่อน):"}
+    for i, obj in ipairs(found) do
+        if i > 8 then break end
+        local txt = ""
+        if obj:IsA("TextLabel") or obj:IsA("TextButton") then txt = ' | "' .. obj.Text .. '"' end
+        table.insert(lines, i .. ". [" .. obj.ClassName .. "] " .. obj:GetFullName():gsub("^Players%.[^%.]+%.PlayerGui%.", "") .. txt)
+    end
+    box.Text = table.concat(lines, "\n")
+end)
+if getgenv then getgenv().__ZenthraInspector = conn end
