@@ -811,7 +811,7 @@ end
 -- ══════════════ ระบบตั้งค่า (จำค่าเปิด/ปิดข้ามรอบ) ══════════════
 local HttpService = game:GetService("HttpService")
 local SETTINGS_FILE = "Zenthra_settings.json"
-local settings = {Lobby = false, Place = false, Skip = false, Start = false, Auto = true, Surrender = false, SurrenderWave = 10, Replay = false, BackLobby = false, Fps = 0}
+local settings = {Lobby = false, Place = false, Skip = false, Start = false, Auto = true, Surrender = false, SurrenderWave = 10, Replay = false, BackLobby = false, Fps = 0, Black = false}
 
 pcall(function()
     if isfile and readfile and isfile(SETTINGS_FILE) then
@@ -1624,6 +1624,143 @@ for i, v in ipairs(FPS_OPTIONS) do
 end
 refreshFpsButtons()
 if settings.Fps > 0 then applyFps(settings.Fps, true) end
+
+-- ══════════════ จอดำ + แสดงจำนวนเพชร ══════════════
+local RunService = game:GetService("RunService")
+local blackGui, gemLabel
+local gemDumped = false
+
+local function parseAmount(str)
+    local cleaned = tostring(str):gsub("<[^>]+>", "")
+    cleaned = cleaned:gsub("[,%s]", "")
+    local num, suffix = cleaned:match("^([%d%.]+)([KkMmBb]?)$")
+    if not num then
+        num, suffix = cleaned:lower():match("^([%d%.]+)([kmb]?)gems?$")
+    end
+    num = tonumber(num)
+    if not num then return nil end
+    local mult = ({k = 1e3, m = 1e6, b = 1e9})[(suffix or ""):lower()] or 1
+    return math.floor(num * mult + 0.5)
+end
+
+local function isGemName(name)
+    local n = tostring(name):lower()
+    return n:match("^gems?") ~= nil or n:match("gems?$") ~= nil or n:find("gems", 1, true) ~= nil or n:find("diamond", 1, true) ~= nil
+end
+
+-- อ่านเพชร: ค่าในตัวผู้เล่นก่อน (แม่นสุด) แล้วค่อยหาจากป้ายบนจอ
+local function getGems()
+    for _, d in ipairs(player:GetDescendants()) do
+        if d:IsA("ValueBase") and isGemName(d.Name) and (d:IsA("IntValue") or d:IsA("NumberValue")) then
+            return d.Value, "ค่าใน player: " .. d:GetFullName()
+        end
+    end
+    for k, v in pairs(player:GetAttributes()) do
+        if isGemName(k) and type(v) == "number" then return v, "attribute: " .. k end
+    end
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" then
+                    local cur, hit = d, false
+                    for _ = 1, 5 do
+                        if not cur or cur == g then break end
+                        if isGemName(cur.Name) then hit = true; break end
+                        cur = cur.Parent
+                    end
+                    if hit then
+                        local v = parseAmount(d.Text)
+                        if v then return v, "ป้าย: " .. d:GetFullName() end
+                    end
+                end
+            end
+        end
+    end
+    if not gemDumped then
+        gemDumped = true
+        warn("[Zenthra] หาเพชรไม่เจอ รายการค่าตัวเลขในตัวผู้เล่น:")
+        local n = 0
+        for _, d in ipairs(player:GetDescendants()) do
+            if d:IsA("ValueBase") and (d:IsA("IntValue") or d:IsA("NumberValue")) then
+                n += 1
+                if n <= 30 then warn("  ", d:GetFullName(), "=", d.Value) end
+            end
+        end
+    end
+    return nil
+end
+
+local function formatNumber(n)
+    local s = tostring(math.floor(n))
+    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (out:gsub("^,", ""))
+end
+
+local function setBlack(on)
+    if on and not blackGui then
+        blackGui = create("ScreenGui", {
+            Name = "ZenthraBlack", IgnoreGuiInset = true, ResetOnSpawn = false,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 90,
+        }, playerGui)
+        local bg = create("Frame", {
+            Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+            BorderSizePixel = 0, Active = false,
+        }, blackGui)
+        gemLabel = create("TextLabel", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
+            Size = UDim2.fromOffset(500, 80), BackgroundTransparency = 1,
+            Font = Enum.Font.GothamBold, TextSize = 34, TextColor3 = Color3.fromRGB(235, 234, 241),
+            Text = "💎 เพชร: ...",
+        }, bg)
+    end
+    if blackGui then blackGui.Enabled = on end
+    pcall(function() RunService:Set3dRenderingEnabled(not on) end)
+end
+
+local function refreshGems(notifyToo)
+    local v, src = getGems()
+    local textValue = v and ("💎 เพชร: " .. formatNumber(v)) or "💎 เพชร: อ่านไม่ได้"
+    if gemLabel and gemLabel.Parent then gemLabel.Text = textValue end
+    if notifyToo then
+        notify(textValue)
+        if src then warn("[Zenthra] เพชรอ่านจาก", src) end
+    end
+    return textValue
+end
+
+local blackSection = farmTab:AddSection({
+    Title = "จอดำ / เพชร",
+    Description = "ปิดภาพเกมลดความร้อน แล้วโชว์จำนวนเพชรกลางจอ",
+    Column = "Left",
+})
+
+local gemButton
+blackSection:AddToggle({
+    Name = "จอดำ + แสดงเพชร",
+    Default = settings.Black,
+    Callback = function(v)
+        settings.Black = v; saveSettings()
+        setBlack(v)
+        if v then refreshGems(false) end
+    end,
+})
+gemButton = blackSection:AddButton({
+    Name = "💎 เพชรตอนนี้ (กดเพื่ออัปเดต)",
+    Callback = function()
+        gemButton.Text = refreshGems(true)
+    end,
+})
+
+if playerGui:FindFirstChild("ZenthraBlack") then playerGui.ZenthraBlack:Destroy() end
+setBlack(settings.Black)
+task.spawn(function()
+    while alive() do
+        local t = refreshGems(false)
+        if gemButton and gemButton.Parent then gemButton.Text = t end
+        task.wait(3)
+    end
+    -- รอบเก่าถูกแทนที่แล้ว: เลิกใช้จอดำของรอบนี้
+end)
 
 -- ข้อความที่มีเฉพาะในเกมจริง (ไม่ใช้ป้ายเงิน เพราะในล็อบบี้อาจมีป้ายเงินเหมือนกัน)
 local function strictInGame()
