@@ -1367,7 +1367,7 @@ autoSection:AddToggle({
         if v then
             -- เปิดแล้ววาปไปเช็กด่านที่ผ่านทันที แล้วเลือกด่านถัดไปให้เอง
             selectedLevel = autoLevel(); refreshLevelButtons()
-            runCheckOnly()
+            runLobbyFlow()   -- วาปเช็ก → เลือกด่าน → เริ่มเกม
         end
     end,
 })
@@ -1434,8 +1434,8 @@ task.defer(function()
     elseif settings.Lobby then
         runLobbyFlow()
     elseif autoPick then
-        -- อยู่ล็อบบี้: วาปไปเช็กด่านที่ผ่านให้เองทุกครั้งที่รันสคริปต์ ปุ่มด่านจะอัปเดตทันที
-        runCheckOnly()
+        -- อยู่ล็อบบี้ + เปิดเลือกด่านอัตโนมัติ: วาปเช็กด่านที่ผ่าน → เลือกด่าน → เริ่มเกมให้เอง
+        runLobbyFlow()
     end
 
     -- เฝ้าดูรอบใหม่: ทุกครั้งที่กล่อง "Vote start" โผล่ขึ้นมาใหม่ (เช่นหลังกดยอมแพ้แล้วเริ่มรอบใหม่)
