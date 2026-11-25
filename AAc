@@ -575,6 +575,23 @@ local function clickButton(btn)
     return fired
 end
 
+-- คลิกเมาส์จำลองที่กลางปุ่ม (ใช้เมื่อกดด้วยสัญญาณไม่ติด)
+local GuiService = game:GetService("GuiService")
+local function realClick(obj)
+    local ok = pcall(function()
+        local vim = game:GetService("VirtualInputManager")
+        local pos = obj.AbsolutePosition + obj.AbsoluteSize / 2
+        local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
+        if sg and not sg.IgnoreGuiInset then pos = pos + GuiService:GetGuiInset() end
+        vim:SendMouseMoveEvent(pos.X, pos.Y, game)
+        task.wait(0.05)
+        vim:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+        task.wait(0.06)
+        vim:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+    end)
+    return ok
+end
+
 local function findGreenie()
     local gui = playerGui:FindFirstChild("LevelSelectGui")
     local b = gui and gui:FindFirstChild("namek", true)
@@ -640,6 +657,22 @@ local function findButtonByText(root, wanted)
     end
 end
 
+-- หาปุ่ม Select: ป้ายข้อความ "select" ตรงตัว แล้วไต่ขึ้นไปหาปุ่ม (หรือใช้ตัวป้ายเอง)
+local function findSelectIn(root)
+    for _, d in ipairs(root:GetDescendants()) do
+        if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and cleanLabel(d.Text) == "select" and guiVisible(d) then
+            local cur = d
+            while cur and cur ~= root do
+                if cur:IsA("GuiButton") then return cur end
+                cur = cur.Parent
+            end
+            return d
+        end
+    end
+end
+
+local popupOpen -- กำหนดค่าทีหลัง (เช็คว่าหน้าต่างโหมดเปิดแล้วหรือยัง)
+
 local levelButtons = {}
 local function refreshLevelButtons()
     for i, b in ipairs(levelButtons) do
@@ -671,17 +704,20 @@ selectLevelAndConfirm = function()
     clickButton(levelBtn)
     task.wait(0.7)
 
-    local selectBtn = waitFor(function() return findButtonByText(gui, "select") end, 3)
+    local selectBtn = waitFor(function() return findSelectIn(gui) end, 3)
     if not selectBtn then
         notify("เลือก " .. level .. " แล้ว แต่ไม่เจอปุ่ม Select")
         return false
     end
-    if clickButton(selectBtn) > 0 then
-        notify("เลือก " .. level .. " แล้วกด Select")
-        return true
+    clickButton(selectBtn)
+    task.wait(1)
+    -- ถ้าหน้าต่างเลือกโหมดยังไม่เด้ง ให้ลองคลิกเมาส์จำลองที่ปุ่ม Select
+    if popupOpen and not popupOpen() then
+        realClick(selectBtn)
+        task.wait(1)
     end
-    notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
-    return false
+    notify("เลือก " .. level .. " แล้วกด Select")
+    return true
 end
 
 -- ══════════════ กดปุ่มเริ่มเกม ══════════════
@@ -706,11 +742,15 @@ local function findButtonContaining(word)
     end
 end
 
--- หาปุ่ม Select ที่เห็นอยู่ (ข้อความตรงตัว)
+popupOpen = function()
+    return findButtonContaining(PLAY_MODE) ~= nil or findButtonContaining(MATCH_CHOICE) ~= nil
+end
+
+-- หาปุ่ม Select ที่เห็นอยู่
 local function findSelectVisible()
     for _, g in ipairs(playerGui:GetChildren()) do
         if g.Name ~= "ZenthraUI" then
-            local b = findButtonByText(g, "select")
+            local b = findSelectIn(g)
             if b then return b end
         end
     end
