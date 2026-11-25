@@ -1,3 +1,8 @@
+-- แจ้งทันทีที่ไฟล์เริ่มทำงาน: ถ้าไม่เห็นข้อความนี้ แปลว่าไฟล์ไม่ถูกรันเลย (executor ขึ้น syntax error)
+pcall(function()
+    game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "เริ่มโหลดสคริปต์...", Duration = 3})
+end)
+local __ok, __err = pcall(function()
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -527,275 +532,177 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
--- ══════════════ AUTO JOIN: Planet Greenie (Regular Stages) ══════════════
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local okVim, VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end)
-if not okVim then VirtualInputManager = nil end
-local GuiService = game:GetService("GuiService")
+-- ══════════════ บันทึกตำแหน่ง + วาป ══════════════
 local StarterGui = game:GetService("StarterGui")
 
--- ดึง remote แบบไม่บล็อกตอนโหลด (รอไม่เกิน 5 วินาทีตอนใช้งานจริง)
-local remotes = setmetatable({}, {__index = function(_, name)
-    local folder = ReplicatedStorage:WaitForChild("endpoints", 5)
-    folder = folder and folder:WaitForChild("client_to_server", 5)
-    return folder and folder:WaitForChild(name, 5)
-end})
-
-local CONFIG = {
-    -- ถ้าสคริปต์หา id จากโมดูล Levels_Namek ไม่เจอ จะใช้ค่าเหล่านี้แทน (แก้ได้)
-    LevelIds = {
-        ["Act 1"] = "namek_level_1", ["Act 2"] = "namek_level_2", ["Act 3"] = "namek_level_3",
-        ["Act 4"] = "namek_level_4", ["Act 5"] = "namek_level_5", ["Act 6"] = "namek_level_6",
-        ["Infinite"] = "namek_infinite",
-    },
-    ActDifficulty = "Normal",
-    InfiniteDifficulty = "Hard", -- โหมด Infinite เล่นได้แค่ Hard
-}
-local MODES = {"Act 1","Act 2","Act 3","Act 4","Act 5","Act 6","Infinite"}
-local state = {mode = "Act 1", friendsOnly = false, busy = false, dryRun = true}
-
 local function notify(msg)
-    print("[AutoJoin] " .. msg)
-    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Auto Join", Text = msg, Duration = 4}) end)
+    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = tostring(msg), Duration = 5}) end)
 end
 
--- พยายามอ่าน id ด่านจริงจากโมดูลของเกม (รันแยก ไม่บล็อกการสร้าง UI)
-task.spawn(pcall, function()
-    local mod = ReplicatedStorage.src.Data.Levels["pre-testing"].Levels_Namek
-    local data = require(mod)
-    local ids = {}
-    for k, v in pairs(data) do
-        local id = type(k) == "string" and k or (type(v) == "table" and v.id)
-        if type(id) == "string" then ids[#ids + 1] = id end
-    end
-    table.sort(ids)
-    for _, id in ipairs(ids) do
-        local n = id:match("level_(%d+)$")
-        if n and CONFIG.LevelIds["Act " .. n] then CONFIG.LevelIds["Act " .. n] = id end
-        if id:lower():find("infinite") then CONFIG.LevelIds["Infinite"] = id end
-    end
-end)
-
--- ───── ตัวช่วยคลิก UI ─────
-local function norm(s) return (tostring(s):gsub("^%s+", ""):gsub("%s+$", ""):lower()) end
-
-local function isShown(obj)
-    local node = obj
-    while node and node ~= playerGui do
-        if node:IsA("GuiObject") and not node.Visible then return false end
-        if node:IsA("ScreenGui") and not node.Enabled then return false end
-        node = node.Parent
-    end
-    return true
-end
-
-local function findGui(text, timeout)
-    local deadline = os.clock() + (timeout or 0)
-    repeat
-        for _, obj in ipairs(playerGui:GetDescendants()) do
-            if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and norm(obj.Text) == norm(text) and isShown(obj) then
-                local target = obj
-                while target and not target:IsA("GuiButton") do target = target.Parent end
-                return target or obj
-            end
-        end
-        task.wait(0.25)
-    until os.clock() > deadline
-    return nil
-end
-
-local function clickGui(obj)
-    print("[AutoJoin] คลิก: " .. obj:GetFullName())
-    local fired = false
-    if getconnections and obj:IsA("GuiButton") then
-        for _, signal in ipairs({"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}) do
-            pcall(function()
-                for _, c in ipairs(getconnections(obj[signal])) do c:Fire(); fired = true end
-            end)
-        end
-    end
-    if not fired and VirtualInputManager then -- สำรอง: คลิกด้วยเมาส์จำลอง
-        local p, s = obj.AbsolutePosition, obj.AbsoluteSize
-        local x, y = p.X + s.X / 2, p.Y + s.Y / 2 + GuiService:GetGuiInset().Y
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-        task.wait(0.05)
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
-    end
-end
-
--- ───── หาประตูล็อบบี้ (เลือกอันที่ใกล้ตัวละครที่สุด) ─────
-local EXCLUDE = {"_CHALLENGES", "_DUNGEONS", "_EVENT_CHALLENGES", "_EVENT_AREA", "_TOURNAMENT"}
-
-local function doorPart(lobby)
-    local door = lobby:FindFirstChild("Door")
-    if door and door:IsA("BasePart") then return door end
-    return nil
-end
-
-local function lobbyLabel(lobby)
-    local label = ""
-    pcall(function()
-        local surface = lobby.Door.Surface
-        label = ("%s / %s / %s"):format(surface.MapName.Text, surface.LevelName.Text, surface.Status.Players.Text)
-    end)
-    return label
-end
-
-local function isOpen(lobby)
-    local locked = lobby:FindFirstChild("Locked")
-    local teleporting = lobby:FindFirstChild("Teleporting")
-    if locked and locked.Value then return false end
-    if teleporting and teleporting.Value then return false end
-    return #lobby.Players:GetChildren() == 0
-end
-
-local function listLobbies()
-    local char = player.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    local list = {}
-    for _, m in ipairs(workspace:GetDescendants()) do
-        if m:IsA("Model") and m.Name:sub(1, 14) == "_lobbytemplate" and m:FindFirstChild("Door") and m:FindFirstChild("Players") then
-            local skip = false
-            for _, name in ipairs(EXCLUDE) do if m:FindFirstAncestor(name) then skip = true end end
-            if m:GetFullName():lower():find("tourn") then skip = true end
-            local part = doorPart(m)
-            if not skip and part then
-                list[#list + 1] = {
-                    model = m, part = part,
-                    empty = isOpen(m),
-                    dist = hrp and (hrp.Position - part.Position).Magnitude or math.huge,
-                }
-            end
-        end
-    end
-    table.sort(list, function(x, y) return x.dist < y.dist end)
-    return list
-end
-
-local function findFreeLobby()
-    local list = listLobbies()
-    if state.doorPath then
-        for _, item in ipairs(list) do
-            if item.model:GetFullName() == state.doorPath then return item.model end
-        end
-        notify("ไม่เจอประตูที่จำไว้ ใช้ประตูว่างที่ใกล้ที่สุดแทน")
-    end
-    for _, item in ipairs(list) do
-        if item.empty then return item.model end
-    end
-end
-
-local function debugLobbies()
-    for i, item in ipairs(listLobbies()) do
-        print(("[AutoJoin] #%d %s | %s | ว่าง=%s | ห่าง %.0f studs"):format(i, item.model:GetFullName(), lobbyLabel(item.model), tostring(item.empty), item.dist))
-        local box = Instance.new("Highlight")
-        box.Adornee = item.model; box.FillColor = item.empty and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
-        box.Parent = item.model
-        task.delay(6, function() box:Destroy() end)
-    end
-    notify("ดูรายชื่อประตูใน Console (F9) ประตูที่ไฮไลต์เขียว = ว่าง")
-end
-
-local function goToDoor(lobby)
-    local char = player.Character or player.CharacterAdded:Wait()
-    local hrp = char:WaitForChild("HumanoidRootPart")
-    local humanoid = char:FindFirstChildOfClass("Humanoid")
-    local door = doorPart(lobby)
-    assert(door, "ประตูไม่มีพาร์ต Door")
-    -- ยืนที่ด้านนอกประตู (พาร์ต Out) ไม่วาร์ปเข้าไปในกำแพง
-    local out = lobby:FindFirstChild("Out")
-    if out and out:IsA("BasePart") then
-        hrp.CFrame = out.CFrame + Vector3.new(0, 3, 0)
-    else
-        hrp.CFrame = CFrame.lookAt(door.Position + door.CFrame.LookVector * 8 + Vector3.new(0, 3, 0), door.Position)
-    end
-    task.wait(0.4)
-    -- เดินเข้าประตูแล้วกระตุ้น TouchInterest
-    if humanoid then humanoid:MoveTo(door.Position) end
-    if firetouchinterest then
-        firetouchinterest(hrp, door, 0); task.wait(0.1); firetouchinterest(hrp, door, 1)
-    end
-    -- รอให้เข้าห้องจริง (มีผู้เล่นในห้อง หรือแผงเลือกด่านขึ้น)
-    for _ = 1, 20 do
-        if #lobby.Players:GetChildren() > 0 or findGui("Select World", 0) or findGui("Planet Greenie", 0) then return true end
-        task.wait(0.25)
-    end
-    return false
-end
-
-local function startRun()
-    if state.busy then return notify("กำลังทำงานอยู่") end
-    state.busy = true
-    task.spawn(function()
-        local ok, err = pcall(function()
-            -- 1) กด Play > Regular Stages (ข้ามได้ถ้าอยู่ในห้องแล้ว)
-            local play = findGui("Play", 2)
-            if play then clickGui(play) end
-            local regular = findGui("Regular Stages", 4)
-            if regular then clickGui(regular) end
-            -- 2) เข้าประตู
-            local lobby
-            for _ = 1, 40 do lobby = findFreeLobby(); if lobby then break end task.wait(0.5) end
-            assert(lobby, "ไม่เจอประตูล็อบบี้ (ยืนใกล้ประตูแล้วกด 'จำประตูนี้')")
-            if not goToDoor(lobby) then notify("ยังไม่เข้าห้อง ลอง join ด้วย remote"); pcall(function() remotes.request_join_lobby:InvokeServer(lobby.Name) end); task.wait(1) end
-            local levelId = CONFIG.LevelIds[state.mode]
-            local difficulty = state.mode == "Infinite" and CONFIG.InfiniteDifficulty or CONFIG.ActDifficulty
-            notify(("ประตู %s | %s"):format(lobby:GetFullName(), state.mode))
-
-            -- 3) ทางหลัก: คลิกตามหน้าจอ Select World > Planet Greenie > Act/Infinite > Select
-            local world = findGui("Planet Greenie", 6)
-            if world then
-                clickGui(world); task.wait(0.6)
-                local mode = findGui(state.mode, 4)
-                if mode then clickGui(mode); task.wait(0.4) else notify("ไม่เจอปุ่ม " .. state.mode) end
-                local select = findGui("Select", 3)
-                if select then clickGui(select); task.wait(0.8) else notify("ไม่เจอปุ่ม Select") end
-                if state.dryRun then return notify("โหมดทดสอบ: หยุดก่อนกด Start (ปิดสวิตช์ 'โหมดทดสอบ' เพื่อเล่นจริง)") end
-                local start = findGui("Start", 4)
-                if start then clickGui(start); return end
-            else
-                notify("ไม่เจอแผง Select World ใช้วิธี remote แทน")
-                print("join", pcall(function() return remotes.request_join_lobby:InvokeServer(lobby.Name) end))
-                task.wait(0.5)
-                print("lock", pcall(function() return remotes.request_lock_level:InvokeServer(lobby.Name, levelId, state.friendsOnly, difficulty) end))
-                task.wait(0.5)
-            end
-            -- 4) สำรอง: สั่งเริ่มเกมด้วย remote
-            if state.dryRun then return notify("โหมดทดสอบ: ไม่เริ่มเกม") end
-            print("start", pcall(function() return remotes.request_start_game:InvokeServer(lobby.Name) end))
-        end)
-        if not ok then notify("ผิดพลาด: " .. tostring(err)) end
-        state.busy = false
-    end)
-end
-
-local function saveNearestDoor()
-    local list = listLobbies()
-    local item = list[1]
-    if not item then return notify("ไม่เจอประตูใกล้ตัว") end
-    state.doorPath = item.model:GetFullName()
-    notify(("จำประตูแล้ว: %s (ห่าง %.0f studs)"):format(state.doorPath, item.dist))
-end
-
--- ══════════════ UI ══════════════
 local window = Zenthra:CreateWindow({
     Title = "Zenthra UI",
     Blur = 0,
     ToggleKey = Enum.KeyCode.RightShift,
 })
+local farmTab = window:AddTab("ฟาม", "grid")
+local section = farmTab:AddSection({
+    Title = "ตำแหน่ง",
+    Description = "บันทึกที่ยืนอยู่ แล้ววาปกลับมาได้",
+    Column = "Left",
+})
 
-local tab = window:AddTab("ออโต้เล่น", "grid")
-local section = tab:AddSection({Title = "Planet Greenie", Description = "Play > Regular Stages > เข้าประตู > เลือกด่าน > เริ่มเกม", Column = "Left"})
+local DOOR_FILE = "namek_door_pos.txt"
+local doorCF = getgenv and getgenv().AA_DoorCF or nil
 
-local modeButton
-modeButton = section:AddButton({Name = "โหมด: " .. state.mode .. " (กดเพื่อเปลี่ยน)", Callback = function()
-    local index = table.find(MODES, state.mode) or 1
-    state.mode = MODES[index % #MODES + 1]
-    modeButton.Text = "โหมด: " .. state.mode .. " (กดเพื่อเปลี่ยน)"
-end})
-section:AddToggle({Name = "Friends Only", Default = false, Callback = function(v) state.friendsOnly = v end})
-section:AddButton({Name = "เริ่มเล่น", Callback = startRun})
-section:AddButton({Name = "แสดงประตูทั้งหมด (ดีบัก)", Callback = debugLobbies})
-section:AddButton({Name = "จำประตูนี้ (ยืนใกล้ประตูก่อน)", Callback = saveNearestDoor})
-section:AddToggle({Name = "โหมดทดสอบ (ไม่กดเริ่มเกม)", Default = true, Callback = function(v) state.dryRun = v end})
-print("[AutoJoin] โหลดสำเร็จ")
+local function getRoot()
+    local char = player.Character
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function fmt(v) return ("%.0f, %.0f, %.0f"):format(v.X, v.Y, v.Z) end
+
+local function loadDoor()
+    if doorCF then return doorCF end
+    if readfile and isfile and isfile(DOOR_FILE) then
+        local ok, cf = pcall(function()
+            local nums = {}
+            for v in string.gmatch(readfile(DOOR_FILE), "[^,]+") do table.insert(nums, tonumber(v)) end
+            return CFrame.new(table.unpack(nums))
+        end)
+        if ok then doorCF = cf end
+    end
+    return doorCF
+end
+
+local refreshLabel = function() end
+
+section:AddButton({
+    Name = "บันทึกตำแหน่งที่ยืนอยู่ (ไปยืนที่ประตู Namek ก่อน)",
+    Callback = function()
+        local root = getRoot()
+        if not root then notify("ไม่เจอตัวละคร"); return end
+        doorCF = root.CFrame
+        if getgenv then getgenv().AA_DoorCF = doorCF end
+        if writefile then pcall(writefile, DOOR_FILE, table.concat({doorCF:GetComponents()}, ",")) end
+        notify("บันทึกตำแหน่งแล้ว: " .. fmt(root.Position))
+        refreshLabel()
+    end,
+})
+
+section:AddButton({
+    Name = "วาปไปตำแหน่งที่บันทึก",
+    Callback = function()
+        local cf, root = loadDoor(), getRoot()
+        if not cf then notify("ยังไม่ได้บันทึกตำแหน่ง"); return end
+        if not root then notify("ไม่เจอตัวละคร"); return end
+        root.CFrame = cf
+        notify("วาปไปที่: " .. fmt(cf.Position))
+    end,
+})
+
+-- ══════════ วาปไปพิกัดประตู Namek แล้วกดเลือก Planet Greenie ══════════
+local DOOR_POS = Vector3.new(-43, 195, -491)
+
+local function guiVisible(obj)
+    local cur = obj
+    while cur and cur:IsA("GuiObject") do
+        if not cur.Visible then return false end
+        cur = cur.Parent
+    end
+    local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
+    return sg == nil or sg.Enabled
+end
+
+local function clickButton(btn)
+    local fired = 0
+    for _, sig in ipairs({"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}) do
+        local ok, conns = pcall(function() return getconnections(btn[sig]) end)
+        if ok and conns then
+            for _, c in ipairs(conns) do pcall(function() c:Fire() end); fired += 1 end
+        end
+    end
+    if fired == 0 and firesignal then
+        pcall(function() firesignal(btn.MouseButton1Click); fired += 1 end)
+        pcall(function() firesignal(btn.Activated); fired += 1 end)
+    end
+    return fired
+end
+
+local function findGreenie()
+    local gui = playerGui:FindFirstChild("LevelSelectGui")
+    if not gui then return nil end
+    local b = gui:FindFirstChild("namek", true)
+    if b and b:IsA("GuiButton") then return b end
+end
+
+local function waitFor(fn, timeout)
+    local t = os.clock()
+    while os.clock() - t < timeout do
+        local v = fn()
+        if v then return v end
+        task.wait(0.2)
+    end
+end
+
+section:AddButton({
+    Name = "วาปไปประตู + เลือก Planet Greenie",
+    Callback = function()
+        task.spawn(function()
+            local root = getRoot()
+            if not root then notify("ไม่เจอตัวละคร"); return end
+            root.CFrame = CFrame.new(DOOR_POS)
+            notify("วาปไปที่: " .. fmt(DOOR_POS))
+
+            -- รอให้หน้า Select World เปิด (ปุ่ม namek ต้องมองเห็น)
+            local btn = waitFor(function()
+                local b = findGreenie()
+                return b and guiVisible(b) and b or nil
+            end, 5)
+            if not btn then
+                notify("วาปแล้ว แต่หน้า Select World ไม่เปิด ลองขยับเข้าไปในเขตประตูนิดหนึ่ง")
+                return
+            end
+            task.wait(0.4)
+            local n = clickButton(btn)
+            if n > 0 then
+                notify("กดเลือก Planet Greenie แล้ว")
+            else
+                notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
+            end
+        end)
+    end,
+})
+
+-- ป้ายแสดงตำแหน่งที่บันทึกไว้ (อยู่ในกล่องเดียวกับปุ่ม)
+local labelRow = Instance.new("Frame")
+labelRow.Size = UDim2.new(1, 0, 0, 44)
+labelRow.BackgroundTransparency = 1
+labelRow.Parent = section.Items
+local posLabel = Instance.new("TextLabel")
+posLabel.Position = UDim2.fromOffset(22, 4)
+posLabel.Size = UDim2.new(1, -44, 1, -8)
+posLabel.BackgroundTransparency = 1
+posLabel.Font = Enum.Font.GothamBold
+posLabel.TextSize = 14
+posLabel.TextColor3 = Color3.fromRGB(235, 234, 241)
+posLabel.TextXAlignment = Enum.TextXAlignment.Left
+posLabel.TextWrapped = true
+posLabel.Parent = labelRow
+
+refreshLabel = function()
+    local cf = loadDoor()
+    posLabel.Text = cf and ("บันทึกตำแหน่งไว้ที่  " .. fmt(cf.Position)) or "ยังไม่ได้บันทึกตำแหน่ง"
+end
+refreshLabel()
+
+end)
+if not __ok then
+    warn("[Zenthra] ERROR: " .. tostring(__err))
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra ERROR", Text = tostring(__err):sub(1, 180), Duration = 15})
+    end)
+else
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "โหลดเสร็จ กด RightShift ซ่อน/แสดง", Duration = 4})
+    end)
+end
