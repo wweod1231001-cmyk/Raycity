@@ -1,0 +1,73 @@
+-- หาประตู "Planet Greenie" ในล็อบบี้ -> วาปไปที่ประตู -> พิมพ์ข้อมูลล็อบบี้ (ชื่อ/Attribute/ค่า) ให้ copy มาส่งให้ผม
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local KEYS = {"greenie", "namek"}
+
+local function has(str)
+    str = str:lower()
+    for _, k in ipairs(KEYS) do if str:find(k, 1, true) then return true end end
+    return false
+end
+local function matches(obj)
+    if has(obj.Name) then return true end
+    if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and has(obj.Text) then return true end
+    if obj:IsA("StringValue") and has(obj.Value) then return true end
+    return false
+end
+
+-- 1) หาทุกอย่างใน Workspace (และ PlayerGui ที่ผูกกับล็อบบี้) ที่มีคำว่า Greenie/Namek
+local hits = {}
+for _, root in ipairs({workspace, player:WaitForChild("PlayerGui")}) do
+    for _, obj in ipairs(root:GetDescendants()) do
+        if matches(obj) then table.insert(hits, obj) end
+    end
+end
+print(("[greenie] เจอ %d รายการ"):format(#hits))
+for i, obj in ipairs(hits) do
+    if i > 30 then break end
+    print("  -", obj.ClassName, obj:GetFullName(), obj:IsA("TextLabel") and ("text=" .. obj.Text) or "")
+end
+
+-- 2) หาโมเดลล็อบบี้ที่ครอบอยู่ (ลูกของ _DUNGEONS.Lobbies)
+local lobbies = workspace:FindFirstChild("_DUNGEONS") and workspace._DUNGEONS:FindFirstChild("Lobbies")
+local lobbyModel
+for _, obj in ipairs(hits) do
+    if lobbies and obj:IsDescendantOf(lobbies) then
+        local cur = obj
+        while cur.Parent ~= lobbies do cur = cur.Parent end
+        lobbyModel = cur
+        break
+    end
+end
+if not lobbyModel then
+    warn("[greenie] ไม่เจอล็อบบี้ Greenie ใน _DUNGEONS.Lobbies (อาจยังไม่โหลด เดินเข้าใกล้ประตูก่อนแล้วรันใหม่)")
+    if lobbies then
+        print("[greenie] ล็อบบี้ที่มีอยู่:")
+        for _, m in ipairs(lobbies:GetChildren()) do print("  *", m.Name) end
+    end
+    return
+end
+
+print("[greenie] ล็อบบี้ =", lobbyModel:GetFullName())
+for k, v in pairs(lobbyModel:GetAttributes()) do print("  attr", k, v) end
+for _, c in ipairs(lobbyModel:GetDescendants()) do
+    if c:IsA("ValueBase") then print("  value", c:GetFullName():sub(#lobbyModel:GetFullName() + 2), "=", tostring(c.Value)) end
+end
+
+-- 3) วาปไปหน้าประตู
+local door = lobbyModel:FindFirstChild("door", true) or lobbyModel:FindFirstChild("portal", true) or lobbyModel
+local pivot = door:IsA("Model") and door:GetPivot() or (door:IsA("BasePart") and door.CFrame) or lobbyModel:GetPivot()
+local char = player.Character or player.CharacterAdded:Wait()
+local root = char:WaitForChild("HumanoidRootPart")
+root.CFrame = pivot * CFrame.new(0, 3, 6)
+print("[greenie] วาปแล้ว ->", tostring(pivot.Position))
+
+-- 4) ลองกดปุ่มเข้าประตู ถ้ามี ProximityPrompt / TouchInterest
+task.wait(0.5)
+for _, d in ipairs(lobbyModel:GetDescendants()) do
+    if d:IsA("ProximityPrompt") and fireproximityprompt then fireproximityprompt(d); print("[greenie] fire prompt", d:GetFullName()) end
+    if d:IsA("TouchTransmitter") and firetouchinterest and d.Parent:IsA("BasePart") then
+        firetouchinterest(root, d.Parent, 0); firetouchinterest(root, d.Parent, 1)
+        print("[greenie] touch", d.Parent:GetFullName())
+    end
+end
