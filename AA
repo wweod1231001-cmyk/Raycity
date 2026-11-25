@@ -700,6 +700,24 @@ local function debugLobbies()
     notify("ดูรายชื่อประตูใน Console (F9) ประตูที่ไฮไลต์เขียว = ว่าง")
 end
 
+local function scrollToTop(obj)
+    local node = obj.Parent
+    while node do
+        if node:IsA("ScrollingFrame") then node.CanvasPosition = Vector2.new(0, 0) return end
+        node = node.Parent
+    end
+end
+
+-- เช็กว่าหัวข้อแผงเลือกด่านเป็นของโลกที่ต้องการ เช่น "Planet Greenie (Unit Level: 0+)"
+local function titleShown(worldName)
+    for _, obj in ipairs(playerGui:GetDescendants()) do
+        if obj:IsA("TextLabel") and isShown(obj) and obj.Text:find(worldName, 1, true) and obj.Text:find("Unit Level", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
 local function goToDoor(lobby)
     local char = player.Character or player.CharacterAdded:Wait()
     local hrp = char:WaitForChild("HumanoidRootPart")
@@ -760,12 +778,15 @@ local function startRun()
             -- 3) ทางหลัก: คลิกตามหน้าจอ Select World > Planet Greenie > Act/Infinite > Select
             local world = findGui("Planet Greenie", 6)
             if world then
-                clickGui(world); task.wait(0.6)
-                -- ถ้าแผงเลือกด่านไม่ขึ้น ลองคลิกซ้ำด้วยเมาส์จำลอง (สูงสุด 3 ครั้ง)
+                -- เลื่อนรายการโลกขึ้นบนสุดก่อน (Planet Greenie อยู่บนสุด) แล้วคลิก และเช็กว่าเลือกถูกโลก
+                local picked = false
                 for _ = 1, 3 do
-                    if findGui("Infinite", 1.5) then break end
-                    clickGui(world, true); task.wait(0.6)
+                    scrollToTop(world)
+                    task.wait(0.2)
+                    clickGui(world); task.wait(0.8)
+                    if titleShown("Planet Greenie") then picked = true break end
                 end
+                if not picked then return notify("เลือก Planet Greenie ไม่สำเร็จ หยุดการทำงาน (ไม่คลิกมั่ว)") end
                 local mode = findGui(state.mode, 4)
                 if mode then clickGui(mode); task.wait(0.4) else notify("ไม่เจอปุ่ม " .. state.mode) end
                 local select = findGui("Select", 3)
