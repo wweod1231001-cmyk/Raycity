@@ -1300,6 +1300,10 @@ local function runLobbyFlow()
     lobbyBusy = true
     task.spawn(function()
         local ok, err = pcall(function()
+            waitFor(function()
+                local c = player.Character
+                return c and c:FindFirstChild("HumanoidRootPart") and c:FindFirstChildOfClass("Humanoid")
+            end, 10)
             local char = player.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
             if not root then notify("ไม่เจอตัวละคร"); return end
@@ -1424,17 +1428,36 @@ local function startInGameFeatures()
     if settings.Skip then startSkipping() end
 end
 
+-- ข้อความที่มีเฉพาะในเกมจริง (ไม่ใช้ป้ายเงิน เพราะในล็อบบี้อาจมีป้ายเงินเหมือนกัน)
+local function strictInGame()
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" then
+                    local t = d.Text:lower()
+                    if (t:find("vote start", 1, true) or t:find("enemies remaining", 1, true)) and guiVisible(d) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
 task.defer(function()
     task.wait(2)
-    local inGame = waitFor(isInGame, 10)
+    -- รอจนเห็นหน้าเลือกด่าน (ล็อบบี้) หรือข้อความในเกม อย่างใดอย่างหนึ่ง
+    waitFor(function()
+        return playerGui:FindFirstChild("LevelSelectGui") or strictInGame()
+    end, 8)
     local hasLobbyGui = playerGui:FindFirstChild("LevelSelectGui") ~= nil
+    local inGame = strictInGame() or (not hasLobbyGui and isInGame())
     warn("[Zenthra] โหมด:", inGame and "ในเกม" or (hasLobbyGui and "ล็อบบี้" or "ไม่ทราบ (ถือว่าในเกม)"), "| ค่าที่จำไว้:", HttpService:JSONEncode(settings))
     if inGame or not hasLobbyGui then
         startInGameFeatures()
-    elseif settings.Lobby then
-        runLobbyFlow()
-    elseif autoPick then
-        -- อยู่ล็อบบี้ + เปิดเลือกด่านอัตโนมัติ: วาปเช็กด่านที่ผ่าน → เลือกด่าน → เริ่มเกมให้เอง
+    elseif settings.Lobby or autoPick then
+        -- อยู่ล็อบบี้ + เปิดสวิตช์ไว้: วาปเช็กด่านที่ผ่าน → เลือกด่าน → เริ่มเกมให้เอง ไม่ต้องกดปิดเปิด
         runLobbyFlow()
     end
 
