@@ -532,8 +532,10 @@ function Zenthra:CreateWindow(options)
     return window
 end
 
--- ══════════════ บันทึกตำแหน่ง + วาป ══════════════
+-- ══════════════ วาปเข้าประตู Namek (Planet Greenie) ══════════════
 local StarterGui = game:GetService("StarterGui")
+local DOOR_POS = Vector3.new(-43, 195, -491)
+local STEP_STUDS = 4   -- ระยะที่ก้าวหลังวาป (1 ก้าว)
 
 local function notify(msg)
     pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = tostring(msg), Duration = 5}) end)
@@ -546,62 +548,10 @@ local window = Zenthra:CreateWindow({
 })
 local farmTab = window:AddTab("ฟาม", "grid")
 local section = farmTab:AddSection({
-    Title = "ตำแหน่ง",
-    Description = "บันทึกที่ยืนอยู่ แล้ววาปกลับมาได้",
+    Title = "ประตูเลือกด่าน",
+    Description = "วาปเข้าประตู Namek แล้วเลือก Planet Greenie",
     Column = "Left",
 })
-
-local DOOR_FILE = "namek_door_pos.txt"
-local doorCF = getgenv and getgenv().AA_DoorCF or nil
-
-local function getRoot()
-    local char = player.Character
-    return char and char:FindFirstChild("HumanoidRootPart")
-end
-
-local function fmt(v) return ("%.0f, %.0f, %.0f"):format(v.X, v.Y, v.Z) end
-
-local function loadDoor()
-    if doorCF then return doorCF end
-    if readfile and isfile and isfile(DOOR_FILE) then
-        local ok, cf = pcall(function()
-            local nums = {}
-            for v in string.gmatch(readfile(DOOR_FILE), "[^,]+") do table.insert(nums, tonumber(v)) end
-            return CFrame.new(table.unpack(nums))
-        end)
-        if ok then doorCF = cf end
-    end
-    return doorCF
-end
-
-local refreshLabel = function() end
-
-section:AddButton({
-    Name = "บันทึกตำแหน่งที่ยืนอยู่ (ไปยืนที่ประตู Namek ก่อน)",
-    Callback = function()
-        local root = getRoot()
-        if not root then notify("ไม่เจอตัวละคร"); return end
-        doorCF = root.CFrame
-        if getgenv then getgenv().AA_DoorCF = doorCF end
-        if writefile then pcall(writefile, DOOR_FILE, table.concat({doorCF:GetComponents()}, ",")) end
-        notify("บันทึกตำแหน่งแล้ว: " .. fmt(root.Position))
-        refreshLabel()
-    end,
-})
-
-section:AddButton({
-    Name = "วาปไปตำแหน่งที่บันทึก",
-    Callback = function()
-        local cf, root = loadDoor(), getRoot()
-        if not cf then notify("ยังไม่ได้บันทึกตำแหน่ง"); return end
-        if not root then notify("ไม่เจอตัวละคร"); return end
-        root.CFrame = cf
-        notify("วาปไปที่: " .. fmt(cf.Position))
-    end,
-})
-
--- ══════════ วาปไปพิกัดประตู Namek แล้วกดเลือก Planet Greenie ══════════
-local DOOR_POS = Vector3.new(-43, 195, -491)
 
 local function guiVisible(obj)
     local cur = obj
@@ -630,8 +580,7 @@ end
 
 local function findGreenie()
     local gui = playerGui:FindFirstChild("LevelSelectGui")
-    if not gui then return nil end
-    local b = gui:FindFirstChild("namek", true)
+    local b = gui and gui:FindFirstChild("namek", true)
     if b and b:IsA("GuiButton") then return b end
 end
 
@@ -644,56 +593,55 @@ local function waitFor(fn, timeout)
     end
 end
 
-section:AddButton({
-    Name = "วาปไปประตู + เลือก Planet Greenie",
-    Callback = function()
-        task.spawn(function()
-            local root = getRoot()
-            if not root then notify("ไม่เจอตัวละคร"); return end
-            root.CFrame = CFrame.new(DOOR_POS)
-            notify("วาปไปที่: " .. fmt(DOOR_POS))
+-- ก้าวไปข้างหน้า 1 ก้าว (ตามทิศที่ตัวละครหันอยู่)
+local function stepForward(char, root)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local target = root.Position + root.CFrame.LookVector * STEP_STUDS
+    hum:MoveTo(target)
+    local done = false
+    local conn = hum.MoveToFinished:Connect(function() done = true end)
+    local t = os.clock()
+    while not done and os.clock() - t < 1.5 do task.wait(0.05) end
+    conn:Disconnect()
+end
 
-            -- รอให้หน้า Select World เปิด (ปุ่ม namek ต้องมองเห็น)
-            local btn = waitFor(function()
-                local b = findGreenie()
-                return b and guiVisible(b) and b or nil
-            end, 5)
-            if not btn then
-                notify("วาปแล้ว แต่หน้า Select World ไม่เปิด ลองขยับเข้าไปในเขตประตูนิดหนึ่ง")
-                return
-            end
-            task.wait(0.4)
-            local n = clickButton(btn)
-            if n > 0 then
-                notify("กดเลือก Planet Greenie แล้ว")
-            else
-                notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
-            end
+local busy = false
+section:AddButton({
+    Name = "วาปเข้าประตู + เลือก Planet Greenie",
+    Callback = function()
+        if busy then return end
+        busy = true
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local char = player.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if not root then notify("ไม่เจอตัวละคร"); return end
+
+                root.CFrame = CFrame.new(DOOR_POS)
+                task.wait(0.4)
+                stepForward(char, root)   -- ขยับ 1 ก้าวให้เข้าเขตประตู
+
+                local btn = waitFor(function()
+                    local b = findGreenie()
+                    return b and guiVisible(b) and b or nil
+                end, 5)
+                if not btn then
+                    notify("หน้า Select World ไม่เปิด ลองกดซ้ำอีกครั้ง")
+                    return
+                end
+                task.wait(0.4)
+                if clickButton(btn) > 0 then
+                    notify("เลือก Planet Greenie แล้ว")
+                else
+                    notify("กดปุ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
+                end
+            end)
+            if not ok then notify("error: " .. tostring(err)) end
+            busy = false
         end)
     end,
 })
-
--- ป้ายแสดงตำแหน่งที่บันทึกไว้ (อยู่ในกล่องเดียวกับปุ่ม)
-local labelRow = Instance.new("Frame")
-labelRow.Size = UDim2.new(1, 0, 0, 44)
-labelRow.BackgroundTransparency = 1
-labelRow.Parent = section.Items
-local posLabel = Instance.new("TextLabel")
-posLabel.Position = UDim2.fromOffset(22, 4)
-posLabel.Size = UDim2.new(1, -44, 1, -8)
-posLabel.BackgroundTransparency = 1
-posLabel.Font = Enum.Font.GothamBold
-posLabel.TextSize = 14
-posLabel.TextColor3 = Color3.fromRGB(235, 234, 241)
-posLabel.TextXAlignment = Enum.TextXAlignment.Left
-posLabel.TextWrapped = true
-posLabel.Parent = labelRow
-
-refreshLabel = function()
-    local cf = loadDoor()
-    posLabel.Text = cf and ("บันทึกตำแหน่งไว้ที่  " .. fmt(cf.Position)) or "ยังไม่ได้บันทึกตำแหน่ง"
-end
-refreshLabel()
 
 end)
 if not __ok then
