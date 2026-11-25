@@ -518,6 +518,24 @@ function Zenthra:CreateWindow(options)
                 return button
             end
 
+            function sectionObject:AddInput(data)
+                data = data or {}
+                local row = create("Frame", {Size=UDim2.new(1,0,0,54), BackgroundTransparency=1}, items)
+                local label = text(row, data.Name or "Input", 14, COLORS.text, true)
+                label.Position = UDim2.fromOffset(27,6); label.Size = UDim2.new(1,-150,0,41)
+                local box = create("TextBox", {
+                    AnchorPoint=Vector2.new(1,0), Position=UDim2.new(1,-22,0,6), Size=UDim2.fromOffset(90,41),
+                    BackgroundColor3=COLORS.control, BorderSizePixel=0, Text=tostring(data.Default or ""),
+                    PlaceholderText=data.Placeholder or "", Font=Enum.Font.GothamBold, TextSize=14,
+                    TextColor3=COLORS.text, ClearTextOnFocus=false,
+                }, row)
+                round(box,8); outline(box,Color3.fromRGB(58,57,65),1,0)
+                box.FocusLost:Connect(function()
+                    if data.Callback then task.spawn(data.Callback, box.Text, box) end
+                end)
+                return box
+            end
+
             return sectionObject
         end
         return tab
@@ -793,13 +811,13 @@ end
 -- ══════════════ ระบบตั้งค่า (จำค่าเปิด/ปิดข้ามรอบ) ══════════════
 local HttpService = game:GetService("HttpService")
 local SETTINGS_FILE = "Zenthra_settings.json"
-local settings = {Lobby = false, Place = false, Skip = false, Start = false, Auto = true}
+local settings = {Lobby = false, Place = false, Skip = false, Start = false, Auto = true, Surrender = false, SurrenderWave = 10, Replay = false, BackLobby = false}
 
 pcall(function()
     if isfile and readfile and isfile(SETTINGS_FILE) then
         local data = HttpService:JSONDecode(readfile(SETTINGS_FILE))
         for k in pairs(settings) do
-            if type(data[k]) == "boolean" then settings[k] = data[k] end
+            if type(data[k]) == type(settings[k]) then settings[k] = data[k] end
         end
     end
 end)
@@ -1427,6 +1445,144 @@ local function startInGameFeatures()
     if settings.Place then startPlacing() end
     if settings.Skip then startSkipping() end
 end
+
+-- ══════════════ ยอมแพ้ / เล่นซ้ำ / กลับล็อบบี้ ══════════════
+local function doReplay()
+    local ok, res = pcall(function() return C2S.set_game_finished_vote:InvokeServer("replay") end)
+    warn("[Zenthra] replay | ok =", tostring(ok), "| res =", tostring(res))
+    notify(ok and "ส่งโหวตเล่นซ้ำแล้ว" or ("เล่นซ้ำไม่ได้: " .. tostring(res)))
+end
+
+local function doBackToLobby()
+    local ok, res = pcall(function() return C2S.teleport_back_to_lobby:InvokeServer() end)
+    warn("[Zenthra] back to lobby | ok =", tostring(ok), "| res =", tostring(res))
+    notify(ok and "กำลังกลับล็อบบี้" or ("กลับล็อบบี้ไม่ได้: " .. tostring(res)))
+end
+
+local function doSurrender()
+    local ok, res = pcall(function() return C2S.vote_lose_game:InvokeServer(true) end)
+    warn("[Zenthra] surrender | ok =", tostring(ok), "| res =", tostring(res))
+    notify(ok and "ส่งโหวตยอมแพ้แล้ว" or ("ยอมแพ้ไม่ได้: " .. tostring(res)))
+    return ok
+end
+
+local endSection = farmTab:AddSection({
+    Title = "ยอมแพ้ / จบเกม",
+    Description = "ยอมแพ้ตามเวฟที่ตั้ง แล้วเล่นซ้ำหรือกลับล็อบบี้",
+    Column = "Right",
+})
+
+endSection:AddToggle({
+    Name = "ยอมแพ้อัตโนมัติเมื่อถึงเวฟที่ตั้ง",
+    Default = settings.Surrender,
+    Callback = function(v) settings.Surrender = v; saveSettings() end,
+})
+
+endSection:AddInput({
+    Name = "ยอมแพ้ที่เวฟ",
+    Default = settings.SurrenderWave,
+    Placeholder = "เช่น 15",
+    Callback = function(value, box)
+        local n = math.floor(tonumber(value) or settings.SurrenderWave)
+        if n < 1 then n = 1 end
+        settings.SurrenderWave = n
+        box.Text = tostring(n)
+        saveSettings()
+        notify("จะยอมแพ้ที่เวฟ " .. n)
+    end,
+})
+
+endSection:AddToggle({
+    Name = "จบเกมแล้ว: เล่นซ้ำอัตโนมัติ",
+    Default = settings.Replay,
+    Callback = function(v) settings.Replay = v; saveSettings() end,
+})
+
+endSection:AddToggle({
+    Name = "จบเกมแล้ว: กลับล็อบบี้อัตโนมัติ",
+    Default = settings.BackLobby,
+    Callback = function(v) settings.BackLobby = v; saveSettings() end,
+})
+
+endSection:AddButton({Name = "ยอมแพ้ตอนนี้", Callback = doSurrender})
+endSection:AddButton({Name = "เล่นซ้ำตอนนี้", Callback = doReplay})
+endSection:AddButton({Name = "กลับล็อบบี้ตอนนี้", Callback = doBackToLobby})
+
+-- อ่านเวฟปัจจุบันจากป้ายบนจอ (ข้อความรูปแบบ "Wave 12")
+local waveLabel
+local function waveFromLabel(label)
+    local t = label.Text:gsub("<[^>]+>", ""):lower()
+    local n = t:match("wave%s*:?%s*(%d+)")
+    return n and tonumber(n) or nil
+end
+
+local function getWave()
+    if waveLabel and waveLabel.Parent and guiVisible(waveLabel) then
+        local n = waveFromLabel(waveLabel)
+        if n then return n end
+    end
+    waveLabel = nil
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" and guiVisible(d) then
+                    local n = waveFromLabel(d)
+                    if n then
+                        waveLabel = d
+                        warn("[Zenthra] ป้ายเวฟที่ใช้:", d:GetFullName(), "| ข้อความ =", d.Text)
+                        return n
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- มีปุ่ม/ป้าย "Replay" โผล่บนจอ = หน้าจบเกม
+local function finishedUIVisible()
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and guiVisible(d) then
+                    if d.Text:lower():find("replay", 1, true) then return true end
+                end
+            end
+        end
+    end
+    return false
+end
+
+task.spawn(function()
+    local lostAt, lastWave, lastEnd = nil, nil, 0
+    while alive() do
+        task.wait(1.5)
+        pcall(function()
+            local wave = getWave()
+            if wave and lastWave and wave < lastWave then lostAt = nil end   -- เริ่มรอบใหม่
+            if wave then lastWave = wave end
+            local finished = finishedUIVisible()
+
+            -- ยอมแพ้เมื่อถึงเวฟที่ตั้ง
+            if settings.Surrender and wave and wave >= settings.SurrenderWave and not finished
+                and (not lostAt or os.clock() - lostAt > 10) then
+                lostAt = os.clock()
+                warn("[Zenthra] ถึงเวฟ", wave, "ยอมแพ้")
+                doSurrender()
+            end
+
+            -- จบเกมแล้ว (เห็นหน้าจบเกม หรือเพิ่งยอมแพ้ไม่เกิน 40 วินาที): เล่นซ้ำ หรือ กลับล็อบบี้
+            local justLost = lostAt and os.clock() - lostAt < 40
+            if (finished or justLost) and os.clock() - lastEnd > 4 then
+                if settings.Replay then
+                    lastEnd = os.clock(); doReplay()
+                elseif settings.BackLobby then
+                    lastEnd = os.clock(); doBackToLobby()
+                end
+            end
+        end)
+    end
+end)
 
 -- ข้อความที่มีเฉพาะในเกมจริง (ไม่ใช้ป้ายเงิน เพราะในล็อบบี้อาจมีป้ายเงินเหมือนกัน)
 local function strictInGame()
