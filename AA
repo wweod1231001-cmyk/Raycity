@@ -625,7 +625,7 @@ local function allLabels(btn)
 end
 
 local function cleanLabel(s)
-    s = s:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    s = s:lower():gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
     return s
 end
 
@@ -686,6 +686,34 @@ end
 
 -- ══════════════ กดปุ่มเริ่มเกม ══════════════
 -- ถ้าปุ่มเริ่มในเกมใช้คำอื่น เพิ่มคำลงในลิสต์นี้ (ตัวพิมพ์เล็ก)
+-- โหมดที่จะเลือกในหน้าต่าง "Where do you want to Play?" (เปลี่ยนได้: "summer event" / "misty village" / "regular stages")
+local PLAY_MODE = "regular stages"
+
+-- หาปุ่มที่ข้อความมีคำนั้นอยู่ (รองรับป้ายที่ตัดบรรทัด)
+local function findButtonContaining(word)
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("GuiButton") and guiVisible(d) then
+                    for _, t in ipairs(allLabels(d)) do
+                        if cleanLabel(t):find(word, 1, true) then return d end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- หาปุ่ม Select ที่เห็นอยู่ (ข้อความตรงตัว)
+local function findSelectVisible()
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            local b = findButtonByText(g, "select")
+            if b then return b end
+        end
+    end
+end
+
 local START_WORDS = {"start", "start game", "play", "begin", "ready", "go", "เริ่ม", "เริ่มเกม"}
 
 local function findStartButton()
@@ -706,7 +734,25 @@ local function findStartButton()
 end
 
 startGame = function()
-    local btn = waitFor(findStartButton, 6)
+    -- 1) หน้าต่าง "Where do you want to Play?" → เลือกโหมด
+    local modeBtn = waitFor(function() return findButtonContaining(PLAY_MODE) end, 4)
+    if modeBtn then
+        clickButton(modeBtn)
+        notify("เลือกโหมด " .. PLAY_MODE)
+        task.wait(1)
+        -- 2) กด Select อีกครั้งถ้ายังเห็นปุ่มอยู่
+        local sel = waitFor(findSelectVisible, 2)
+        if sel then
+            clickButton(sel)
+            notify("กด Select แล้ว")
+            task.wait(1)
+        end
+    end
+    -- 3) ถ้ามีปุ่มเริ่มเกมโผล่ต่อ ก็กดให้
+    local btn = waitFor(findStartButton, 3)
+    if not btn and modeBtn then
+        return true -- เลือกโหมด + Select แล้ว ไม่มีปุ่มเริ่มเพิ่ม
+    end
     if not btn then
         -- ปริ้นปุ่มที่เห็นอยู่ทั้งหมดลง console (F9) เพื่อดูว่าปุ่มเริ่มชื่ออะไร
         for _, g in ipairs(playerGui:GetChildren()) do
