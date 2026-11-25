@@ -786,17 +786,24 @@ local function getMoney()
         if v then return v end
     end
     moneyLabel = nil
-    local bestSize
+    local camera = workspace.CurrentCamera
+    local minY = camera and camera.ViewportSize.Y * 0.5 or 0
+    local bestY
+    -- ป้ายเงินอยู่เหนือแถบยูนิต ในครึ่งล่างของจอ เลือกอันที่อยู่สูงสุด (ป้ายราคาในช่องยูนิตอยู่ต่ำกว่า)
     for _, g in ipairs(playerGui:GetChildren()) do
         if g.Name ~= "ZenthraUI" then
             for _, d in ipairs(g:GetDescendants()) do
                 if d:IsA("TextLabel") and d.Text ~= "" and parseMoney(d) and guiVisible(d) then
-                    if not bestSize or d.TextSize > bestSize then
-                        moneyLabel, bestSize = d, d.TextSize
+                    local y = d.AbsolutePosition.Y
+                    if y >= minY and (not bestY or y < bestY) then
+                        moneyLabel, bestY = d, y
                     end
                 end
             end
         end
+    end
+    if moneyLabel then
+        warn("[Zenthra] ป้ายเงินที่ใช้:", moneyLabel:GetFullName(), "| ข้อความ =", moneyLabel.Text)
     end
     return moneyLabel and parseMoney(moneyLabel) or nil
 end
@@ -815,19 +822,19 @@ local function tryPlace(item)
     end)
     warn("[Zenthra] spawn_unit | ok =", tostring(ok), "| res =", tostring(res), "| เงินก่อน =", tostring(before))
     if not ok or res == false then return false, "เซิร์ฟเวอร์ปฏิเสธ" end
-    if res == nil then
-        -- เซิร์ฟเวอร์ไม่ตอบค่าอะไร ใช้เงินที่ลดลงเป็นตัวยืนยัน
+
+    -- ยืนยันว่าวางสำเร็จจริงจากเงินที่ลดลง (ไม่เชื่อค่าที่เซิร์ฟเวอร์ตอบอย่างเดียว)
+    if before then
         task.wait(0.8)
         local after = getMoney()
-        if before and after then
-            if after >= before then return false, "เงินไม่ลด (ไม่น่าสำเร็จ)" end
+        if after then
+            if after >= before then return false, "เงินไม่ลด วางไม่สำเร็จ" end
             if not COSTS[item[1]] then COSTS[item[1]] = before - after end
+            return true
         end
-    elseif before then
-        task.wait(0.5)
-        local after = getMoney()
-        if after and after < before and not COSTS[item[1]] then COSTS[item[1]] = before - after end
     end
+    -- อ่านเงินไม่ได้ ยืนยันไม่ได้ เชื่อค่าที่เซิร์ฟเวอร์ตอบ
+    warn("[Zenthra] อ่านเงินไม่ได้ ใช้ค่าที่เซิร์ฟเวอร์ตอบแทน")
     return true
 end
 
@@ -879,15 +886,47 @@ local function startSkipping()
     end)
 end
 
+-- หาป้าย "Vote start" ที่เห็นอยู่ และปุ่ม Yes ในกล่องเดียวกัน
+local function findVoteUI()
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" and d.Text:lower():find("vote start", 1, true) and guiVisible(d) then
+                    local cur = d.Parent
+                    for _ = 1, 4 do
+                        if not cur or cur == g then break end
+                        for _, x in ipairs(cur:GetDescendants()) do
+                            if x:IsA("GuiButton") then
+                                local label = x:IsA("TextButton") and x.Text or ""
+                                if label == "" then
+                                    local tl = x:FindFirstChildWhichIsA("TextLabel", true)
+                                    label = tl and tl.Text or ""
+                                end
+                                if label:lower():gsub("%s+", "") == "yes" then return d, x end
+                            end
+                        end
+                        cur = cur.Parent
+                    end
+                    return d, nil
+                end
+            end
+        end
+    end
+end
+
 local function startVoting()
     if voting then return end
     voting = true
     task.spawn(function()
-        for _ = 1, 5 do
+        -- ส่ง vote_start + กดปุ่ม Yes ซ้ำ ๆ จนกว่ากล่อง Vote start จะหายไป (สูงสุดประมาณ 90 วินาที)
+        for attempt = 1, 45 do
             if not settings.Start then break end
             local ok, res = pcall(function() return C2S.vote_start:InvokeServer() end)
-            warn("[Zenthra] vote_start | ok =", tostring(ok), "| res =", tostring(res))
+            warn("[Zenthra] vote_start ครั้งที่", attempt, "| ok =", tostring(ok), "| res =", tostring(res))
+            local label, yesBtn = findVoteUI()
+            if yesBtn then clickButton(yesBtn) end
             task.wait(2)
+            if attempt >= 2 and not findVoteUI() then break end
         end
         voting = false
     end)
