@@ -811,7 +811,7 @@ end
 -- ══════════════ ระบบตั้งค่า (จำค่าเปิด/ปิดข้ามรอบ) ══════════════
 local HttpService = game:GetService("HttpService")
 local SETTINGS_FILE = "Zenthra_settings.json"
-local settings = {Lobby = false, Place = false, Skip = false, Start = false, Auto = true, Surrender = false, SurrenderWave = 10, Replay = false, BackLobby = false}
+local settings = {Lobby = false, Place = false, Skip = false, Start = false, Auto = true, Surrender = false, SurrenderWave = 10, Replay = false, BackLobby = false, Fps = 0}
 
 pcall(function()
     if isfile and readfile and isfile(SETTINGS_FILE) then
@@ -1583,6 +1583,47 @@ task.spawn(function()
         end)
     end
 end)
+
+-- ══════════════ ล็อก FPS ══════════════
+local fpsSection = farmTab:AddSection({
+    Title = "ล็อก FPS",
+    Description = "ลด FPS ช่วยลดความร้อน/กินแบต (จำค่าไว้ใช้รอบหน้า)",
+    Column = "Right",
+})
+
+local FPS_OPTIONS = {5, 10, 15, 0}   -- 0 = ปลดล็อก
+local fpsButtons = {}
+
+local function refreshFpsButtons()
+    for i, b in ipairs(fpsButtons) do
+        local v = FPS_OPTIONS[i]
+        local label = v == 0 and "ปลดล็อก FPS (60)" or ("ล็อก FPS " .. v)
+        b.Text = (v == settings.Fps and "✔  " or "") .. label
+    end
+end
+
+local function applyFps(v, silent)
+    if not setfpscap then
+        if not silent then notify("executor นี้ไม่รองรับ setfpscap") end
+        return
+    end
+    local ok, err = pcall(setfpscap, v == 0 and 60 or v)
+    if ok then
+        settings.Fps = v; saveSettings(); refreshFpsButtons()
+        if not silent then notify(v == 0 and "ปลดล็อก FPS แล้ว" or ("ล็อก FPS ที่ " .. v)) end
+    else
+        notify("ตั้ง FPS ไม่ได้: " .. tostring(err))
+    end
+end
+
+for i, v in ipairs(FPS_OPTIONS) do
+    fpsButtons[i] = fpsSection:AddButton({
+        Name = v == 0 and "ปลดล็อก FPS (60)" or ("ล็อก FPS " .. v),
+        Callback = function() applyFps(v) end,
+    })
+end
+refreshFpsButtons()
+if settings.Fps > 0 then applyFps(settings.Fps, true) end
 
 -- ข้อความที่มีเฉพาะในเกมจริง (ไม่ใช้ป้ายเงิน เพราะในล็อบบี้อาจมีป้ายเงินเหมือนกัน)
 local function strictInGame()
