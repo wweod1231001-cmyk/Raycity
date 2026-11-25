@@ -658,7 +658,16 @@ local function findButtonByText(root, wanted)
 end
 
 -- หาปุ่ม Select: ป้ายข้อความ "select" ตรงตัว แล้วไต่ขึ้นไปหาปุ่ม (หรือใช้ตัวป้ายเอง)
+local function directSelect(root)
+    local ls = root:FindFirstChild("LevelSelect")
+    local bs = ls and ls:FindFirstChild("Buttons")
+    local b = bs and bs:FindFirstChild("Select")
+    if b and b:IsA("GuiButton") and guiVisible(b) then return b end
+end
+
 local function findSelectIn(root)
+    local direct = directSelect(root)
+    if direct then return direct end
     for _, d in ipairs(root:GetDescendants()) do
         if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and cleanLabel(d.Text) == "select" and guiVisible(d) then
             local cur = d
@@ -672,6 +681,77 @@ local function findSelectIn(root)
 end
 
 local popupOpen -- กำหนดค่าทีหลัง (เช็คว่าหน้าต่างโหมดเปิดแล้วหรือยัง)
+
+-- รวบรวมตัวที่น่าจะเป็นปุ่ม Select: ปุ่มที่ทับกลางป้าย (ตามตำแหน่งบนจอ), ปุ่มแม่ของป้าย, และตัวป้ายเอง
+local function selectCandidates(root)
+    local label = directSelect(root)
+    if not label then
+        for _, d in ipairs(root:GetDescendants()) do
+            if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and cleanLabel(d.Text) == "select" and guiVisible(d) then
+                label = d
+                break
+            end
+        end
+    end
+    if not label then return nil end
+    local list, seen = {}, {}
+    local function add(o)
+        if o and not seen[o] then seen[o] = true; table.insert(list, o) end
+    end
+    local c = label.AbsolutePosition + label.AbsoluteSize / 2
+    local best, bestArea
+    for _, d in ipairs(root:GetDescendants()) do
+        if d:IsA("GuiButton") and guiVisible(d) then
+            local pos, sz = d.AbsolutePosition, d.AbsoluteSize
+            if c.X >= pos.X and c.X <= pos.X + sz.X and c.Y >= pos.Y and c.Y <= pos.Y + sz.Y then
+                local area = sz.X * sz.Y
+                if not bestArea or area < bestArea then best, bestArea = d, area end
+            end
+        end
+    end
+    if label:IsA("GuiButton") then add(label) end
+    add(best)
+    local cur = label
+    while cur and cur ~= root do
+        if cur:IsA("GuiButton") then add(cur) end
+        cur = cur.Parent
+    end
+    add(label)
+    return list, label
+end
+
+-- กด Select หลายวิธี ลองทีละวิธีจนกว่าจะมีผล (หน้าต่างโหมดเด้ง หรือปุ่ม/หน้าต่างหายไป)
+local function pressSelect(root)
+    local list, label = selectCandidates(root)
+    if not list then return false end
+    local function done()
+        return (popupOpen and popupOpen()) or not root.Enabled or not label.Parent or not guiVisible(label)
+    end
+    local methods = {
+        function(t) clickButton(t) end,
+        function(t)
+            local vim = game:GetService("VirtualInputManager")
+            pcall(function() t.Selectable = true end)
+            GuiService.SelectedObject = t
+            task.wait(0.15)
+            vim:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
+            task.wait(0.05)
+            vim:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
+            task.wait(0.1)
+            GuiService.SelectedObject = nil
+        end,
+        function(t) realClick(t) end,
+    }
+    for _, target in ipairs(list) do
+        warn("[Zenthra] ลองกด Select ที่:", target:GetFullName(), target.ClassName)
+        for _, method in ipairs(methods) do
+            pcall(method, target)
+            task.wait(0.9)
+            if done() then return true end
+        end
+    end
+    return false
+end
 
 local levelButtons = {}
 local function refreshLevelButtons()
@@ -709,15 +789,12 @@ selectLevelAndConfirm = function()
         notify("เลือก " .. level .. " แล้ว แต่ไม่เจอปุ่ม Select")
         return false
     end
-    clickButton(selectBtn)
-    task.wait(1)
-    -- ถ้าหน้าต่างเลือกโหมดยังไม่เด้ง ให้ลองคลิกเมาส์จำลองที่ปุ่ม Select
-    if popupOpen and not popupOpen() then
-        realClick(selectBtn)
-        task.wait(1)
+    if pressSelect(gui) then
+        notify("เลือก " .. level .. " แล้วกด Select")
+        return true
     end
-    notify("เลือก " .. level .. " แล้วกด Select")
-    return true
+    notify("กดปุ่ม Select ไม่ติด (ดูรายชื่อที่ลองกดใน F9)")
+    return false
 end
 
 -- ══════════════ กดปุ่มเริ่มเกม ══════════════
