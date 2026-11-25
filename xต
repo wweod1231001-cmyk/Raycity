@@ -1,3 +1,8 @@
+-- แจ้งทันทีที่ไฟล์เริ่มทำงาน: ถ้าไม่เห็นข้อความนี้ แปลว่าไฟล์ไม่ถูกรันเลย (executor ขึ้น syntax error)
+pcall(function()
+    game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "เริ่มโหลดสคริปต์...", Duration = 3})
+end)
+local __ok, __err = pcall(function()
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -591,3 +596,15 @@ section:AddButton({
         notify("วาปไปที่: " .. fmt(cf.Position))
     end,
 })
+
+end)
+if not __ok then
+    warn("[Zenthra] ERROR: " .. tostring(__err))
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra ERROR", Text = tostring(__err):sub(1, 180), Duration = 15})
+    end)
+else
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "โหลดเสร็จ กด RightShift ซ่อน/แสดง", Duration = 4})
+    end)
+end
