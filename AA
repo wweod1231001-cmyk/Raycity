@@ -727,18 +727,32 @@ local PLAY_MODE = "regular stages"
 -- หน้าต่าง "Join Matchmaking?" เลือก "play here" (เล่นเอง) หรือ "find match" (หาห้อง)
 local MATCH_CHOICE = "play here"
 
--- หาปุ่มที่ข้อความมีคำนั้นอยู่ (รองรับป้ายที่ตัดบรรทัด)
+-- หาปุ่มจากป้ายข้อความที่มีคำนั้นอยู่ (รองรับป้ายที่ตัดบรรทัด) แล้วไต่ขึ้นไปหาปุ่มแม่
 local function findButtonContaining(word)
     for _, g in ipairs(playerGui:GetChildren()) do
         if g.Name ~= "ZenthraUI" then
             for _, d in ipairs(g:GetDescendants()) do
-                if d:IsA("GuiButton") and guiVisible(d) then
-                    for _, t in ipairs(allLabels(d)) do
-                        if cleanLabel(t):find(word, 1, true) then return d end
+                if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and guiVisible(d)
+                    and cleanLabel(d.Text):find(word, 1, true) then
+                    local cur = d
+                    while cur and cur ~= g do
+                        if cur:IsA("GuiButton") then return cur end
+                        cur = cur.Parent
                     end
+                    return d
                 end
             end
         end
+    end
+end
+
+-- กดปุ่ม: ลองสัญญาณก่อน ถ้าปุ่มยังไม่หายไปค่อยคลิกเมาส์จำลอง
+local function press(obj)
+    clickButton(obj)
+    task.wait(0.8)
+    if obj.Parent and guiVisible(obj) then
+        realClick(obj)
+        task.wait(0.5)
     end
 end
 
@@ -776,52 +790,44 @@ local function findStartButton()
 end
 
 startGame = function()
-    -- 1) หน้าต่าง "Where do you want to Play?" → เลือกโหมด
-    local modeBtn = waitFor(function() return findButtonContaining(PLAY_MODE) end, 4)
-    if modeBtn then
-        clickButton(modeBtn)
-        notify("เลือกโหมด " .. PLAY_MODE)
-        task.wait(1)
-        -- 2) หน้าต่าง "Join Matchmaking?" → เลือก Play Here
-        local matchBtn = waitFor(function() return findButtonContaining(MATCH_CHOICE) end, 3)
+    -- ตรวจหน้าต่างที่เด้งขึ้นมาทีละอัน (ด่าน Infinite ไม่มีหน้าต่างเลือกโหมด ข้ามไปได้)
+    local deadline = os.clock() + 8
+    local didSomething = false
+    while os.clock() < deadline do
+        local matchBtn = findButtonContaining(MATCH_CHOICE)
         if matchBtn then
-            clickButton(matchBtn)
+            press(matchBtn)
             notify("เลือก " .. MATCH_CHOICE)
-            task.wait(1)
+            return true
         end
-        -- 3) กด Select อีกครั้งถ้ายังเห็นปุ่มอยู่
-        local sel = waitFor(findSelectVisible, 2)
-        if sel then
-            clickButton(sel)
-            notify("กด Select แล้ว")
-            task.wait(1)
+        local modeBtn = findButtonContaining(PLAY_MODE)
+        if modeBtn then
+            press(modeBtn)
+            notify("เลือกโหมด " .. PLAY_MODE)
+            didSomething = true
+            deadline = os.clock() + 5 -- รอดูหน้าต่าง Matchmaking ที่จะเด้งต่อ
         end
+        task.wait(0.3)
     end
-    -- 3) ถ้ามีปุ่มเริ่มเกมโผล่ต่อ ก็กดให้
-    local btn = waitFor(findStartButton, 3)
-    if not btn and modeBtn then
-        return true -- เลือกโหมด + Select แล้ว ไม่มีปุ่มเริ่มเพิ่ม
-    end
-    if not btn then
-        -- ปริ้นปุ่มที่เห็นอยู่ทั้งหมดลง console (F9) เพื่อดูว่าปุ่มเริ่มชื่ออะไร
-        for _, g in ipairs(playerGui:GetChildren()) do
-            if g.Name ~= "ZenthraUI" then
-                for _, d in ipairs(g:GetDescendants()) do
-                    if d:IsA("GuiButton") and guiVisible(d) then
-                        warn("[Zenthra] ปุ่ม:", d:GetFullName(), "|", table.concat(allLabels(d), " / "))
-                    end
-                end
-            end
-        end
-        notify("ไม่เจอปุ่มเริ่มเกม (ดูรายชื่อปุ่มใน F9 แล้วเพิ่มใน START_WORDS)")
-        return false
-    end
-    task.wait(0.4)
-    if clickButton(btn) > 0 then
+    if didSomething then return true end
+
+    -- ไม่มีหน้าต่างให้เลือกเลย ลองหาปุ่มเริ่มเกมทั่วไป
+    local btn = findStartButton()
+    if btn then
+        press(btn)
         notify("กดเริ่มเกมแล้ว")
         return true
     end
-    notify("กดปุ่มเริ่มไม่ได้: executor อาจไม่รองรับ getconnections/firesignal")
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" then
+            for _, d in ipairs(g:GetDescendants()) do
+                if d:IsA("GuiButton") and guiVisible(d) then
+                    warn("[Zenthra] ปุ่ม:", d:GetFullName(), "|", table.concat(allLabels(d), " / "))
+                end
+            end
+        end
+    end
+    notify("ไม่เจอหน้าต่างเลือกโหมด/Matchmaking (ดูรายชื่อปุ่มใน F9)")
     return false
 end
 
