@@ -614,7 +614,8 @@ local startGame
 
 -- ══════════════ เลือกด่าน Infinite / Act 1-6 + ล็อคตามจำนวนด่านที่ผ่าน ══════════════
 local LEVELS = {"Infinite", "Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6"}
-local selectedLevel = 1
+local selectedLevel = 2          -- เริ่มที่ Act 1
+local autoPick = true            -- เลือกด่านอัตโนมัติ (Act 1 → 6 แล้ว Infinite)
 
 local HttpSvc = game:GetService("HttpService")
 local CLEARED_FILE = "Zenthra_cleared.json"
@@ -654,6 +655,13 @@ local function isUnlocked(i)
     if i <= 2 then return true end
     return clearedCount >= i - 2      -- Act k ต้องผ่านอย่างน้อย k-1 ด่าน
 end
+
+-- ผ่าน 0 ด่าน -> Act 1 (index 2), ผ่าน 1 -> Act 2 ... ผ่านครบ 6 -> Infinite (index 1)
+local function autoLevel()
+    if clearedCount >= 6 then return 1 end
+    return clearedCount + 2
+end
+if autoPick then selectedLevel = autoLevel() end
 
 local levelSection = farmTab:AddSection({
     Title = "เลือกด่าน",
@@ -775,7 +783,7 @@ end
 -- ══════════════ ระบบตั้งค่า (จำค่าเปิด/ปิดข้ามรอบ) ══════════════
 local HttpService = game:GetService("HttpService")
 local SETTINGS_FILE = "Zenthra_settings.json"
-local settings = {Lobby = false, Place = false, Skip = false, Start = false}
+local settings = {Lobby = false, Place = false, Skip = false, Start = false, Auto = true}
 
 pcall(function()
     if isfile and readfile and isfile(SETTINGS_FILE) then
@@ -785,6 +793,10 @@ pcall(function()
         end
     end
 end)
+
+autoPick = settings.Auto
+if autoPick then selectedLevel = autoLevel() end
+refreshLevelButtons()
 
 local function saveSettings()
     pcall(function()
@@ -1209,6 +1221,7 @@ local function runLobbyFlow()
 
             -- อ่านจำนวนด่านที่ผ่านล่าสุดก่อนเช็กล็อค
             pcall(readClearedFromGui)
+            if autoPick then selectedLevel = autoLevel() end
             pcall(refreshLevelButtons)
 
             if selectLevelAndConfirm() then
@@ -1239,6 +1252,16 @@ autoSection:AddToggle({
     Callback = function(v)
         settings.Lobby = v; saveSettings()
         if v then runLobbyFlow() end
+    end,
+})
+
+autoSection:AddToggle({
+    Name = "เลือกด่านอัตโนมัติ (Act 1→6 แล้ว Infinite)",
+    Default = settings.Auto,
+    Callback = function(v)
+        autoPick = v
+        settings.Auto = v; saveSettings()
+        if v then selectedLevel = autoLevel(); refreshLevelButtons() end
     end,
 })
 
@@ -1311,6 +1334,7 @@ task.defer(function()
     while alive() do
         task.wait(1.5)
         pcall(readClearedFromGui)       -- อัปเดตจำนวนด่านที่ผ่านจากหน้าเลือกด่าน
+        if autoPick then selectedLevel = autoLevel() end
         pcall(refreshLevelButtons)      -- อัปเดตปุ่มล็อค/ปลดล็อค
         local visible = findVoteUI() ~= nil
         if visible and not lastVisible then
