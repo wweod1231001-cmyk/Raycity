@@ -7,6 +7,12 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 
+-- ตัวฆ่าสคริปต์รอบเก่า: รันซ้ำโดยไม่ออกเกม ลูปของรอบเก่าจะหยุดเอง (ไม่ค้างวางยูนิตต่อ)
+local env = (getgenv and getgenv()) or _G
+env.ZenthraRunId = (env.ZenthraRunId or 0) + 1
+local RUN_ID = env.ZenthraRunId
+local function alive() return env.ZenthraRunId == RUN_ID end
+
 if not game:IsLoaded() then game.Loaded:Wait() end
 local player = Players.LocalPlayer
 while not player do
@@ -936,6 +942,9 @@ local function tryPlace(item)
         return false, "รอเงิน " .. tostring(before) .. "/" .. tostring(need), true
     end
 
+    -- ปิดสวิตช์ระหว่างคิดอยู่ ห้ามยิงวางเพิ่ม
+    if not placing or not alive() then return false, "ปิดแล้ว", true end
+
     local near0 = modelsNear(tx, tz)
     local nm0 = noMoneyCount()
     local ok, res = pcall(function()
@@ -985,7 +994,7 @@ local function runPlacing(gen)
     local total = #queue
     local done = 0
 
-    while placing and gen == placeGen and #queue > 0 do
+    while placing and alive() and gen == placeGen and #queue > 0 do
         -- เลือกตัวที่ "ถูกที่สุด" ในบรรดาตัวที่เงินพอ (ราคาเท่ากันใช้ลำดับในตาราง)
         -- ตัวที่ยังไม่รู้ราคาจะถูกจัดไว้ท้ายสุด
         local money = getMoney()
@@ -1065,7 +1074,7 @@ local function startSkipping()
     skipping = true
     task.spawn(function()
         -- ข้ามเวฟเรื่อย ๆ จนกว่าจะปิดสวิตช์ หรือเกมจบ (สคริปต์ถูกปิดตอนย้ายฉาก)
-        while skipping do
+        while skipping and alive() do
             pcall(function() C2S.vote_wave_skip:InvokeServer() end)
             task.wait(SKIP_INTERVAL)
         end
@@ -1106,7 +1115,7 @@ local function startVoting()
     task.spawn(function()
         -- ส่ง vote_start + กดปุ่ม Yes ซ้ำ ๆ จนกว่ากล่อง Vote start จะหายไป (สูงสุดประมาณ 90 วินาที)
         for attempt = 1, 45 do
-            if not settings.Start then break end
+            if not settings.Start or not alive() then break end
             local ok, res = pcall(function() return C2S.vote_start:InvokeServer() end)
             warn("[Zenthra] vote_start ครั้งที่", attempt, "| ok =", tostring(ok), "| res =", tostring(res))
             local label, yesBtn = findVoteUI()
@@ -1241,7 +1250,7 @@ task.defer(function()
     -- เฝ้าดูรอบใหม่: ทุกครั้งที่กล่อง "Vote start" โผล่ขึ้นมาใหม่ (เช่นหลังกดยอมแพ้แล้วเริ่มรอบใหม่)
     -- ให้เริ่มสวิตช์ที่เปิดไว้ใหม่เองทั้งหมด ไม่ต้องปิดเปิด
     local lastVisible = findVoteUI() ~= nil
-    while true do
+    while alive() do
         task.wait(1.5)
         local visible = findVoteUI() ~= nil
         if visible and not lastVisible then
