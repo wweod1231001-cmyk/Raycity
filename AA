@@ -766,6 +766,7 @@ local PLACEMENTS = {
 }
 
 local placing = false
+local placeGen = 0
 local skipping = false
 local voting = false
 
@@ -838,14 +839,14 @@ local function tryPlace(item)
     return true
 end
 
-local function runPlacing()
+local function runPlacing(gen)
     -- คิวรอวาง: วางทีละตัวตามลำดับ ตัวไหนยังไม่ผ่านจะย้ายไปท้ายคิวแล้วกลับมาลองใหม่ ไม่ทิ้งตัวใด
     local queue = {}
     for i, item in ipairs(PLACEMENTS) do queue[i] = {item = item, n = i, tries = 0} end
     local total = #queue
     local done = 0
 
-    while placing and #queue > 0 do
+    while placing and gen == placeGen and #queue > 0 do
         local entry = table.remove(queue, 1)
         local ok, why = tryPlace(entry.item)
         if ok then
@@ -864,14 +865,18 @@ local function runPlacing()
             task.wait(RETRY_DELAY)
         end
     end
-    if placing then notify("วางยูนิตครบ " .. done .. "/" .. total) end
-    placing = false
+    if gen == placeGen then
+        if placing then notify("วางยูนิตครบ " .. done .. "/" .. total) end
+        placing = false
+    end
 end
 
 local function startPlacing()
-    if placing then return end
+    -- เริ่มรอบวางใหม่เสมอ (ตัดรอบเก่าที่ค้างอยู่ทิ้ง)
+    placeGen += 1
+    local gen = placeGen
     placing = true
-    task.spawn(runPlacing)
+    task.spawn(runPlacing, gen)
 end
 
 local function startSkipping()
@@ -1050,6 +1055,23 @@ task.defer(function()
         startInGameFeatures()
     elseif settings.Lobby then
         runLobbyFlow()
+    end
+
+    -- เฝ้าดูรอบใหม่: ทุกครั้งที่กล่อง "Vote start" โผล่ขึ้นมาใหม่ (เช่นหลังกดยอมแพ้แล้วเริ่มรอบใหม่)
+    -- ให้เริ่มสวิตช์ที่เปิดไว้ใหม่เองทั้งหมด ไม่ต้องปิดเปิด
+    local lastVisible = findVoteUI() ~= nil
+    while true do
+        task.wait(1.5)
+        local visible = findVoteUI() ~= nil
+        if visible and not lastVisible then
+            warn("[Zenthra] ตรวจพบรอบใหม่ เริ่มสวิตช์ที่เปิดไว้ใหม่")
+            notify("รอบใหม่ เริ่มระบบออโต้อีกครั้ง")
+            voting = false
+            if settings.Start then startVoting() end
+            if settings.Place then startPlacing() end
+            if settings.Skip and not skipping then startSkipping() end
+        end
+        lastVisible = visible
     end
 end)
 
