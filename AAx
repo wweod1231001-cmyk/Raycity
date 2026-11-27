@@ -1,0 +1,2430 @@
+pcall(function()
+    game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "เริ่มโหลดสคริปต์...", Duration = 3})
+end)
+local __ok, __err = pcall(function()
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local rbxSettings = settings   -- เก็บ settings() ของ Roblox ไว้ (ด้านล่างมีตัวแปร settings ของสคริปต์บังอยู่)
+-- ตัวฆ่าสคริปต์รอบเก่า
+local env = (getgenv and getgenv()) or _G
+env.ZenthraRunId = (env.ZenthraRunId or 0) + 1
+local RUN_ID = env.ZenthraRunId
+local function alive() return env.ZenthraRunId == RUN_ID end
+-- ตัด connection ของรอบเก่าทิ้ง (กัน handler สะสมจนค้าง)
+if env.ZenthraConns then
+    for _, c in ipairs(env.ZenthraConns) do pcall(function() c:Disconnect() end) end
+end
+env.ZenthraConns = {}
+local function bind(signal, fn)
+    local c = signal:Connect(fn)
+    table.insert(env.ZenthraConns, c)
+    return c
+end
+-- เปิด log ได้ที่นี่ (ปิดไว้ลดภาระ console ตอนรันนาน)
+local DEBUG = false
+local function log(...) if DEBUG then warn(...) end end
+-- yield ทุก 400 instance ตอนสแกน GUI กันเฟรมค้าง
+local scanN = 0
+local function ytick()
+    scanN += 1
+    if scanN % 400 == 0 then task.wait() end
+end
+if not game:IsLoaded() then game.Loaded:Wait() end
+local player = Players.LocalPlayer
+while not player do
+    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    player = Players.LocalPlayer
+end
+local playerGui = player:WaitForChild("PlayerGui")
+if playerGui:FindFirstChild("ZenthraUI") then playerGui.ZenthraUI:Destroy() end
+if Lighting:FindFirstChild("ZenthraUIBlur") then Lighting.ZenthraUIBlur:Destroy() end
+local COLORS = {
+    black = Color3.fromRGB(0, 0, 0),
+    card = Color3.fromRGB(4, 4, 5),
+    selected = Color3.fromRGB(37, 37, 39),
+    control = Color3.fromRGB(27, 26, 32),
+    controlHover = Color3.fromRGB(34, 33, 40),
+    border = Color3.fromRGB(79, 78, 83),
+    divider = Color3.fromRGB(62, 61, 65),
+    white = Color3.fromRGB(235, 234, 241),
+    text = Color3.fromRGB(211, 209, 218),
+    dim = Color3.fromRGB(139, 136, 147),
+    muted = Color3.fromRGB(87, 85, 94),
+    switchOff = Color3.fromRGB(43, 42, 51),
+    switchKnob = Color3.fromRGB(117, 115, 128),
+}
+local EASE = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local FAST = TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local DROP = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local PAGE = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local MINIMIZE = TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local function create(className, properties, parent)
+    local object = Instance.new(className)
+    for key, value in pairs(properties or {}) do object[key] = value end
+    object.Parent = parent
+    return object
+end
+local function round(object, pixels)
+    return create("UICorner", {CornerRadius = UDim.new(0, pixels)}, object)
+end
+local function outline(object, color, thickness, transparency)
+    return create("UIStroke", {
+        Color = color or COLORS.border,
+        Thickness = thickness or 1,
+        Transparency = transparency or 0,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, object)
+end
+local function padding(object, left, right, top, bottom)
+    return create("UIPadding", {
+        PaddingLeft = UDim.new(0, left or 0), PaddingRight = UDim.new(0, right or 0),
+        PaddingTop = UDim.new(0, top or 0), PaddingBottom = UDim.new(0, bottom or 0),
+    }, object)
+end
+local function text(parent, value, size, color, bold)
+    return create("TextLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium,
+        Text = value or "", TextSize = size or 15,
+        TextColor3 = color or COLORS.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    }, parent)
+end
+local function tween(object, info, properties)
+    local animation = TweenService:Create(object, info or EASE, properties)
+    animation:Play()
+    return animation
+end
+local function addHover(button, normal, hover)
+    button.MouseEnter:Connect(function() tween(button, FAST, {BackgroundColor3 = hover}) end)
+    button.MouseLeave:Connect(function() tween(button, FAST, {BackgroundColor3 = normal}) end)
+end
+local function makeLogo(parent, position)
+    local logo = create("Frame", {Position = position, Size = UDim2.fromOffset(34, 34), BackgroundTransparency = 1}, parent)
+    local function line(x, y, w, h)
+        create("Frame", {Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = COLORS.white, BorderSizePixel = 0}, logo)
+    end
+    line(0,0,10,2); line(0,0,2,10); line(24,0,10,2); line(32,0,2,10)
+    line(0,32,10,2); line(0,24,2,10); line(24,32,10,2); line(32,24,2,10)
+    return logo
+end
+local function makeSearch(parent, position)
+    local holder = create("Frame", {Position = position, Size = UDim2.fromOffset(34,34), BackgroundTransparency = 1}, parent)
+    local ring = create("Frame", {Position = UDim2.fromOffset(3,2), Size = UDim2.fromOffset(18,18), BackgroundTransparency = 1}, holder)
+    round(ring, 20); outline(ring, Color3.fromRGB(205,204,211), 3, 0)
+    local handle = create("Frame", {Position = UDim2.fromOffset(19,19), Size = UDim2.fromOffset(12,3), Rotation = 45, BackgroundColor3 = Color3.fromRGB(205,204,211), BorderSizePixel = 0}, holder)
+    round(handle, 2)
+    return holder
+end
+local function makeLock(parent)
+    local lock = create("Frame", {AnchorPoint = Vector2.new(1,0), Position = UDim2.new(1,-22,0,20), Size = UDim2.fromOffset(27,29), BackgroundTransparency = 1}, parent)
+    local shackle = create("Frame", {Position = UDim2.fromOffset(7,1), Size = UDim2.fromOffset(14,15), BackgroundTransparency = 1}, lock)
+    round(shackle, 8); outline(shackle, Color3.fromRGB(145,144,154), 2.5, 0)
+    local body = create("Frame", {Position = UDim2.fromOffset(4,11), Size = UDim2.fromOffset(20,15), BackgroundColor3 = COLORS.card, BorderSizePixel = 0}, lock)
+    round(body,4); outline(body, Color3.fromRGB(145,144,154), 2, 0)
+    round(create("Frame", {Position = UDim2.fromOffset(12,16), Size = UDim2.fromOffset(4,7), BackgroundColor3 = Color3.fromRGB(145,144,154), BorderSizePixel = 0}, lock), 2)
+    return lock
+end
+local function makeSlidersIcon(parent)
+    local icon = create("Frame", {Size = UDim2.fromOffset(24,28), BackgroundTransparency = 1}, parent)
+    for index, x in ipairs({3,11,19}) do
+        create("Frame", {Position = UDim2.fromOffset(x,3), Size = UDim2.fromOffset(2,21), BackgroundColor3 = Color3.fromRGB(128,126,137), BorderSizePixel = 0}, icon)
+        local y = ({7,15,10})[index]
+        round(create("Frame", {Position = UDim2.fromOffset(x-2,y), Size = UDim2.fromOffset(6,5), BackgroundColor3 = Color3.fromRGB(128,126,137), BorderSizePixel = 0}, icon), 2)
+    end
+    return icon
+end
+local function makeSwitch(parent, initial, callback)
+    local button = create("TextButton", {
+        Size = UDim2.fromOffset(51,28), BackgroundColor3 = initial and Color3.fromRGB(215,214,222) or COLORS.switchOff,
+        BorderSizePixel = 0, Text = "", AutoButtonColor = false,
+    }, parent)
+    round(button, 20)
+    local knob = create("Frame", {
+        Position = initial and UDim2.fromOffset(27,3) or UDim2.fromOffset(4,3),
+        Size = UDim2.fromOffset(22,22), BorderSizePixel = 0,
+        BackgroundColor3 = initial and Color3.fromRGB(35,34,40) or COLORS.switchKnob,
+    }, button)
+    round(knob, 20)
+    local value = initial == true
+    local busy = false
+    local function set(nextValue, silent)
+        value = nextValue == true
+        tween(button, EASE, {BackgroundColor3 = value and Color3.fromRGB(215,214,222) or COLORS.switchOff})
+        tween(knob, TweenInfo.new(.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            Position = value and UDim2.fromOffset(27,3) or UDim2.fromOffset(4,3),
+            BackgroundColor3 = value and Color3.fromRGB(35,34,40) or COLORS.switchKnob,
+        })
+        if not silent and callback then task.spawn(callback, value) end
+    end
+    button.MouseButton1Click:Connect(function()
+        if busy then return end
+        busy = true; set(not value); task.delay(.1, function() busy = false end)
+    end)
+    return {Instance = button, Set = set, Get = function() return value end}
+end
+local Zenthra = {}
+Zenthra.__index = Zenthra
+function Zenthra:CreateWindow(options)
+    options = options or {}
+    local screen = create("ScreenGui", {
+        Name = "ZenthraUI", IgnoreGuiInset = true, ResetOnSpawn = false,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100,
+    }, playerGui)
+    local blur = create("BlurEffect", {Name = "ZenthraUIBlur", Size = options.Blur or 0}, Lighting)
+    local scaleRoot = create("Frame", {
+        AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5),
+        Size = UDim2.fromOffset(1080,680), BackgroundTransparency = 1,
+    }, screen)
+    local scaler = create("UIScale", {Scale = 1}, scaleRoot)
+    local scaleRefreshers = {}
+    local function rescale()
+        local camera = workspace.CurrentCamera
+        if camera then
+            local viewport = camera.ViewportSize
+            scaler.Scale = math.clamp(math.min(viewport.X/1080, viewport.Y/680) * .70, .30, .90)
+            task.defer(function()
+                for _, refresh in ipairs(scaleRefreshers) do refresh() end
+            end)
+        end
+    end
+    rescale()
+    if workspace.CurrentCamera then bind(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), rescale) end
+    local shadow = create("Frame", {
+        AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5),
+        Size = UDim2.fromOffset(1100,700), BackgroundColor3 = Color3.new(0,0,0),
+        BackgroundTransparency = .48, BorderSizePixel = 0, ZIndex = 0,
+    }, scaleRoot)
+    round(shadow, 25)
+    local shell = create("Frame", {
+        AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5), Size = UDim2.fromOffset(1080,680),
+        BackgroundColor3 = COLORS.black, BorderSizePixel = 0, ClipsDescendants = false, ZIndex = 1,
+    }, scaleRoot)
+    round(shell, 18)
+    local outerBorder = create("Frame", {
+        AnchorPoint = Vector2.new(.5,.5), Position = shell.Position,
+        Size = shell.Size, BackgroundTransparency = 1, BorderSizePixel = 0,
+        Active = false, ZIndex = 100,
+    }, scaleRoot)
+    round(outerBorder, 18)
+    local outerStroke = outline(outerBorder, Color3.fromRGB(158,158,164), 2.5, 0)
+    create("UIGradient", {
+        Rotation = 90,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(205,205,209)),
+            ColorSequenceKeypoint.new(.18, Color3.fromRGB(125,125,130)),
+            ColorSequenceKeypoint.new(.62, Color3.fromRGB(72,72,76)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(118,118,122)),
+        }),
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(.22, .20),
+            NumberSequenceKeypoint.new(.72, .42),
+            NumberSequenceKeypoint.new(1, .14),
+        }),
+    }, outerStroke)
+    local header = create("TextButton", {
+        Size = UDim2.new(1,0,0,94), BackgroundColor3 = Color3.fromRGB(74,74,76), BorderSizePixel = 0,
+        Text = "", AutoButtonColor = false, ZIndex = 5,
+    }, shell)
+    round(header, 18)
+    create("UIGradient", {Rotation = 90, Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(111,111,113)),
+        ColorSequenceKeypoint.new(.28, Color3.fromRGB(65,65,67)),
+        ColorSequenceKeypoint.new(.72, Color3.fromRGB(25,25,27)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(4,4,5)),
+    })}, header)
+    local sheen = create("Frame", {
+        Size = UDim2.new(1,0,0,52), BackgroundColor3 = Color3.fromRGB(255,255,255),
+        BackgroundTransparency = 0, BorderSizePixel = 0, Active = false,
+    }, header)
+    round(sheen, 18)
+    create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, .78),
+            NumberSequenceKeypoint.new(.34, .91),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    }, sheen)
+    makeLogo(header, UDim2.fromOffset(25,22))
+    local title = text(header, options.Title or "Zenthra UI", 21, Color3.fromRGB(248,248,248), true)
+    title.Position = UDim2.fromOffset(70,9); title.Size = UDim2.fromOffset(210,54)
+    local search = makeSearch(header, UDim2.new(1,-55,0,22))
+    local body = create("Frame", {
+        Position = UDim2.fromOffset(0,76), Size = UDim2.new(1,0,1,-76),
+        BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 6,
+    }, shell)
+    local sidebar = create("Frame", {Size = UDim2.fromOffset(270,604), BackgroundTransparency = 1}, body)
+    create("Frame", {Position = UDim2.new(1,-1,0,36), Size = UDim2.new(0,1,1,-72), BackgroundColor3 = Color3.fromRGB(46,46,49), BorderSizePixel = 0}, sidebar)
+    local tabHolder = create("Frame", {Position = UDim2.fromOffset(28,25), Size = UDim2.fromOffset(212,420), BackgroundTransparency = 1}, sidebar)
+    create("UIListLayout", {Padding = UDim.new(0,7), SortOrder = Enum.SortOrder.LayoutOrder}, tabHolder)
+    local pageArea = create("Frame", {Position = UDim2.fromOffset(270,0), Size = UDim2.new(1,-270,1,0), BackgroundTransparency = 1, ClipsDescendants = true}, body)
+    local window = {
+        Screen = screen, Shell = shell, Header = header, Body = body, Sidebar = sidebar,
+        PageArea = pageArea, Tabs = {}, ActiveTab = nil, Minimized = false,
+    }
+    local dragging, dragStart, shellStart, moved = false, nil, nil, false
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; moved = false; dragStart = input.Position; shellStart = shell.Position
+        end
+    end)
+    bind(UserInputService.InputChanged, function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 5 then moved = true end
+            shell.Position = shellStart + UDim2.fromOffset(delta.X/scaler.Scale, delta.Y/scaler.Scale)
+            shadow.Position = shell.Position
+            outerBorder.Position = shell.Position
+        end
+    end)
+    bind(UserInputService.InputEnded, function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            dragging = false
+            if not moved then window:SetMinimized(not window.Minimized) end
+        end
+    end)
+    function window:SetMinimized(state)
+        if self._minimizing or self.Minimized == state then return end
+        self._minimizing = true; self.Minimized = state
+        if state then
+            search.Visible = false
+            body.Visible = false
+            task.delay(.13, function()
+                if self.Minimized then body.Visible = false end
+                tween(shell, MINIMIZE, {Size = UDim2.fromOffset(184,78)})
+                tween(header, MINIMIZE, {Size = UDim2.new(1,0,0,78)})
+                tween(outerBorder, MINIMIZE, {Size = UDim2.fromOffset(184,78)})
+                tween(shadow, MINIMIZE, {Size = UDim2.fromOffset(204,98)})
+            end)
+        else
+            body.Visible = true
+            local resize = tween(shell, MINIMIZE, {Size = UDim2.fromOffset(1080,680)})
+            tween(header, MINIMIZE, {Size = UDim2.new(1,0,0,94)})
+            tween(outerBorder, MINIMIZE, {Size = UDim2.fromOffset(1080,680)})
+            tween(shadow, MINIMIZE, {Size = UDim2.fromOffset(1100,700)})
+            resize.Completed:Connect(function()
+                if not self.Minimized then
+                    search.Visible = true
+                    body.Visible = true
+                end
+            end)
+        end
+        task.delay(.42, function() self._minimizing = false end)
+    end
+    function window:AddTab(name, icon)
+        local tabButton = create("TextButton", {
+            Size = UDim2.fromOffset(212,57), BackgroundColor3 = COLORS.selected, BackgroundTransparency = 1,
+            BorderSizePixel = 0, Text = "", AutoButtonColor = false,
+        }, tabHolder)
+        round(tabButton,8)
+        local rail = create("Frame", {Position = UDim2.fromOffset(0,17), Size = UDim2.fromOffset(3,25), BackgroundColor3 = COLORS.white, BorderSizePixel = 0, Visible = false}, tabButton)
+        round(rail,3)
+        local glyphs = {grid="⌘", eye="◉", image="▧", sliders="", gear="✿", ["map-pin"]="⚑"}
+        local glyph = text(tabButton, glyphs[icon] or icon or "•", icon == "grid" and 24 or 21, COLORS.muted, true)
+        glyph.Position = UDim2.fromOffset(17,8); glyph.Size = UDim2.fromOffset(33,41); glyph.TextXAlignment = Enum.TextXAlignment.Center
+        local iconParts = {}
+        if icon == "sliders" then
+            local vectorIcon = create("Frame", {
+                Position = UDim2.fromOffset(22,16), Size = UDim2.fromOffset(24,26),
+                BackgroundTransparency = 1,
+            }, tabButton)
+            local knobX = {6,15,10}
+            for index, y in ipairs({5,13,21}) do
+                local line = create("Frame", {
+                    Position = UDim2.fromOffset(1,y), Size = UDim2.fromOffset(22,2),
+                    BackgroundColor3 = COLORS.muted, BorderSizePixel = 0,
+                }, vectorIcon)
+                round(line,2); table.insert(iconParts,line)
+                local knob = create("Frame", {
+                    Position = UDim2.fromOffset(knobX[index],y-2), Size = UDim2.fromOffset(5,6),
+                    BackgroundColor3 = COLORS.muted, BorderSizePixel = 0,
+                }, vectorIcon)
+                round(knob,2); table.insert(iconParts,knob)
+            end
+        end
+        local caption = text(tabButton, name, 16, COLORS.dim, true)
+        caption.Position = UDim2.fromOffset(58,8); caption.Size = UDim2.fromOffset(140,41)
+        local page = create("Frame", {
+            Position = UDim2.fromOffset(24,25), Size = UDim2.new(1,-47,1,-25),
+            BackgroundTransparency = 1, ClipsDescendants = true, Visible = false,
+        }, pageArea)
+        local columns = create("Frame", {Size = UDim2.new(1,-10,1,0), BackgroundTransparency = 1}, page)
+        local left = create("ScrollingFrame", {
+            Size = UDim2.new(.5,-11,1,0), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 6, ScrollBarImageColor3 = Color3.fromRGB(207,206,214),
+            ScrollBarImageTransparency = 0, AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            CanvasSize = UDim2.fromOffset(0,0), ElasticBehavior = Enum.ElasticBehavior.Always,
+            ScrollingDirection = Enum.ScrollingDirection.Y,
+        }, columns)
+        local right = create("ScrollingFrame", {
+            Position = UDim2.new(.5,11,0,0), Size = UDim2.new(.5,-11,1,0), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 6, ScrollBarImageColor3 = Color3.fromRGB(207,206,214),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.fromOffset(0,0),
+            ElasticBehavior = Enum.ElasticBehavior.Always, ScrollingDirection = Enum.ScrollingDirection.Y,
+        }, columns)
+        for _, column in ipairs({left,right}) do
+            padding(column,3,14,3,27)
+            create("UIListLayout", {Padding = UDim.new(0,14), SortOrder = Enum.SortOrder.LayoutOrder}, column)
+        end
+        local tab = {Name=name, Button=tabButton, Rail=rail, Glyph=glyph, IconParts=iconParts, Caption=caption, Page=page, Left=left, Right=right, Sections=0, Window=window}
+        table.insert(window.Tabs, tab)
+        function window:SelectTab(selected)
+            if self.ActiveTab == selected then return end
+            local previous = self.ActiveTab
+            self.ActiveTab = selected
+            for _, item in ipairs(self.Tabs) do
+                local active = item == selected
+                tween(item.Button, PAGE, {BackgroundTransparency = active and 0 or 1})
+                tween(item.Glyph, PAGE, {TextColor3 = active and COLORS.white or COLORS.muted})
+                for _, iconPart in ipairs(item.IconParts or {}) do
+                    tween(iconPart, PAGE, {BackgroundColor3 = active and COLORS.white or COLORS.muted})
+                end
+                tween(item.Caption, PAGE, {TextColor3 = active and COLORS.white or COLORS.dim})
+                item.Rail.Visible = active
+            end
+            if previous then
+                tween(previous.Page, TweenInfo.new(.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(14,25)})
+                task.delay(.12, function() if self.ActiveTab ~= previous then previous.Page.Visible = false end end)
+            end
+            selected.Page.Visible = true; selected.Page.Position = UDim2.fromOffset(34,25)
+            tween(selected.Page, PAGE, {Position = UDim2.fromOffset(24,25)})
+        end
+        tabButton.MouseButton1Click:Connect(function() window:SelectTab(tab) end)
+        if not window.ActiveTab then window:SelectTab(tab) end
+        function tab:AddSection(config)
+            config = config or {}; self.Sections += 1
+            local target = config.Column == "Right" and self.Right or (config.Column == "Left" and self.Left or (self.Sections%2 == 0 and self.Right or self.Left))
+            local section = create("Frame", {
+                Size = UDim2.new(1,0,0,154), AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundColor3 = COLORS.card, BorderSizePixel = 0, ClipsDescendants = true,
+            }, target)
+            round(section,15); outline(section, COLORS.border, 1.5, .05)
+            local headerPart = create("Frame", {Size = UDim2.new(1,0,0,95), BackgroundTransparency = 1}, section)
+            local sectionTitle = text(headerPart, config.Title or "Section", 16, COLORS.white, true)
+            sectionTitle.Position = UDim2.fromOffset(22,14); sectionTitle.Size = UDim2.new(1,-72,0,28)
+            local description = text(headerPart, config.Description or "Example section", 13, COLORS.dim, false)
+            description.Position = UDim2.fromOffset(22,45); description.Size = UDim2.new(1,-46,0,24)
+            makeLock(headerPart)
+            local master = create("Frame", {Position = UDim2.fromOffset(0,95), Size = UDim2.new(1,0,0,57), BackgroundTransparency = 1}, section)
+            create("Frame", {Size = UDim2.new(1,0,0,1), BackgroundColor3 = COLORS.divider, BorderSizePixel = 0}, master)
+            local masterIcon = makeSlidersIcon(master)
+            masterIcon.Position = UDim2.fromOffset(25,14)
+            local itemsClip = create("Frame", {
+                Position = UDim2.fromOffset(0,152), Size = UDim2.new(1,0,0,0),
+                BackgroundTransparency = 1, ClipsDescendants = true,
+            }, section)
+            local items = create("Frame", {
+                Size = UDim2.new(1,0,0,0), AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+            }, itemsClip)
+            local itemsLayout = create("UIListLayout", {SortOrder = Enum.SortOrder.LayoutOrder}, items)
+            local sectionExpanded = config.Enabled ~= false
+            local sectionTransition = 0
+            local function contentHeight()
+                return math.max(0, itemsLayout.AbsoluteContentSize.Y / math.max(scaler.Scale, 0.01))
+            end
+            local function setSectionExpanded(state, instant)
+                sectionExpanded = state == true
+                sectionTransition += 1
+                local transitionId = sectionTransition
+                itemsClip.Visible = true
+                if sectionExpanded then
+                    local targetHeight = contentHeight()
+                    if instant then
+                        itemsClip.Size = UDim2.new(1,0,0,targetHeight)
+                    else
+                        tween(itemsClip, DROP, {Size = UDim2.new(1,0,0,targetHeight)})
+                    end
+                else
+                    if instant then
+                        itemsClip.Size = UDim2.new(1,0,0,0)
+                        itemsClip.Visible = false
+                    else
+                        tween(itemsClip, DROP, {Size = UDim2.new(1,0,0,0)})
+                        task.delay(DROP.Time, function()
+                            if transitionId == sectionTransition and not sectionExpanded then
+                                itemsClip.Visible = false
+                            end
+                        end)
+                    end
+                end
+            end
+            local masterSwitch = makeSwitch(master, sectionExpanded, function(state)
+                setSectionExpanded(state, false)
+                if config.Callback then task.spawn(config.Callback, state) end
+            end)
+            masterSwitch.Instance.AnchorPoint = Vector2.new(1,.5)
+            masterSwitch.Instance.Position = UDim2.new(1,-20,.5,0)
+            local function refreshSectionHeight()
+                if sectionExpanded then
+                    itemsClip.Size = UDim2.new(1,0,0,contentHeight())
+                end
+            end
+            itemsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(refreshSectionHeight)
+            table.insert(scaleRefreshers, refreshSectionHeight)
+            setSectionExpanded(sectionExpanded, true)
+            local sectionObject = {
+                Instance=section, Items=items, Master=masterSwitch,
+                SetExpanded=function(_,state) masterSwitch.Set(state) end,
+                IsExpanded=function() return sectionExpanded end,
+            }
+            function sectionObject:AddToggle(data)
+                data = data or {}
+                local row = create("Frame", {Size = UDim2.new(1,0,0,47), BackgroundTransparency = 1}, items)
+                local caption = text(row, data.Name or "Toggle", 15, COLORS.text, true)
+                caption.Position = UDim2.fromOffset(27,4); caption.Size = UDim2.new(1,-110,1,-8)
+                local control = makeSwitch(row, data.Default == true, data.Callback)
+                control.Instance.AnchorPoint=Vector2.new(1,.5); control.Instance.Position=UDim2.new(1,-20,.5,0)
+                return control
+            end
+            function sectionObject:AddButton(data)
+                data = data or {}
+                local row = create("Frame", {Size=UDim2.new(1,0,0,54), BackgroundTransparency=1}, items)
+                local button = create("TextButton", {Position=UDim2.fromOffset(22,6), Size=UDim2.new(1,-44,0,41), BackgroundColor3=COLORS.control, BorderSizePixel=0, Text=data.Name or "Example Button", Font=Enum.Font.GothamBold, TextSize=14, TextColor3=COLORS.text, AutoButtonColor=false}, row)
+                round(button,8); outline(button,Color3.fromRGB(58,57,65),1,0); addHover(button,COLORS.control,COLORS.controlHover)
+                button.MouseButton1Down:Connect(function() tween(button,FAST,{Size=UDim2.new(1,-50,0,38),Position=UDim2.fromOffset(25,8)}) end)
+                button.MouseButton1Up:Connect(function() tween(button,FAST,{Size=UDim2.new(1,-44,0,41),Position=UDim2.fromOffset(22,6)}); if data.Callback then task.spawn(data.Callback) end end)
+                return button
+            end
+            function sectionObject:AddInput(data)
+                data = data or {}
+                local row = create("Frame", {Size=UDim2.new(1,0,0,54), BackgroundTransparency=1}, items)
+                local label = text(row, data.Name or "Input", 14, COLORS.text, true)
+                label.Position = UDim2.fromOffset(27,6); label.Size = UDim2.new(1,-150,0,41)
+                local box = create("TextBox", {
+                    AnchorPoint=Vector2.new(1,0), Position=UDim2.new(1,-22,0,6), Size=UDim2.fromOffset(90,41),
+                    BackgroundColor3=COLORS.control, BorderSizePixel=0, Text=tostring(data.Default or ""),
+                    PlaceholderText=data.Placeholder or "", Font=Enum.Font.GothamBold, TextSize=14,
+                    TextColor3=COLORS.text, ClearTextOnFocus=false,
+                }, row)
+                round(box,8); outline(box,Color3.fromRGB(58,57,65),1,0)
+                box.FocusLost:Connect(function()
+                    if data.Callback then task.spawn(data.Callback, box.Text, box) end
+                end)
+                return box
+            end
+            return sectionObject
+        end
+        return tab
+    end
+    bind(UserInputService.InputBegan, function(input,processed)
+        if not processed and input.KeyCode==(options.ToggleKey or Enum.KeyCode.RightShift) then
+            shell.Visible=not shell.Visible
+            shadow.Visible=shell.Visible
+            outerBorder.Visible=shell.Visible
+            blur.Enabled=shell.Visible
+        end
+    end)
+    screen.Destroying:Connect(function() if blur and blur.Parent then blur:Destroy() end end)
+    return window
+end
+-- ══════════════ ส่วนวาปเข้าประตู + เลือกด่าน + เริ่มเกม ══════════════
+local StarterGui = game:GetService("StarterGui")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DOOR_POS = Vector3.new(-43, 195, -491)
+local STEP_STUDS = 4
+local function notify(msg)
+    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = tostring(msg), Duration = 5}) end)
+end
+local window = Zenthra:CreateWindow({
+    Title = "Zenthra UI",
+    Blur = 0,
+    ToggleKey = Enum.KeyCode.RightShift,
+})
+local farmTab = window:AddTab("ฟาม", "grid")
+local section = farmTab:AddSection({
+    Title = "ประตูเลือกด่าน",
+    Description = "เลือกด่านฝั่งขวาก่อน แล้วกดปุ่มนี้ครั้งเดียว",
+    Column = "Left",
+})
+-- โลกที่เลือกได้ (ตัด Walled City ออกแล้ว)
+local WORLDS = {
+    {label = "Planet Greenie", prefix = "namek"},
+}
+local selectedWorld = 1
+local function worldPrefix() return WORLDS[selectedWorld].prefix end
+local function guiVisible(obj)
+    local cur = obj
+    while cur and cur:IsA("GuiObject") do
+        if not cur.Visible then return false end
+        cur = cur.Parent
+    end
+    local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
+    return sg == nil or sg.Enabled
+end
+local function clickButton(btn)
+    local fired = 0
+    for _, sig in ipairs({"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}) do
+        local ok, conns = pcall(function() return getconnections(btn[sig]) end)
+        if ok and conns then
+            for _, c in ipairs(conns) do pcall(function() c:Fire() end); fired += 1 end
+        end
+    end
+    if fired == 0 and firesignal then
+        pcall(function() firesignal(btn.MouseButton1Click); fired += 1 end)
+        pcall(function() firesignal(btn.Activated); fired += 1 end)
+    end
+    return fired
+end
+local function findGreenie()
+    local gui = playerGui:FindFirstChild("LevelSelectGui")
+    local b = gui and gui:FindFirstChild(worldPrefix(), true)
+    if b and b:IsA("GuiButton") then return b end
+end
+local function waitFor(fn, timeout)
+    local t = os.clock()
+    while os.clock() - t < timeout do
+        local v = fn()
+        if v then return v end
+        task.wait(0.2)
+    end
+end
+local function stepForward(char, root)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local target = root.Position + root.CFrame.LookVector * STEP_STUDS
+    hum:MoveTo(target)
+    local done = false
+    local conn = hum.MoveToFinished:Connect(function() done = true end)
+    local t = os.clock()
+    while not done and os.clock() - t < 1.5 do task.wait(0.05) end
+    conn:Disconnect()
+end
+local selectLevelAndConfirm
+local startGame
+-- ══════════════ เลือกด่าน Infinite / Act 1-6 + ล็อคตามจำนวนด่านที่ผ่าน ══════════════
+local LEVELS = {"Infinite", "Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6"}
+local selectedLevel = 2          -- เริ่มที่ Act 1
+local autoPick = true
+local HttpSvc = game:GetService("HttpService")
+local CLEARED_FILE = "Zenthra_cleared.json"
+local clearedByWorld = {namek = 0}
+local clearedCount = 0
+pcall(function()
+    if isfile and readfile and isfile(CLEARED_FILE) then
+        local data = HttpSvc:JSONDecode(readfile(CLEARED_FILE))
+        if type(data.namek) == "number" then clearedByWorld.namek = data.namek
+        elseif type(data.cleared) == "number" then clearedByWorld.namek = data.cleared end
+    end
+end)
+clearedCount = clearedByWorld[worldPrefix()] or 0
+local function readClearedFromGui()
+    local gui = playerGui:FindFirstChild("LevelSelectGui")
+    if not gui then return false end
+    local node = gui
+    for _, n in ipairs({"MapSelect","Main","Wrapper","Container",worldPrefix(),"Main","Main","LevelsCleared","V"}) do
+        node = node and node:FindFirstChild(n)
+    end
+    if not node then
+        local worldBtn = gui:FindFirstChild(worldPrefix(), true)
+        local lc = worldBtn and worldBtn:FindFirstChild("LevelsCleared", true)
+        node = lc and lc:FindFirstChild("V", true)
+    end
+    if node and node:IsA("TextLabel") then
+        local a = tonumber(node.Text:match("(%d+)%s*/%s*%d+"))
+        if a then
+            if a ~= clearedCount then
+                log("[Zenthra] อัปเดตด่านที่ผ่าน:", clearedCount, "→", a)
+                clearedCount = a
+                clearedByWorld[worldPrefix()] = a
+                pcall(function()
+                    if writefile then
+                        writefile(CLEARED_FILE, HttpSvc:JSONEncode({
+                            namek = clearedByWorld.namek, cleared = clearedByWorld.namek,
+                        }))
+                    end
+                end)
+            end
+            return true
+        end
+    end
+    return false
+end
+pcall(readClearedFromGui)
+-- i=1 Infinite, i=2 Act 1 ... i=7 Act 6
+local function isUnlocked(i)
+    if i <= 2 then return true end
+    return clearedCount >= i - 2      -- Act k ต้องผ่านอย่างน้อย k-1 ด่าน
+end
+local getMode = function() return 1 end   -- ถูกแทนหลังโหลด settings
+-- โหมด 2 = ลง Act 5 ซ้ำ (ถ้าปลดล็อกแล้ว) | โหมด 1 = ไต่ Act 1→6 แล้ว Infinite
+local function autoLevel()
+    if getMode() == 2 and isUnlocked(6) then return 6 end
+    if clearedCount >= 6 then return 1 end
+    return clearedCount + 2
+end
+if autoPick then selectedLevel = autoLevel() end
+local function isWorldUnlocked(i) return true end
+local function worldLockedMsg(i) return "โลกนี้ยังล็อก" end
+local onWorldPicked, requestWorld
+local function refreshWorldButtons() end
+local levelSection = farmTab:AddSection({
+    Title = "เลือกด่าน",
+    Description = "✔ = เลือกอยู่, 🔒 = ยังไม่ผ่านด่านก่อนหน้า",
+    Column = "Right",
+})
+local levelButtons = {}
+local function refreshLevelButtons()
+    for i, b in ipairs(levelButtons) do
+        if isUnlocked(i) then
+            local cleared = i >= 2 and (i - 1) <= clearedCount
+            b.Text = (i == selectedLevel and "✔  " or "") .. LEVELS[i] .. (cleared and "  (ผ่านแล้ว)" or "")
+            b.TextColor3 = COLORS.text
+        else
+            b.Text = "🔒  " .. LEVELS[i]
+            b.TextColor3 = COLORS.muted
+        end
+    end
+end
+for i, name in ipairs(LEVELS) do
+    levelButtons[i] = levelSection:AddButton({
+        Name = name,
+        Callback = function()
+            if not isUnlocked(i) then
+                notify("🔒 " .. name .. " ยังล็อค: ต้องผ่าน " .. LEVELS[i - 1] .. " ก่อน")
+                return
+            end
+            selectedLevel = i
+            refreshLevelButtons()
+        end,
+    })
+end
+refreshLevelButtons()
+-- ══════════════ Remote ══════════════
+local C2S = ReplicatedStorage:WaitForChild("endpoints"):WaitForChild("client_to_server")
+local LOBBY = "_lobbytemplategreen5"
+local DIFFICULTY_ACT = "Normal"
+local DIFFICULTY_INF = "Hard"
+-- InvokeServer แบบมี timeout (กันค้างถาวรเมื่อเซิร์ฟเวอร์ไม่ตอบ)
+local function invoke(remote, timeout, ...)
+    local args = table.pack(...)
+    local done, ok, res = false, false, nil
+    task.spawn(function()
+        ok, res = pcall(function()
+            return remote:InvokeServer(table.unpack(args, 1, args.n))
+        end)
+        done = true
+    end)
+    local t = os.clock()
+    while not done and os.clock() - t < (timeout or 8) do task.wait(0.1) end
+    if not done then return false, "timeout" end
+    return ok, res
+end
+local function getLevelId(levelName)
+    local prefix = worldPrefix()
+    if levelName == "Infinite" then return prefix .. "_infinite" end
+    return prefix .. "_level_" .. levelName:match("%d+")
+end
+local function findNearestLobby()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local best, bestDist
+    local n = 0
+    for _, d in ipairs(workspace:GetDescendants()) do
+        n += 1
+        if n % 1500 == 0 then task.wait() end
+        if d.Name:sub(1, 14) == "_lobbytemplate" and (d:IsA("Model") or d:IsA("Folder") or d:IsA("BasePart")) then
+            local pos
+            if d:IsA("Model") then
+                local ok, pivot = pcall(function() return d:GetPivot().Position end)
+                pos = ok and pivot
+            elseif d:IsA("BasePart") then
+                pos = d.Position
+            else
+                local part = d:FindFirstChildWhichIsA("BasePart", true)
+                pos = part and part.Position
+            end
+            if pos then
+                local dist = (pos - root.Position).Magnitude
+                if not bestDist or dist < bestDist then best, bestDist = d.Name, dist end
+            end
+        end
+    end
+    return best
+end
+local currentLobby = LOBBY
+selectLevelAndConfirm = function()
+    if not isUnlocked(selectedLevel) then
+        notify("🔒 ด่านนี้ยังล็อค")
+        return false
+    end
+    local level = LEVELS[selectedLevel]
+    local id = getLevelId(level)
+    local diff = (level == "Infinite") and DIFFICULTY_INF or DIFFICULTY_ACT
+    currentLobby = findNearestLobby() or LOBBY
+    log("[Zenthra] lobby:", currentLobby, "level:", id, "diff:", diff)
+    local ok1, res1 = invoke(C2S.request_join_lobby, 8, currentLobby)
+    task.wait(0.3)
+    local ok2, res2 = invoke(C2S.request_lock_level, 8, currentLobby, id, false, diff)
+    log("[Zenthra] join =", tostring(res1), "| lock =", tostring(res2))
+    if ok1 and ok2 then
+        notify("เลือก " .. level .. " (" .. currentLobby .. ")")
+        return true
+    end
+    notify("Select ไม่ผ่าน: " .. tostring(ok1 and res2 or res1))
+    return false
+end
+startGame = function()
+    local ok, res = invoke(C2S.request_start_game, 8, currentLobby)
+    log("[Zenthra] start =", tostring(res))
+    notify(ok and "เริ่มเกมแล้ว" or ("เริ่มเกมไม่ได้: " .. tostring(res)))
+    return ok
+end
+-- ══════════════ ระบบตั้งค่า ══════════════
+local HttpService = game:GetService("HttpService")
+local SETTINGS_FILE = "Zenthra_settings.json"
+local settings = {Lobby = false, Place = true, Skip = true, Start = true, Auto = true, Surrender = false, SurrenderWave = 6, Replay = false, BackLobby = false, Fps = 0, Black = true, World = 1, Upgrade = true, Mode = 0, GameWorld = 0, EquipRoll = true, EquipCheck = true, AutoNext = true, PlayLevel = 0, AntiAfk = true, LowGfx = true}
+pcall(function()
+    if isfile and readfile and isfile(SETTINGS_FILE) then
+        local data = HttpService:JSONDecode(readfile(SETTINGS_FILE))
+        for k in pairs(settings) do
+            if type(data[k]) == type(settings[k]) then settings[k] = data[k] end
+        end
+    end
+end)
+getMode = function() return settings.Mode end
+settings.World = 1
+selectedWorld = 1
+clearedCount = clearedByWorld[worldPrefix()] or 0
+refreshWorldButtons()
+autoPick = settings.Auto
+if autoPick then selectedLevel = autoLevel() end
+refreshLevelButtons()
+local function saveSettings()
+    pcall(function()
+        if writefile then writefile(SETTINGS_FILE, HttpService:JSONEncode(settings)) end
+    end)
+end
+onWorldPicked = function(i)
+    if not isWorldUnlocked(i) then notify(worldLockedMsg(i)); return end
+    selectedWorld = i
+    settings.World = i; saveSettings()
+    clearedCount = clearedByWorld[worldPrefix()] or 0
+    refreshWorldButtons()
+    if autoPick or not isUnlocked(selectedLevel) then selectedLevel = autoLevel() end
+    pcall(refreshLevelButtons)
+    notify("เลือกโลก: " .. WORLDS[i].label)
+end
+-- ══════════════ ตั้งค่าการวางยูนิต / Skip ══════════════
+local COPIES_PER_UNIT = 3
+local MAX_TRIES_PER_COPY = 3
+local SKIP_INTERVAL = 3
+local PLACE_MAPS = {
+    namek = {
+        ground = {
+        CFrame.new(-2958.898, 91.806, -706.577),
+        CFrame.new(-2953.742, 91.806, -702.101),
+        CFrame.new(-2954.045, 91.806, -699.045),
+        CFrame.new(-2953.314, 91.806, -696.588),
+        CFrame.new(-2947.381, 91.806, -700.226),
+        CFrame.new(-2944.180, 91.806, -700.062),
+        CFrame.new(-2940.790, 91.806, -700.224),
+        CFrame.new(-2937.964, 91.806, -697.429),
+        CFrame.new(-2937.447, 91.806, -693.401),
+        CFrame.new(-2937.663, 91.806, -689.685),
+        CFrame.new(-2949.862, 91.806, -693.560),
+        CFrame.new(-2946.434, 91.806, -693.216),
+        CFrame.new(-2943.962, 91.806, -689.503),
+        CFrame.new(-2953.385, 91.806, -704.068),
+        CFrame.new(-2965.569, 91.806, -711.157),
+        CFrame.new(-2965.595, 91.806, -722.634),
+        CFrame.new(-2965.314, 91.806, -728.911),
+        CFrame.new(-2953.280, 91.806, -730.132),
+        CFrame.new(-2959.546, 91.806, -720.412),
+        CFrame.new(-2959.446, 91.806, -726.963),
+        },
+        hill = {
+        CFrame.new(-2951.824, 94.419, -722.559),
+        CFrame.new(-2946.959, 94.419, -725.325),
+        CFrame.new(-2950.335, 94.419, -716.767),
+        CFrame.new(-2949.920, 94.419, -715.930),
+        },
+    },
+}
+local function getPlaceMap()
+    return PLACE_MAPS[worldPrefix()] or PLACE_MAPS.namek
+end
+local placing = false
+local placeGen = 0
+local skipping = false
+local voting = false
+local function parseUnitNumber(txt)
+    if typeof(txt) ~= "string" then
+        return nil
+    end
+    local clean = txt:gsub(",", "")
+    local numStr = clean:match("^%s*(%d+)%s*¥?%s*$") or clean:match("(%d+)")
+    return numStr and tonumber(numStr) or nil
+end
+local function getMoney()
+    local spawnUnits = playerGui:FindFirstChild("spawn_units")
+    local lives = spawnUnits and spawnUnits:FindFirstChild("Lives")
+    local frame = lives and lives:FindFirstChild("Frame")
+    local resource = frame and frame:FindFirstChild("Resource")
+    local moneyContainer = resource and resource:FindFirstChild("Money")
+    if not moneyContainer then return nil end
+    for _, obj in ipairs(moneyContainer:GetChildren()) do
+        if obj:IsA("TextLabel") and obj.Name ~= "symbol" and not obj.Name:find("Change") then
+            local val = parseUnitNumber(obj.Text)
+            if val ~= nil then
+                return val
+            end
+        end
+    end
+    for _, desc in ipairs(moneyContainer:GetDescendants()) do
+        if desc:IsA("TextLabel") and desc.Name ~= "symbol" and not desc:FindFirstAncestor("MoneyChange") then
+            if not desc.Text:find("%+") and not desc.Text:find("%-") then
+                local val = parseUnitNumber(desc.Text)
+                if val ~= nil then
+                    return val
+                end
+            end
+        end
+    end
+    return 0
+end
+local function getSlotCost(slotFrame)
+    local costObj = slotFrame:FindFirstChild("Cost", true)
+    if costObj then
+        for _, desc in ipairs(costObj:GetDescendants()) do
+            if desc:IsA("TextLabel") and desc.Name ~= "symbol" then
+                local num = parseUnitNumber(desc.Text)
+                if num and num > 0 then
+                    return num
+                end
+            end
+        end
+    end
+    return nil
+end
+local function getSortedEquippedUnits()
+    local spawnUnits = playerGui:FindFirstChild("spawn_units")
+    local lives = spawnUnits and spawnUnits:FindFirstChild("Lives")
+    local frame = lives and lives:FindFirstChild("Frame")
+    local unitsFolder = frame and frame:FindFirstChild("Units")
+    if not unitsFolder then return {} end
+    local list = {}
+    for i = 1, 6 do
+        local slot = unitsFolder:FindFirstChild(tostring(i))
+        if slot then
+            local uuid = slot:GetAttribute("_equipped_frame_unit_uuid")
+            local cost = getSlotCost(slot)
+            if typeof(uuid) == "string" and uuid ~= "" and cost then
+                table.insert(list, {Slot = i, UUID = uuid, Cost = cost})
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.Cost == b.Cost then
+            return a.Slot < b.Slot
+        end
+        return a.Cost < b.Cost
+    end)
+    return list
+end
+local function buildCandidatePositions(preferHillFirst)
+    local list = {}
+    local map = getPlaceMap()
+    if preferHillFirst then
+        for _, cf in ipairs(map.hill) do table.insert(list, cf) end
+        for _, cf in ipairs(map.ground) do table.insert(list, cf) end
+    else
+        for _, cf in ipairs(map.ground) do table.insert(list, cf) end
+        for _, cf in ipairs(map.hill) do table.insert(list, cf) end
+    end
+    return list
+end
+local function runPlacing(gen)
+    local units = getSortedEquippedUnits()
+    if #units == 0 then
+        notify("ไม่พบยูนิตในแถบ วางไม่ได้")
+        if gen == placeGen then placing = false end
+        return
+    end
+    local usedPosKeys = {}
+    local unitNeedsHill = {}
+    log("[Zenthra] วางยูนิตโลก:", WORLDS[selectedWorld].label)
+    for _, unit in ipairs(units) do
+        if not placing or not alive() or gen ~= placeGen then break end
+        local placedCount = 0
+        for copyNum = 1, COPIES_PER_UNIT do
+            if not placing or not alive() or gen ~= placeGen then break end
+            while placing and alive() and gen == placeGen and (getMoney() or 0) < unit.Cost do
+                task.wait(0.45)
+            end
+            if not placing or not alive() or gen ~= placeGen then break end
+            local candidates = buildCandidatePositions(unitNeedsHill[unit.UUID] == true)
+            local placedThisCopy = false
+            local tries = 0
+            for _, cf in ipairs(candidates) do
+                if not placing or not alive() or gen ~= placeGen then break end
+                if tries >= MAX_TRIES_PER_COPY then
+                    break
+                end
+                local key = string.format("%.2f_%.2f_%.2f", cf.Position.X, cf.Position.Y, cf.Position.Z)
+                if not usedPosKeys[key] then
+                    tries += 1
+                    while placing and alive() and gen == placeGen and (getMoney() or 0) < unit.Cost do
+                        task.wait(0.45)
+                    end
+                    if not placing or not alive() or gen ~= placeGen then break end
+                    local moneyBefore = getMoney() or 0
+                    invoke(C2S.spawn_unit, 6, unit.UUID, cf)
+                    task.wait(0.55)
+                    local moneyAfter = getMoney() or 0
+                    if (moneyBefore - moneyAfter) >= math.floor(unit.Cost * 0.5) then
+                        usedPosKeys[key] = true
+                        placedThisCopy = true
+                        placedCount += 1
+                        if cf.Position.Y > 93 then
+                            unitNeedsHill[unit.UUID] = true
+                        end
+                        notify(string.format("วางช่อง %d (%d/%d)", unit.Slot, placedCount, COPIES_PER_UNIT))
+                        log(string.format("[Zenthra] [วางสำเร็จ] ช่อง %d ตัวที่ %d/%d", unit.Slot, placedCount, COPIES_PER_UNIT))
+                        break
+                    end
+                end
+            end
+            if not placedThisCopy and placing and alive() and gen == placeGen then
+                local pm = getPlaceMap()
+                local secondaryPool = unitNeedsHill[unit.UUID] and pm.ground or pm.hill
+                for _, scf in ipairs(secondaryPool) do
+                    if not placing or not alive() or gen ~= placeGen then break end
+                    local skey = string.format("%.2f_%.2f_%.2f", scf.Position.X, scf.Position.Y, scf.Position.Z)
+                    if not usedPosKeys[skey] and (getMoney() or 0) >= unit.Cost then
+                        local moneyBefore = getMoney() or 0
+                        invoke(C2S.spawn_unit, 6, unit.UUID, scf)
+                        task.wait(0.55)
+                        local moneyAfter = getMoney() or 0
+                        if (moneyBefore - moneyAfter) >= math.floor(unit.Cost * 0.5) then
+                            usedPosKeys[skey] = true
+                            if scf.Position.Y > 93 then
+                                unitNeedsHill[unit.UUID] = true
+                            end
+                            placedThisCopy = true
+                            placedCount += 1
+                            notify(string.format("วางช่อง %d (%d/%d)", unit.Slot, placedCount, COPIES_PER_UNIT))
+                            break
+                        end
+                    end
+                end
+            end
+            if not placedThisCopy and placing and alive() and gen == placeGen then
+                log(string.format("[Zenthra] [ข้ามตัวนี้] ช่อง %d ตัวที่ %d/%d", unit.Slot, copyNum, COPIES_PER_UNIT))
+            end
+        end
+        log(string.format("[Zenthra] จบช่อง %d: วางได้ %d/%d ตัว", unit.Slot, placedCount, COPIES_PER_UNIT))
+    end
+    if gen == placeGen then
+        if placing and alive() then
+            notify("วางยูนิตครบทั้งหมดแล้ว")
+        end
+        placing = false
+    end
+end
+local function startPlacing()
+    placeGen += 1
+    local gen = placeGen
+    placing = true
+    task.spawn(runPlacing, gen)
+end
+local function startSkipping()
+    if skipping then return end
+    skipping = true
+    task.spawn(function()
+        while skipping and alive() do
+            invoke(C2S.vote_wave_skip, 5)
+            task.wait(SKIP_INTERVAL)
+        end
+        skipping = false
+    end)
+end
+-- ══════════════ อัพเกรดยูนิตอัตโนมัติ ══════════════
+local upgrading = false
+local upgradeGen = 0
+local upgradeMode = nil
+local MAX_UPGRADE_FAILS = 3
+
+local function isMyUnit(u)
+    for _, v in pairs(u:GetAttributes()) do
+        if v == player.Name or v == player.UserId or v == tostring(player.UserId) or v == player.DisplayName then
+            return true
+        end
+    end
+    for _, c in ipairs(u:GetChildren()) do
+        if c:IsA("ObjectValue") and c.Value == player then return true end
+        if c:IsA("StringValue") and c.Value == player.Name then return true end
+    end
+    return false
+end
+
+local unitsCache, unitsCacheAt = {}, -100
+local function getMyUnits()
+    if os.clock() - unitsCacheAt < 1 then return unitsCache end
+    local folder = workspace:FindFirstChild("_UNITS")
+    if not folder then return {} end
+    local all = folder:GetChildren()
+    local mine = {}
+    for _, u in ipairs(all) do
+        if isMyUnit(u) then table.insert(mine, u) end
+    end
+    if #mine == 0 then mine = all end
+    unitsCache, unitsCacheAt = mine, os.clock()
+    return mine
+end
+
+local costNodes, costScanAt, scanEpoch, costReported = {}, -100, 0, false
+
+local function parseUpgCost(d)
+    local t = d.Text:lower()
+    local num = t:match("upg[^%d]*([%d,]+)")
+    num = num and tonumber((num:gsub(",", "")))
+    if num and num > 0 then return num end
+    return nil
+end
+
+local function refreshCostNodes()
+    local now = os.clock()
+    if #costNodes > 0 then
+        local stale = false
+        for _, n in ipairs(costNodes) do
+            if not n.Parent then stale = true; break end
+        end
+        if not stale and now - costScanAt < 20 then return end
+    elseif now - costScanAt < 15 then
+        return
+    end
+    costScanAt = os.clock()   -- กันสแกนซ้อน
+    local list = {}
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+            for _, d in ipairs(g:GetDescendants()) do
+                ytick()
+                if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and parseUpgCost(d) then
+                    table.insert(list, d)
+                end
+            end
+        end
+    end
+    costNodes, costScanAt, scanEpoch = list, os.clock(), scanEpoch + 1
+    if not costReported then
+        costReported = true
+        if #list > 0 then
+            log("[Zenthra] พบป้ายราคาอัพ", #list)
+        else
+            log("[Zenthra] ไม่เจอป้าย Upg: ใช้การประมาณราคาแทน")
+        end
+    end
+end
+
+local function rowMatchesUnit(node, u)
+    local cur = node
+    for _ = 1, 7 do
+        cur = cur and cur.Parent
+        if not cur or cur:IsA("ScreenGui") then break end
+        if cur.Name:lower() == u.Name:lower() then return true end
+        for _, v in pairs(cur:GetAttributes()) do
+            if v == u.Name or v == u then return true end
+        end
+        for _, c in ipairs(cur:GetChildren()) do
+            if c:IsA("ObjectValue") and c.Value == u then return true end
+        end
+    end
+    return false
+end
+
+local function getUpgradeNeed(u, st)
+    refreshCostNodes()
+    if #costNodes == 0 then
+        return st.needAbs or st.lastCost or 0, false
+    end
+    local maxC = 0
+    for _, n in ipairs(costNodes) do
+        local c = n.Parent and parseUpgCost(n)
+        if c and c > maxC then maxC = c end
+    end
+    if st.rowEpoch ~= scanEpoch then
+        st.rowEpoch, st.rowNode = scanEpoch, nil
+        for _, n in ipairs(costNodes) do
+            if rowMatchesUnit(n, u) then st.rowNode = n; break end
+        end
+    end
+    local matched = st.rowNode and st.rowNode.Parent and parseUpgCost(st.rowNode)
+    return matched or maxC, true
+end
+
+local function tryUpgradeOnce(u, st, need, known)
+    local before = getMoney() or 0
+    local modes = upgradeMode and {upgradeMode} or {"inst", "str"}
+    for _, m in ipairs(modes) do
+        if m == "inst" then
+            invoke(C2S.upgrade_unit_ingame, 5, u)
+        else
+            invoke(C2S.upgrade_unit_ingame, 5, u:GetFullName())
+        end
+        task.wait(0.5)
+        local after = getMoney() or 0
+        if before - after >= 1 then
+            upgradeMode = m
+            st.n += 1
+            st.fails = 0
+            st.needAbs = nil
+            st.since = 0
+            st.lastCost = before - after
+            log(string.format("[Zenthra] [อัพสำเร็จ] %s ขั้นที่ %d (ราคา ~%.0f)", u.Name, st.n, st.lastCost))
+            return true
+        end
+    end
+    st.since = (st.since or 0) + 1
+    local rich = (known and before >= need) or (st.lastCost and before >= st.lastCost * 3)
+    if rich then st.fails += 1 end
+    st.needAbs = before + math.max(1, (st.lastCost or before * 0.25) * 0.15)
+    if st.fails >= MAX_UPGRADE_FAILS or st.since >= 60 then
+        st.max = true
+        log("[Zenthra] [อัพเต็มแล้ว] " .. u.Name .. " (อัพได้ " .. st.n .. " ขั้น)")
+    end
+    return false
+end
+
+local function runUpgrading(gen)
+    while upgrading and alive() and gen == upgradeGen and placing do task.wait(0.5) end
+    local state = setmetatable({}, {__mode = "k"})
+    local announcedMax = false
+    local function running() return upgrading and alive() and gen == upgradeGen end
+    while running() do
+        local active, minN = {}, math.huge
+        for _, u in ipairs(getMyUnits()) do
+            if u.Parent then
+                local st = state[u]
+                if not st then st = {n = 0, fails = 0}; state[u] = st end
+                if not st.max then
+                    table.insert(active, u)
+                    if st.n < minN then minN = st.n end
+                end
+            end
+        end
+        if #active == 0 then
+            if not announcedMax then
+                announcedMax = true
+                notify("อัพเกรดเต็มทุกตัวแล้ว")
+            end
+            task.wait(3)
+        else
+            announcedMax = false
+            local did = false
+            for _, u in ipairs(active) do
+                if not running() then break end
+                local st = state[u]
+                if st.n == minN and u.Parent then
+                    local need, known = getUpgradeNeed(u, st)
+                    if (getMoney() or 0) >= need then
+                        did = true
+                        tryUpgradeOnce(u, st, need, known)
+                    end
+                end
+            end
+            if not did then task.wait(1) end
+        end
+    end
+end
+
+local function startUpgrading()
+    upgradeGen += 1
+    local gen = upgradeGen
+    upgrading = true
+    task.spawn(runUpgrading, gen)
+end
+local function findVoteUI()
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+            for _, d in ipairs(g:GetDescendants()) do
+                ytick()
+                if d:IsA("TextLabel") and d.Text ~= "" and d.Text:lower():find("vote start", 1, true) and guiVisible(d) then
+                    local cur = d.Parent
+                    for _ = 1, 4 do
+                        if not cur or cur == g then break end
+                        for _, x in ipairs(cur:GetDescendants()) do
+                            if x:IsA("GuiButton") then
+                                local label = x:IsA("TextButton") and x.Text or ""
+                                if label == "" then
+                                    local tl = x:FindFirstChildWhichIsA("TextLabel", true)
+                                    label = tl and tl.Text or ""
+                                end
+                                if label:lower():gsub("%s+", "") == "yes" then return d, x end
+                            end
+                        end
+                        cur = cur.Parent
+                    end
+                    return d, nil
+                end
+            end
+        end
+    end
+end
+local function startVoting()
+    if voting then return end
+    voting = true
+    task.spawn(function()
+        for attempt = 1, 45 do
+            if not settings.Start or not alive() then break end
+            local ok, res = invoke(C2S.vote_start, 6)
+            log("[Zenthra] vote_start ครั้งที่", attempt, "| ok =", tostring(ok))
+            local label, yesBtn = findVoteUI()
+            if yesBtn then clickButton(yesBtn) end
+            task.wait(2)
+            if attempt >= 2 and not findVoteUI() then break end
+        end
+        voting = false
+    end)
+end
+-- ══════════════ ตรวจ/ใส่ยูนิตให้ครบ 6 ช่อง ══════════════
+local EQUIP_TARGET = 6
+local EQUIP_MAX_ROLLS = 10
+local EQUIP_MIN_GEMS = 50
+local EQUIP_BANNER = "EventClover"
+local UUID_PAT = "^{%x+%-%x+%-%x+%-%x+%-%x+}$"
+local equipBusy = false
+
+local function findUnitTable()
+    local best, bestN = nil, 0
+    for _, t in ipairs(getgc(true)) do
+        if type(t) == "table" then
+            pcall(function()
+                local n = 0
+                for k, v in pairs(t) do
+                    if type(k) == "string" and k:match(UUID_PAT)
+                        and type(v) == "table" and v.unit_id ~= nil then
+                        n += 1
+                    end
+                end
+                if n > bestN then best, bestN = t, n end
+            end)
+        end
+    end
+    return best
+end
+
+local function ensureUnits()
+    if not getgc then return nil end
+    local waited = os.clock()
+    while equipBusy and alive() and os.clock() - waited < 60 do task.wait(0.5) end
+    if equipBusy then return nil end
+    equipBusy = true
+    local finalN, gemsLeft
+    local ok, err = pcall(function()
+        -- ใช้ตารางที่แคชไว้ (getgc หนักมาก ทำครั้งเดียวต่อเซสชัน)
+        local units = env.ZenthraUnitTable
+        local function countUnits(t)
+            local n = 0
+            for _, v in pairs(t) do
+                if type(v) == "table" and v.unit_id then n += 1 end
+            end
+            return n
+        end
+        if not units or countUnits(units) == 0 then
+            units = findUnitTable()
+            env.ZenthraUnitTable = units
+        end
+        if not units then notify("ไม่เจอตารางยูนิต"); return end
+        local stats = player:FindFirstChild("_stats")
+        local gemsObj = stats and stats:FindFirstChild("gem_amount")
+        local canRoll = settings.EquipRoll and gemsObj ~= nil
+
+        local function isEquipped(v)
+            local s = v.equipped_slot
+            return s ~= nil and s ~= 0 and s ~= -1 and s ~= false
+        end
+        local function state()
+            local total, eq, usedNames, all = 0, 0, {}, {}
+            for _, v in pairs(units) do
+                if type(v) == "table" and v.unit_id then
+                    total += 1
+                    all[v.unit_id] = true
+                    if isEquipped(v) then
+                        eq += 1
+                        usedNames[v.unit_id] = true
+                    end
+                end
+            end
+            local u = 0
+            for _ in pairs(all) do u += 1 end
+            return total, eq, usedNames, u
+        end
+
+        local total, eq, _, uniqueCount = state()
+        gemsLeft = gemsObj and gemsObj.Value or nil
+        finalN = eq
+        log("[Zenthra] ยูนิต:", total, "| ไม่ซ้ำ:", uniqueCount, "| ใส่อยู่:", eq)
+        if eq >= EQUIP_TARGET then
+            notify("ครบ " .. EQUIP_TARGET .. " ช่องแล้ว")
+            return
+        end
+
+        local rolls = 0
+        while canRoll and uniqueCount < EQUIP_TARGET and rolls < EQUIP_MAX_ROLLS and alive() do
+            if gemsObj.Value < EQUIP_MIN_GEMS then
+                notify("เพชรเหลือ " .. gemsObj.Value .. " (ต้องมีอย่างน้อย " .. EQUIP_MIN_GEMS .. ") หยุดสุ่ม")
+                break
+            end
+            local beforeTotal = total
+            invoke(C2S.buy_from_banner, 10, EQUIP_BANNER, "gems")
+            rolls += 1
+            local w = 0
+            repeat
+                task.wait(0.5); w += 0.5
+                total, eq, _, uniqueCount = state()
+            until total > beforeTotal or w >= 8
+            if total <= beforeTotal then
+                notify("ยูนิตไม่เพิ่ม หยุดสุ่มกันเจมส์หมด")
+                break
+            end
+            task.wait(1)
+        end
+
+        local _, _, usedNames = state()
+        for uuid, v in pairs(units) do
+            if not alive() then break end
+            local _, n = state()
+            if n >= EQUIP_TARGET then break end
+            if type(v) == "table" and v.unit_id and not isEquipped(v) and not usedNames[v.unit_id] then
+                usedNames[v.unit_id] = true
+                invoke(C2S.equip_unit, 6, uuid)
+                task.wait(0.6)
+            end
+        end
+
+        local _, n2 = state()
+        finalN = n2
+        gemsLeft = gemsObj and gemsObj.Value or nil
+        if n2 >= EQUIP_TARGET then
+            notify("ใส่ยูนิตครบ " .. n2 .. " ช่องแล้ว")
+        else
+            notify("ใส่ได้ " .. n2 .. "/" .. EQUIP_TARGET .. " ช่อง")
+        end
+    end)
+    equipBusy = false
+    if not ok then notify("ใส่ยูนิต error: " .. tostring(err)) end
+    if finalN and finalN >= EQUIP_TARGET then env.ZenthraEquipOk = true end
+    return finalN, gemsLeft
+end
+-- ══════════════ ลำดับในล็อบบี้ ══════════════
+local function checkCleared(char, root)
+    root.CFrame = CFrame.new(DOOR_POS)
+    task.wait(0.4)
+    stepForward(char, root)
+    local btn = waitFor(function()
+        local b = findGreenie()
+        return b and guiVisible(b) and b or nil
+    end, 3)
+    if btn then
+        task.wait(0.3)
+        clickButton(btn)
+    end
+    local got = false
+    for _ = 1, 10 do
+        task.wait(0.25)
+        local okRead, found = pcall(readClearedFromGui)
+        if okRead and found then got = true end
+    end
+    if not got then
+        notify("อ่านด่านที่ผ่านไม่ได้ ใช้ค่าเดิม (" .. clearedCount .. "/6)")
+    else
+        notify("ผ่านแล้ว " .. clearedCount .. "/6")
+    end
+    return clearedCount
+end
+local lobbyBusy = false
+local function runLobbyFlow(skipEquip)
+    if lobbyBusy then return end
+    lobbyBusy = true
+    task.spawn(function()
+        local ok, err = pcall(function()
+            waitFor(function()
+                local c = player.Character
+                return c and c:FindFirstChild("HumanoidRootPart") and c:FindFirstChildOfClass("Humanoid")
+            end, 10)
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if not root then notify("ไม่เจอตัวละคร"); return end
+            -- เช็กยูนิตครบ 6 ช่อง (ข้ามถ้าเคยครบแล้วในเซสชันนี้)
+            if settings.EquipCheck and skipEquip ~= true and not env.ZenthraEquipOk then
+                notify("เช็กยูนิต 6 ช่องก่อนเข้าแมพ...")
+                local n, gems = ensureUnits()
+                if n and n < EQUIP_TARGET then
+                    if gems and gems < EQUIP_MIN_GEMS then
+                        notify("ยูนิต " .. n .. "/" .. EQUIP_TARGET .. " เพชร " .. gems .. " ไม่ถึง " .. EQUIP_MIN_GEMS .. " → ไปฟามก่อน")
+                    else
+                        notify("ยูนิตยังไม่ครบ (" .. n .. "/" .. EQUIP_TARGET .. ") → เข้าแมพไปก่อน")
+                    end
+                end
+            end
+            checkCleared(char, root)
+            if autoPick then selectedLevel = autoLevel() end
+            pcall(refreshLevelButtons)
+            log("[Zenthra] ผ่านแล้ว", clearedCount, "/6 → เลือก", LEVELS[selectedLevel])
+            if selectLevelAndConfirm() then
+                task.wait(1)
+                if startGame() then
+                    settings.GameWorld = selectedWorld
+                    settings.PlayLevel = selectedLevel
+                    saveSettings()
+                end
+            end
+        end)
+        if not ok then notify("error: " .. tostring(err)) end
+        lobbyBusy = false
+    end)
+end
+section:AddButton({
+    Name = "วาปเข้าประตู + เลือกด่าน + เริ่มเกม",
+    Callback = runLobbyFlow,
+})
+-- ══════════════ เมนูเปิด/ปิด ══════════════
+local autoSection = farmTab:AddSection({
+    Title = "ออโต้ (เปิด/ปิด)",
+    Description = "เปิดแล้วจำค่าไว้ รอบหน้าทำงานเอง",
+    Column = "Left",
+})
+autoSection:AddToggle({
+    Name = "ล็อบบี้: เลือกด่าน + เริ่มเกม",
+    Default = settings.Lobby,
+    Callback = function(v)
+        settings.Lobby = v; saveSettings()
+        if v then runLobbyFlow() end
+    end,
+})
+autoSection:AddToggle({
+    Name = "เลือกด่านอัตโนมัติ (ตามโหมดฟาม)",
+    Default = settings.Auto,
+    Callback = function(v)
+        autoPick = v
+        settings.Auto = v; saveSettings()
+        if v then
+            selectedLevel = autoLevel(); refreshLevelButtons()
+            runLobbyFlow()
+        end
+    end,
+})
+autoSection:AddToggle({
+    Name = "เริ่มด่านอัตโนมัติ (vote_start)",
+    Default = settings.Start,
+    Callback = function(v)
+        settings.Start = v; saveSettings()
+        if v then startVoting() end
+    end,
+})
+autoSection:AddToggle({
+    Name = "วางยูนิตอัตโนมัติ",
+    Default = settings.Place,
+    Callback = function(v)
+        settings.Place = v; saveSettings()
+        if v then startPlacing() else placing = false end
+    end,
+})
+autoSection:AddToggle({
+    Name = "Skip Wave อัตโนมัติ (จนจบเกม)",
+    Default = settings.Skip,
+    Callback = function(v)
+        settings.Skip = v; saveSettings()
+        if v then startSkipping() else skipping = false end
+    end,
+})
+autoSection:AddToggle({
+    Name = "อัพเกรดยูนิตอัตโนมัติ (หลังวางครบ)",
+    Default = settings.Upgrade,
+    Callback = function(v)
+        settings.Upgrade = v; saveSettings()
+        if v then startUpgrading() else upgrading = false end
+    end,
+})
+-- ══════════════ เริ่มทำงานเองตามค่าที่จำไว้ ══════════════
+local function isInGame()
+    if getMoney() ~= nil then return true end
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+            for _, d in ipairs(g:GetDescendants()) do
+                ytick()
+                if d:IsA("TextLabel") and d.Text ~= "" then
+                    local t = d.Text:lower()
+                    if (t:find("vote start", 1, true) or t:find("enemies remaining", 1, true)) and guiVisible(d) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+local function startInGameFeatures()
+    if settings.Start then startVoting() end
+    if settings.Place then startPlacing() end
+    if settings.Skip then startSkipping() end
+    if settings.Upgrade then startUpgrading() end
+end
+-- ══════════════ ยอมแพ้ / เล่นซ้ำ / กลับล็อบบี้ ══════════════
+local function doReplay()
+    local ok, res = invoke(C2S.set_game_finished_vote, 8, "replay")
+    log("[Zenthra] replay | ok =", tostring(ok), "| res =", tostring(res))
+    notify(ok and "ส่งโหวตเล่นซ้ำแล้ว" or ("เล่นซ้ำไม่ได้: " .. tostring(res)))
+end
+local function doNextStory()
+    local ok, res = invoke(C2S.set_game_finished_vote, 8, "next_story")
+    log("[Zenthra] next_story | ok =", tostring(ok), "| res =", tostring(res))
+    return ok, res
+end
+local function doBackToLobby()
+    local ok, res = invoke(C2S.teleport_back_to_lobby, 8)
+    log("[Zenthra] back to lobby | ok =", tostring(ok), "| res =", tostring(res))
+    notify(ok and "กำลังกลับล็อบบี้" or ("กลับล็อบบี้ไม่ได้: " .. tostring(res)))
+    return ok
+end
+local function doSurrender()
+    local ok, res = invoke(C2S.vote_lose_game, 8, true)
+    log("[Zenthra] surrender | ok =", tostring(ok), "| res =", tostring(res))
+    notify(ok and "ส่งโหวตยอมแพ้แล้ว" or ("ยอมแพ้ไม่ได้: " .. tostring(res)))
+    return ok
+end
+local endSection = farmTab:AddSection({
+    Title = "ยอมแพ้ / จบเกม",
+    Description = "ยอมแพ้ตามเวฟที่ตั้ง แล้วเล่นซ้ำหรือกลับล็อบบี้",
+    Column = "Right",
+})
+endSection:AddToggle({
+    Name = "ยอมแพ้อัตโนมัติเมื่อถึงเวฟที่ตั้ง",
+    Default = settings.Surrender,
+    Callback = function(v) settings.Surrender = v; saveSettings() end,
+})
+endSection:AddInput({
+    Name = "ยอมแพ้ที่เวฟ",
+    Default = settings.SurrenderWave,
+    Placeholder = "เช่น 15",
+    Callback = function(value, box)
+        local n = math.floor(tonumber(value) or settings.SurrenderWave)
+        if n < 1 then n = 1 end
+        settings.SurrenderWave = n
+        box.Text = tostring(n)
+        saveSettings()
+        notify("จะยอมแพ้ที่เวฟ " .. n)
+    end,
+})
+endSection:AddToggle({
+    Name = "จบเกมแล้ว: เล่นซ้ำอัตโนมัติ",
+    Default = settings.Replay,
+    Callback = function(v) settings.Replay = v; saveSettings() end,
+})
+endSection:AddToggle({
+    Name = "จบเกมแล้ว: กลับล็อบบี้อัตโนมัติ",
+    Default = settings.BackLobby,
+    Callback = function(v) settings.BackLobby = v; saveSettings() end,
+})
+endSection:AddToggle({
+    Name = "จบเกม: Act→ถัดไป / Infinite→ซ้ำ",
+    Default = settings.AutoNext,
+    Callback = function(v) settings.AutoNext = v; saveSettings() end,
+})
+endSection:AddButton({Name = "ยอมแพ้ตอนนี้", Callback = doSurrender})
+endSection:AddButton({Name = "เล่นซ้ำตอนนี้", Callback = doReplay})
+endSection:AddButton({Name = "กลับล็อบบี้ตอนนี้", Callback = doBackToLobby})
+-- ══════════════ ปุ่มใส่ยูนิต 6 ช่อง ══════════════
+local function runEquipUnits()
+    task.spawn(function()
+        if not getgc then notify("executor นี้ไม่รองรับ getgc ใส่ยูนิตไม่ได้"); return end
+        local n, gems = ensureUnits()
+        if n and n < EQUIP_TARGET and gems and gems < EQUIP_MIN_GEMS and alive() then
+            notify("เพชรไม่ถึง " .. EQUIP_MIN_GEMS .. " → ไปฟามในแมพที่เลือกก่อน")
+            if isInGame() then
+                startInGameFeatures()
+            else
+                runLobbyFlow(true)
+            end
+        end
+    end)
+end
+
+local equipSection = farmTab:AddSection({
+    Title = "ใส่ยูนิต 6 ช่อง",
+    Description = "ใส่ยูนิตชื่อไม่ซ้ำให้ครบ 6 ช่อง สุ่มเพิ่มถ้าไม่พอ",
+    Column = "Left",
+})
+equipSection:AddToggle({
+    Name = "เช็ก/ใส่ยูนิตก่อนเข้าแมพ",
+    Default = settings.EquipCheck,
+    Callback = function(v) settings.EquipCheck = v; saveSettings() end,
+})
+equipSection:AddToggle({
+    Name = "สุ่มเพิ่มถ้ายูนิตไม่พอ (เสียเจมส์)",
+    Default = settings.EquipRoll,
+    Callback = function(v) settings.EquipRoll = v; saveSettings() end,
+})
+equipSection:AddButton({Name = "ใส่ยูนิต 6 ช่อง", Callback = runEquipUnits})
+-- อ่านเวฟปัจจุบันจากป้ายบนจอ
+local waveLabel
+local function waveFromLabel(label)
+    local t = label.Text:gsub("<[^>]+>", ""):lower()
+    local n = t:match("wave%s*:?%s*(%d+)")
+    return n and tonumber(n) or nil
+end
+local function getWave()
+    if waveLabel and waveLabel.Parent and guiVisible(waveLabel) then
+        local n = waveFromLabel(waveLabel)
+        if n then return n end
+    end
+    waveLabel = nil
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+            for _, d in ipairs(g:GetDescendants()) do
+                ytick()
+                if d:IsA("TextLabel") and d.Text ~= "" then
+                    local n = waveFromLabel(d)
+                    if n and guiVisible(d) then
+                        waveLabel = d
+                        log("[Zenthra] ป้ายเวฟที่ใช้:", d:GetFullName())
+                        return n
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+-- สแกนหน้าจบเกม
+local function scanFinishUI()
+    local hasReplay, nextBtn = false, nil
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+            for _, d in ipairs(g:GetDescendants()) do
+                ytick()
+                if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" then
+                    local t = (d.Text:gsub("<[^>]+>", "")):lower()
+                    local isReplay = t:find("replay", 1, true) ~= nil
+                    local isNext = (not nextBtn) and (t:gsub("%s+", "")) == "next"
+                    if (isReplay or isNext) and guiVisible(d) then
+                        if isReplay then hasReplay = true end
+                        if isNext then
+                            local cur = d
+                            for _ = 1, 4 do
+                                if cur and cur:IsA("GuiButton") then nextBtn = cur; break end
+                                cur = cur and cur.Parent
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return hasReplay, nextBtn
+end
+-- โหมด 1: ผ่าน Act 1-6 ครบ + เล่น Infinite → ยอมแพ้ที่เวฟ 6
+local AUTO_INF_SURRENDER_WAVE = 6
+local function infAutoSurrender()
+    return settings.Mode == 1 and worldPrefix() == "namek" and clearedCount >= 6 and selectedLevel == 1
+end
+local function getPlayingLevel()
+    local p = settings.PlayLevel
+    if type(p) == "number" and p >= 1 and p <= #LEVELS then return p end
+    return selectedLevel
+end
+local advancedAt = -100
+task.spawn(function()
+    local lostAt, lastWave, lastEnd, finishTries = nil, nil, 0, 0
+    while alive() do
+        task.wait(3)
+        if settings.Surrender or settings.Replay or settings.BackLobby or settings.AutoNext or infAutoSurrender() then
+        pcall(function()
+            local wave = getWave()
+            if wave and lastWave and wave < lastWave then lostAt = nil end
+            if wave then lastWave = wave end
+            local hasReplay, nextBtn = scanFinishUI()
+            local finished = hasReplay or nextBtn ~= nil
+            local autoInf = infAutoSurrender()
+            local surrenderOn = settings.Surrender or autoInf
+            local surrenderWave = autoInf and AUTO_INF_SURRENDER_WAVE or settings.SurrenderWave
+            if surrenderOn and wave and wave >= surrenderWave and not finished
+                and (not lostAt or os.clock() - lostAt > 10) then
+                lostAt = os.clock()
+                log("[Zenthra] ถึงเวฟ", wave, "ยอมแพ้")
+                doSurrender()
+            end
+            local justLost = lostAt and os.clock() - lostAt < 40
+            if not (finished or justLost) then finishTries = 0 end
+            if (finished or justLost) and os.clock() - lastEnd > 4 then
+                if settings.AutoNext then
+                    lastEnd = os.clock()
+                    finishTries += 1
+                    local lvl = getPlayingLevel()
+                    local onlyInfinite = clearedCount >= 6
+                    if settings.Mode == 2 and (lvl >= 6 or isUnlocked(6)) then
+                        -- โหมด 2: เล่น Act 5 ซ้ำ (ด่านอื่นกลับล็อบบี้ให้ไปเลือก Act 5)
+                        if lvl == 6 then
+                            notify("จบ Act 5 → เล่นซ้ำ")
+                            doReplay()
+                        else
+                            notify("โหมด 2 → กลับล็อบบี้ไปเลือก Act 5")
+                            doBackToLobby()
+                        end
+                    elseif lvl == 1 or onlyInfinite then
+                        notify("จบ Infinite → เล่นซ้ำ")
+                        if lvl ~= 1 then settings.PlayLevel = 1; saveSettings() end
+                        doReplay()
+                    elseif lvl >= #LEVELS then
+                        notify("จบ Act 6 → กลับล็อบบี้")
+                        doBackToLobby()
+                    elseif finishTries == 1 then
+                        notify("จบ Act → ไปด่านถัดไป")
+                        local okN, resN = doNextStory()
+                        if okN and resN ~= false and os.clock() - advancedAt > 20 then
+                            advancedAt = os.clock()
+                            settings.PlayLevel = math.min(lvl + 1, #LEVELS)
+                            saveSettings()
+                        end
+                    elseif finishTries == 2 and nextBtn then
+                        log("[Zenthra] กดปุ่ม Next:", nextBtn:GetFullName())
+                        clickButton(nextBtn)
+                    else
+                        notify("ไปด่านถัดไปไม่ได้ → กลับล็อบบี้")
+                        doBackToLobby()
+                    end
+                elseif settings.Replay then
+                    lastEnd = os.clock()
+                    doReplay()
+                elseif settings.BackLobby then
+                    lastEnd = os.clock(); doBackToLobby()
+                end
+            end
+        end)
+        end
+    end
+end)
+-- ══════════════ กัน AFK (ยืนนาน ๆ ไม่หลุด 20 นาที) ══════════════
+local VirtualUser = game:GetService("VirtualUser")
+local function antiAfkPulse()
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new(0, 0))
+    end)
+end
+bind(player.Idled, function()
+    if settings.AntiAfk then antiAfkPulse() end
+end)
+-- สำรอง: กระตุ้นทุก 60 วินาทีเผื่อ Idled ไม่ยิง
+task.spawn(function()
+    while alive() do
+        task.wait(60)
+        if settings.AntiAfk then antiAfkPulse() end
+    end
+end)
+-- ══════════════ กราฟิกต่ำสุด ══════════════
+local gfxWatching = false
+local function lowGfxInstance(d)
+    if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Fire")
+        or d:IsA("Smoke") or d:IsA("Sparkles") then
+        d.Enabled = false
+    elseif d:IsA("BasePart") then
+        d.CastShadow = false
+        d.Reflectance = 0
+        if not d:IsA("Terrain") then d.Material = Enum.Material.SmoothPlastic end
+    elseif d:IsA("PostEffect") or d:IsA("Atmosphere") then
+        if d.Name ~= "ZenthraUIBlur" then
+            if d:IsA("Atmosphere") then d.Density = 0 else d.Enabled = false end
+        end
+    end
+end
+local function applyLowGfx()
+    pcall(function() rbxSettings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+    pcall(function()
+        UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1
+    end)
+    pcall(function()
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 9e9
+        Lighting.Brightness = 1
+    end)
+    pcall(function()
+        local terrain = workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            terrain.WaterWaveSize = 0; terrain.WaterWaveSpeed = 0
+            terrain.WaterReflectance = 0; terrain.WaterTransparency = 1
+            pcall(function() sethiddenproperty(terrain, "Decoration", false) end)
+        end
+    end)
+    for _, d in ipairs(Lighting:GetDescendants()) do pcall(lowGfxInstance, d) end
+    for _, d in ipairs(Lighting:GetChildren()) do pcall(lowGfxInstance, d) end
+    -- ของใหม่ที่เกิดทีหลัง (เอฟเฟกต์ยูนิต/ศัตรู) ปิดทันที
+    if not gfxWatching then
+        gfxWatching = true
+        bind(workspace.DescendantAdded, function(d)
+            if settings.LowGfx then pcall(lowGfxInstance, d) end
+        end)
+    end
+    task.spawn(function()
+        local n = 0
+        for _, d in ipairs(workspace:GetDescendants()) do
+            if not alive() then return end
+            pcall(lowGfxInstance, d)
+            n += 1
+            if n % 500 == 0 then task.wait() end
+        end
+    end)
+end
+local gfxSection = farmTab:AddSection({
+    Title = "กัน AFK / กราฟิก",
+    Description = "กันหลุด 20 นาที + กราฟิกต่ำสุดลดความร้อน",
+    Column = "Left",
+})
+gfxSection:AddToggle({
+    Name = "กัน AFK (ยืนนานไม่หลุด)",
+    Default = settings.AntiAfk,
+    Callback = function(v)
+        settings.AntiAfk = v; saveSettings()
+        if v then antiAfkPulse() end
+    end,
+})
+gfxSection:AddToggle({
+    Name = "กราฟิกต่ำสุด",
+    Default = settings.LowGfx,
+    Callback = function(v)
+        settings.LowGfx = v; saveSettings()
+        if v then applyLowGfx() else notify("ปิดกราฟิกต่ำสุดแล้ว (ต้องเข้าเกมใหม่เพื่อคืนภาพเดิม)") end
+    end,
+})
+if settings.LowGfx then task.defer(applyLowGfx) end
+-- ══════════════ ล็อก FPS ══════════════
+local fpsSection = farmTab:AddSection({
+    Title = "ล็อก FPS",
+    Description = "ลด FPS ช่วยลดความร้อน/กินแบต (แนะนำ 10-15)",
+    Column = "Right",
+})
+local FPS_OPTIONS = {5, 10, 15, 0}
+local fpsButtons = {}
+local function refreshFpsButtons()
+    for i, b in ipairs(fpsButtons) do
+        local v = FPS_OPTIONS[i]
+        local label = v == 0 and "ปลดล็อก FPS (60)" or ("ล็อก FPS " .. v)
+        b.Text = (v == settings.Fps and "✔  " or "") .. label
+    end
+end
+local function applyFps(v, silent)
+    if not setfpscap then
+        if not silent then notify("executor นี้ไม่รองรับ setfpscap") end
+        return
+    end
+    local ok, err = pcall(setfpscap, v == 0 and 60 or v)
+    if ok then
+        settings.Fps = v; saveSettings(); refreshFpsButtons()
+        if not silent then notify(v == 0 and "ปลดล็อก FPS แล้ว" or ("ล็อก FPS ที่ " .. v)) end
+    else
+        notify("ตั้ง FPS ไม่ได้: " .. tostring(err))
+    end
+end
+for i, v in ipairs(FPS_OPTIONS) do
+    fpsButtons[i] = fpsSection:AddButton({
+        Name = v == 0 and "ปลดล็อก FPS (60)" or ("ล็อก FPS " .. v),
+        Callback = function() applyFps(v) end,
+    })
+end
+refreshFpsButtons()
+if settings.Fps > 0 then applyFps(settings.Fps, true) end
+-- ══════════════ จอดำ + โลโก้ + เพชร + เลเวล ══════════════
+local RunService = game:GetService("RunService")
+local blackGui, gemLabel, levelTextLabel, logoImage
+local gemDumped = false
+local function parseAmount(str)
+    local cleaned = tostring(str):gsub("<[^>]+>", "")
+    cleaned = cleaned:gsub("[,%s]", "")
+    local num, suffix = cleaned:match("^([%d%.]+)([KkMmBb]?)$")
+    if not num then
+        num, suffix = cleaned:lower():match("^([%d%.]+)([kmb]?)gems?$")
+    end
+    num = tonumber(num)
+    if not num then return nil end
+    local mult = ({k = 1e3, m = 1e6, b = 1e9})[(suffix or ""):lower()] or 1
+    return math.floor(num * mult + 0.5)
+end
+local function isGemName(name)
+    local n = tostring(name):lower()
+    return n:match("^gems?") ~= nil or n:match("gems?$") ~= nil or n:find("gems", 1, true) ~= nil or n:find("diamond", 1, true) ~= nil
+end
+local function getGems()
+    for _, d in ipairs(player:GetDescendants()) do
+        if d:IsA("ValueBase") and isGemName(d.Name) and (d:IsA("IntValue") or d:IsA("NumberValue")) then
+            return d.Value, "ค่าใน player: " .. d:GetFullName()
+        end
+    end
+    for k, v in pairs(player:GetAttributes()) do
+        if isGemName(k) and type(v) == "number" then return v, "attribute: " .. k end
+    end
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+            for _, d in ipairs(g:GetDescendants()) do
+                ytick()
+                if d:IsA("TextLabel") and d.Text ~= "" then
+                    local cur, hit = d, false
+                    for _ = 1, 5 do
+                        if not cur or cur == g then break end
+                        if isGemName(cur.Name) then hit = true; break end
+                        cur = cur.Parent
+                    end
+                    if hit then
+                        local v = parseAmount(d.Text)
+                        if v then return v, "ป้าย: " .. d:GetFullName() end
+                    end
+                end
+            end
+        end
+    end
+    if not gemDumped then
+        gemDumped = true
+        log("[Zenthra] หาเพชรไม่เจอ")
+    end
+    return nil
+end
+local function formatNumber(n)
+    local s = tostring(math.floor(n))
+    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (out:gsub("^,", ""))
+end
+local LEVEL_PATTERN = "Level%s*(%d+)%s*%[([%d,%.]+)%s*/%s*([%d,%.]+)%]"
+local function readLevel(label)
+    local t = (label.Text:gsub("<[^>]+>", ""))
+    local lvl, cur, max = t:match(LEVEL_PATTERN)
+    if lvl then return ("Level %s [%s/%s]"):format(lvl, cur, max) end
+end
+local function getLevelText()
+    local su = playerGui:FindFirstChild("spawn_units")
+    local lbl = su and su:FindFirstChild("Lives")
+    lbl = lbl and lbl:FindFirstChild("Main")
+    lbl = lbl and lbl:FindFirstChild("Desc")
+    lbl = lbl and lbl:FindFirstChild("Level")
+    if lbl and lbl:IsA("TextLabel") then
+        return readLevel(lbl)
+    end
+    return nil
+end
+local LOGO_FILE = "Zenthra_logo.png"
+local function getLogoAsset()
+    if getcustomasset and isfile and isfile(LOGO_FILE) then
+        local ok, asset = pcall(getcustomasset, LOGO_FILE)
+        if ok then return asset end
+    end
+    return ""
+end
+-- ══════════════ เมนูเลือกโหมดฟาม ══════════════
+-- 1 = ฟามเพชร: Planet Greenie ไต่ Act 1→6 แล้วลง Infinite (ยอมแพ้ที่เวฟ 6)
+-- 2 = ฟามเวล: Planet Greenie Act 5 ซ้ำ
+local MODES = {
+    {title = "1  ฟามเพชร", sub = "1 วันได้ ~30K ไม่ได้เวล", short = "1 ฟามเพชร", world = 1},
+    {title = "2  ฟามเวล + เพชร", sub = "เล่น Planet Greenie Act 5 ซ้ำ", short = "2 ฟามเวล (Act 5)", world = 1},
+}
+
+if settings.Mode < 1 or settings.Mode > #MODES then
+    settings.Mode = 1
+    settings.Auto = true
+    autoPick = true
+    onWorldPicked(MODES[1].world)
+    saveSettings()
+end
+
+local strictInGame
+
+local MENU_PURPLE = Color3.fromRGB(150, 90, 255)
+local MENU_SILVER = Color3.fromRGB(226, 224, 238)
+local MENU_BASE = Color3.fromRGB(20, 11, 36)
+local MENU_HOVER = Color3.fromRGB(36, 20, 64)
+local MENU_SELECTED = Color3.fromRGB(52, 28, 98)
+local modeMainLabel
+local modeOptionBtns = {}
+local modeOptionDots = {}
+
+local function optionBase(i)
+    return i == settings.Mode and MENU_SELECTED or MENU_BASE
+end
+
+local function refreshModeMenu()
+    if modeMainLabel and modeMainLabel.Parent then
+        local m = MODES[settings.Mode]
+        modeMainLabel.Text = "โหมดฟาม:  " .. (m and m.short or "ยังไม่เลือก")
+    end
+    for i, b in ipairs(modeOptionBtns) do
+        local sel = (i == settings.Mode)
+        if b.Parent then
+            b.BackgroundColor3 = optionBase(i)
+            b.TextColor3 = sel and Color3.new(1, 1, 1) or MENU_SILVER
+        end
+        local dot = modeOptionDots[i]
+        if dot and dot.Parent then
+            dot.BackgroundColor3 = sel and Color3.fromRGB(196, 150, 255) or Color3.fromRGB(70, 60, 95)
+        end
+    end
+end
+
+local function getCurrentGameWorld()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if root then
+        local bestI, bestD
+        for i, w in ipairs(WORLDS) do
+            local map = PLACE_MAPS[w.prefix]
+            if map and map.ground then
+                for _, cf in ipairs(map.ground) do
+                    local d = (cf.Position - root.Position).Magnitude
+                    if not bestD or d < bestD then bestI, bestD = i, d end
+                end
+            end
+        end
+        if bestI and bestD < 300 then return bestI end
+    end
+    if settings.GameWorld >= 1 and settings.GameWorld <= #WORLDS then
+        return settings.GameWorld
+    end
+    return nil
+end
+
+local leavingWorld = false
+requestWorld = function(i)
+    if not isWorldUnlocked(i) then notify(worldLockedMsg(i)); return false end
+    local prev = selectedWorld
+    local inGame = strictInGame ~= nil and strictInGame() or false
+    local current = inGame and (getCurrentGameWorld() or prev) or nil
+    onWorldPicked(i)
+    saveSettings()
+    refreshModeMenu()
+    if inGame and current and current ~= i and not leavingWorld then
+        leavingWorld = true
+        settings.Auto = true; autoPick = true
+        settings.GameWorld = 0
+        saveSettings()
+        notify("อยู่ " .. WORLDS[current].label .. " แต่เลือก " .. WORLDS[i].label .. " → ออกเกมไปเปลี่ยนโลก")
+        placing = false; skipping = false; upgrading = false; voting = false
+        task.spawn(function()
+            task.wait(1)
+            doBackToLobby()
+            task.wait(4)
+            if alive() and strictInGame() then
+                doSurrender()
+                task.wait(5)
+                doBackToLobby()
+                task.wait(4)
+            end
+            leavingWorld = false
+        end)
+        return true
+    end
+    return false
+end
+
+local function setFarmMode(i)
+    if not isWorldUnlocked(MODES[i].world) then notify(worldLockedMsg(MODES[i].world)); return end
+    local prevMode = settings.Mode
+    settings.Mode = i
+    settings.Auto = true; autoPick = true
+    saveSettings()
+    refreshModeMenu()
+    notify("โหมดฟาม: " .. MODES[i].short)
+    local leaving = requestWorld(MODES[i].world)
+    selectedLevel = autoLevel()
+    pcall(refreshLevelButtons)
+    -- อยู่ในเกมและด่านที่เล่นอยู่ไม่ตรงกับที่โหมดใหม่ต้องการ → ออกเกมกลับล็อบบี้ (ล็อบบี้จะเลือกด่านตามโหมดให้เอง)
+    if not leaving and not leavingWorld then
+        local inGame = strictInGame()
+        local playing = settings.PlayLevel
+        local validPlaying = type(playing) == "number" and playing >= 1 and playing <= #LEVELS
+        if inGame and (prevMode ~= i or not validPlaying or playing ~= selectedLevel) then
+            leavingWorld = true
+            leaving = true
+            settings.Auto = true; autoPick = true
+            settings.PlayLevel = 0
+            saveSettings()
+            notify("เปลี่ยนเป็นโหมด " .. MODES[i].short .. " → ออกเกมไปเลือก " .. LEVELS[selectedLevel])
+            placing = false; skipping = false; upgrading = false; voting = false
+            task.spawn(function()
+                task.wait(1)
+                doBackToLobby()
+                task.wait(4)
+                if alive() and strictInGame() then
+                    doSurrender()
+                    task.wait(5)
+                    doBackToLobby()
+                    task.wait(4)
+                end
+                leavingWorld = false
+            end)
+        end
+    end
+    if not leaving and playerGui:FindFirstChild("LevelSelectGui") then runLobbyFlow() end
+end
+
+local function glowBorder(obj, thickness, animate)
+    local stroke = create("UIStroke", {
+        Color = Color3.new(1, 1, 1), Thickness = thickness or 2,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, obj)
+    local grad = create("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, MENU_PURPLE),
+            ColorSequenceKeypoint.new(.5, MENU_SILVER),
+            ColorSequenceKeypoint.new(1, MENU_PURPLE),
+        }),
+    }, stroke)
+    if animate then
+        TweenService:Create(grad, TweenInfo.new(5, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), {Rotation = 360}):Play()
+    end
+    return stroke
+end
+
+local function buildModeMenu(parent)
+    modeOptionBtns, modeOptionDots = {}, {}
+    local MENU_W, MAIN_H, GAP_TO_LOGO = 460, 50, 130
+
+    local glow = create("Frame", {
+        AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .5, -GAP_TO_LOGO + 8),
+        Size = UDim2.fromOffset(MENU_W + 24, MAIN_H + 16),
+        BackgroundColor3 = MENU_PURPLE, BackgroundTransparency = .85, BorderSizePixel = 0,
+    }, parent)
+    round(glow, 22)
+    TweenService:Create(glow, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {BackgroundTransparency = .68}):Play()
+
+    local mainBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .5, -GAP_TO_LOGO),
+        Size = UDim2.fromOffset(MENU_W, MAIN_H), BackgroundColor3 = Color3.new(1, 1, 1),
+        BorderSizePixel = 0, Text = "", AutoButtonColor = false,
+    }, parent)
+    round(mainBtn, 14)
+    create("UIGradient", {
+        Color = ColorSequence.new(Color3.fromRGB(46, 24, 84), Color3.fromRGB(14, 8, 26)),
+        Rotation = 90,
+    }, mainBtn)
+    glowBorder(mainBtn, 2, true)
+
+    modeMainLabel = create("TextLabel", {
+        BackgroundTransparency = 1, Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(20, 0),
+        Font = Enum.Font.GothamBold, TextSize = 19, TextColor3 = MENU_SILVER, Text = "",
+        TextXAlignment = Enum.TextXAlignment.Center,
+    }, mainBtn)
+
+    local chevron = create("Frame", {
+        AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -18, .5, 0),
+        Size = UDim2.fromOffset(18, 10), BackgroundTransparency = 1,
+    }, mainBtn)
+    for _, d in ipairs({{5, 40}, {13, -40}}) do
+        create("Frame", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(d[1], 5),
+            Size = UDim2.fromOffset(11, 2), Rotation = d[2],
+            BackgroundColor3 = MENU_SILVER, BorderSizePixel = 0,
+        }, chevron)
+    end
+
+    local OPT_H, OPT_GAP = 60, 8
+    local list = create("Frame", {
+        AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .5, -GAP_TO_LOGO - MAIN_H - 12),
+        Size = UDim2.fromOffset(MENU_W, #MODES * OPT_H + (#MODES - 1) * OPT_GAP),
+        BackgroundTransparency = 1, Visible = false,
+    }, parent)
+    create("UIListLayout", {Padding = UDim.new(0, OPT_GAP), SortOrder = Enum.SortOrder.LayoutOrder}, list)
+
+    for i, m in ipairs(MODES) do
+        local b = create("TextButton", {
+            Size = UDim2.fromOffset(MENU_W, OPT_H), BackgroundColor3 = MENU_BASE, BorderSizePixel = 0,
+            Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = MENU_SILVER,
+            RichText = true, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+            Text = '<b>' .. m.title .. '</b>\n<font size="14" color="rgb(165,155,200)">' .. m.sub .. '</font>',
+            AutoButtonColor = false, LayoutOrder = i,
+        }, list)
+        round(b, 14)
+        padding(b, 48, 12, 0, 0)
+        glowBorder(b, 1.5)
+        local dot = create("Frame", {
+            AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, -30, .5, 0),
+            Size = UDim2.fromOffset(12, 12), BackgroundColor3 = Color3.fromRGB(70, 60, 95), BorderSizePixel = 0,
+        }, b)
+        round(dot, 12)
+        b.MouseEnter:Connect(function() tween(b, FAST, {BackgroundColor3 = MENU_HOVER}) end)
+        b.MouseLeave:Connect(function() tween(b, FAST, {BackgroundColor3 = optionBase(i)}) end)
+        b.MouseButton1Click:Connect(function()
+            list.Visible = false
+            tween(chevron, FAST, {Rotation = 0})
+            setFarmMode(i)
+        end)
+        modeOptionBtns[i] = b
+        modeOptionDots[i] = dot
+    end
+
+    mainBtn.MouseButton1Click:Connect(function()
+        list.Visible = not list.Visible
+        tween(chevron, FAST, {Rotation = list.Visible and 180 or 0})
+    end)
+    refreshModeMenu()
+end
+
+local function setBlack(on)
+    if on and not blackGui then
+        blackGui = create("ScreenGui", {
+            Name = "ZenthraBlack", IgnoreGuiInset = true, ResetOnSpawn = false,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 90,
+        }, playerGui)
+        local bg = create("Frame", {
+            Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+            BorderSizePixel = 0, Active = false,
+        }, blackGui)
+        logoImage = create("ImageLabel", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
+            Size = UDim2.fromOffset(220, 220), BackgroundTransparency = 1,
+            Image = getLogoAsset(), ScaleType = Enum.ScaleType.Fit,
+        }, bg)
+        if logoImage.Image == "" then
+            log("[Zenthra] ไม่เจอไฟล์ " .. LOGO_FILE .. " ใน workspace")
+        end
+        gemLabel = create("TextLabel", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, 150),
+            Size = UDim2.fromOffset(500, 80), BackgroundTransparency = 1,
+            Font = Enum.Font.GothamBold, TextSize = 34, TextColor3 = Color3.fromRGB(235, 234, 241),
+            Text = "💎 เพชร: ...",
+        }, bg)
+        levelTextLabel = create("TextLabel", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, 210),
+            Size = UDim2.fromOffset(500, 60), BackgroundTransparency = 1,
+            Font = Enum.Font.GothamBold, TextSize = 28, TextColor3 = Color3.fromRGB(211, 209, 218),
+            Text = "Level: ...",
+        }, bg)
+
+        buildModeMenu(bg)
+    end
+    if blackGui then blackGui.Enabled = on end
+    pcall(function() RunService:Set3dRenderingEnabled(not on) end)
+end
+local function refreshGems(notifyToo)
+    local v, src = getGems()
+    local textValue = v and ("💎 เพชร: " .. formatNumber(v)) or "💎 เพชร: อ่านไม่ได้"
+    if gemLabel and gemLabel.Parent then gemLabel.Text = textValue end
+    if levelTextLabel and levelTextLabel.Parent then
+        levelTextLabel.Text = getLevelText() or "Level: อ่านไม่ได้"
+    end
+    if notifyToo then
+        notify(textValue)
+        if src then log("[Zenthra] เพชรอ่านจาก", src) end
+    end
+    return textValue
+end
+local blackSection = farmTab:AddSection({
+    Title = "จอดำ / เพชร",
+    Description = "ปิดภาพเกมลดความร้อน แล้วโชว์จำนวนเพชรกลางจอ",
+    Column = "Left",
+})
+local gemButton
+blackSection:AddToggle({
+    Name = "จอดำ + แสดงเพชร",
+    Default = settings.Black,
+    Callback = function(v)
+        settings.Black = v; saveSettings()
+        setBlack(v)
+        if v then refreshGems(false) end
+    end,
+})
+gemButton = blackSection:AddButton({
+    Name = "💎 เพชรตอนนี้ (กดเพื่ออัปเดต)",
+    Callback = function()
+        gemButton.Text = refreshGems(true)
+    end,
+})
+if playerGui:FindFirstChild("ZenthraBlack") then playerGui.ZenthraBlack:Destroy() end
+setBlack(settings.Black)
+task.spawn(function()
+    while alive() do
+        if settings.Black then
+            local t = refreshGems(false)
+            if gemButton and gemButton.Parent then gemButton.Text = t end
+        end
+        task.wait(5)
+    end
+end)
+strictInGame = function()
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+            for _, d in ipairs(g:GetDescendants()) do
+                ytick()
+                if d:IsA("TextLabel") and d.Text ~= "" then
+                    local t = d.Text:lower()
+                    if (t:find("vote start", 1, true) or t:find("enemies remaining", 1, true)) and guiVisible(d) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+-- ══════════════ Watchdog: เวฟ+เงินนิ่งเกิน 5 นาทีในเกม → กลับล็อบบี้ ══════════════
+task.spawn(function()
+    local lastSig, lastChange = nil, os.clock()
+    while alive() do
+        task.wait(10)
+        local ok = pcall(function()
+            local sig = tostring(getWave()) .. "|" .. tostring(getMoney())
+            if sig ~= lastSig then
+                lastSig, lastChange = sig, os.clock()
+            elseif os.clock() - lastChange > 300 and strictInGame() then
+                notify("นิ่งนานเกิน → กลับล็อบบี้")
+                doBackToLobby()
+                lastChange = os.clock()
+            end
+        end)
+    end
+end)
+task.defer(function()
+    task.wait(2)
+    waitFor(function()
+        return playerGui:FindFirstChild("LevelSelectGui") or strictInGame()
+    end, 25)
+    local hasLobbyGui = playerGui:FindFirstChild("LevelSelectGui") ~= nil
+    local inGame = strictInGame() or (not hasLobbyGui and isInGame())
+    local pendingLobby = (not inGame) and (not hasLobbyGui)
+    log("[Zenthra] โหมด:", inGame and "ในเกม" or (hasLobbyGui and "ล็อบบี้" or "ไม่ทราบ"))
+    if inGame or not hasLobbyGui then
+        startInGameFeatures()
+    elseif settings.Lobby or autoPick then
+        runLobbyFlow()
+    end
+    local lastVisible = findVoteUI() ~= nil
+    while alive() do
+        task.wait(3)
+        if pendingLobby and playerGui:FindFirstChild("LevelSelectGui") and not strictInGame() then
+            pendingLobby = false
+            if settings.Lobby or autoPick then runLobbyFlow() end
+        elseif pendingLobby and strictInGame() then
+            pendingLobby = false
+        end
+        if playerGui:FindFirstChild("LevelSelectGui") then
+            pcall(readClearedFromGui)
+            if autoPick then selectedLevel = autoLevel() end
+            pcall(refreshLevelButtons)
+        end
+        local visible = findVoteUI() ~= nil
+        if visible and not lastVisible then
+            notify("รอบใหม่ เริ่มระบบออโต้อีกครั้ง")
+            voting = false
+            if settings.Start then startVoting() end
+            if settings.Place then startPlacing() end
+            if settings.Skip and not skipping then startSkipping() end
+            if settings.Upgrade then startUpgrading() end
+        end
+        lastVisible = visible
+    end
+end)
+end)
+if not __ok then
+    warn("[Zenthra] ERROR: " .. tostring(__err))
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra ERROR", Text = tostring(__err):sub(1, 180), Duration = 15})
+    end)
+else
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "โหลดเสร็จ กด RightShift ซ่อน/แสดง", Duration = 4})
+    end)
+end
