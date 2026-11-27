@@ -2,6 +2,8 @@ pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "เริ่มโหลดสคริปต์...", Duration = 3})
 end)
 local __ok, __err = pcall(function()
+-- ══════════ ตั้งค่า ══════════
+local SHOW_UI = false   -- false = ซ่อนหน้าต่าง Zenthra UI | true = แสดงหน้าต่างตอนรัน
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -515,7 +517,7 @@ function Zenthra:CreateWindow(options)
         return tab
     end
     bind(UserInputService.InputBegan, function(input,processed)
-        if not processed and input.KeyCode==(options.ToggleKey or Enum.KeyCode.RightShift) then
+        if options.ToggleKey and not processed and input.KeyCode==options.ToggleKey then
             shell.Visible=not shell.Visible
             shadow.Visible=shell.Visible
             outerBorder.Visible=shell.Visible
@@ -523,6 +525,14 @@ function Zenthra:CreateWindow(options)
         end
     end)
     screen.Destroying:Connect(function() if blur and blur.Parent then blur:Destroy() end end)
+
+    -- ซ่อน UI ตั้งแต่เริ่มรัน (ถ้า ShowUI = true จะแสดงหน้าต่างขึ้นมา)
+    local show = options.ShowUI == true
+    shell.Visible = show
+    shadow.Visible = show
+    outerBorder.Visible = show
+    blur.Enabled = show
+
     return window
 end
 -- ══════════════ ส่วนวาปเข้าประตู + เลือกด่าน + เริ่มเกม ══════════════
@@ -536,7 +546,8 @@ end
 local window = Zenthra:CreateWindow({
     Title = "Zenthra UI",
     Blur = 0,
-    ToggleKey = Enum.KeyCode.RightShift,
+    ShowUI = SHOW_UI,
+    ToggleKey = nil,   -- ถ้าอยากมีปุ่มกดเปิด/ปิด ให้เปลี่ยนเป็น Enum.KeyCode.RightShift
 })
 local farmTab = window:AddTab("ฟาม", "grid")
 local section = farmTab:AddSection({
@@ -1932,9 +1943,9 @@ for i, v in ipairs(FPS_OPTIONS) do
 end
 refreshFpsButtons()
 if settings.Fps > 0 then applyFps(settings.Fps, true) end
--- ══════════════ จอดำ + โลโก้ + เพชร + เลเวล ══════════════
+-- ══════════════ จอดำ + เพชร + เลเวล ══════════════
 local RunService = game:GetService("RunService")
-local blackGui, gemLabel, levelTextLabel, logoImage
+local blackGui, gemLabel, levelTextLabel
 local gemDumped = false
 local function parseAmount(str)
     local cleaned = tostring(str):gsub("<[^>]+>", "")
@@ -2007,14 +2018,6 @@ local function getLevelText()
         return readLevel(lbl)
     end
     return nil
-end
-local LOGO_FILE = "Zenthra_logo.png"
-local function getLogoAsset()
-    if getcustomasset and isfile and isfile(LOGO_FILE) then
-        local ok, asset = pcall(getcustomasset, LOGO_FILE)
-        if ok then return asset end
-    end
-    return ""
 end
 -- ══════════════ เมนูเลือกโหมดฟาม ══════════════
 -- 1 = ฟามเพชร: Planet Greenie ไต่ Act 1→6 แล้วลง Infinite (ยอมแพ้ที่เวฟ 6)
@@ -2181,10 +2184,10 @@ end
 
 local function buildModeMenu(parent)
     modeOptionBtns, modeOptionDots = {}, {}
-    local MENU_W, MAIN_H, GAP_TO_LOGO = 460, 50, 130
+    local MENU_W, MAIN_H, TOP = 460, 50, -150   -- TOP = ระยะปุ่มจากกลางจอ (ติดลบ = ขึ้นข้างบน)
 
     local glow = create("Frame", {
-        AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .5, -GAP_TO_LOGO + 8),
+        AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, TOP - 8),
         Size = UDim2.fromOffset(MENU_W + 24, MAIN_H + 16),
         BackgroundColor3 = MENU_PURPLE, BackgroundTransparency = .85, BorderSizePixel = 0,
     }, parent)
@@ -2192,7 +2195,7 @@ local function buildModeMenu(parent)
     TweenService:Create(glow, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {BackgroundTransparency = .68}):Play()
 
     local mainBtn = create("TextButton", {
-        AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .5, -GAP_TO_LOGO),
+        AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, TOP),
         Size = UDim2.fromOffset(MENU_W, MAIN_H), BackgroundColor3 = Color3.new(1, 1, 1),
         BorderSizePixel = 0, Text = "", AutoButtonColor = false,
     }, parent)
@@ -2209,6 +2212,7 @@ local function buildModeMenu(parent)
         TextXAlignment = Enum.TextXAlignment.Center,
     }, mainBtn)
 
+    -- ลูกศรชี้ลง (ไม่หมุน)
     local chevron = create("Frame", {
         AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -18, .5, 0),
         Size = UDim2.fromOffset(18, 10), BackgroundTransparency = 1,
@@ -2222,10 +2226,11 @@ local function buildModeMenu(parent)
     end
 
     local OPT_H, OPT_GAP = 60, 8
+    -- รายการเปิดลงมาด้านล่างปุ่ม (ทับตรงเพชร)
     local list = create("Frame", {
-        AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .5, -GAP_TO_LOGO - MAIN_H - 12),
+        AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, TOP + MAIN_H + 10),
         Size = UDim2.fromOffset(MENU_W, #MODES * OPT_H + (#MODES - 1) * OPT_GAP),
-        BackgroundTransparency = 1, Visible = false,
+        BackgroundTransparency = 1, Visible = false, ZIndex = 10,
     }, parent)
     create("UIListLayout", {Padding = UDim.new(0, OPT_GAP), SortOrder = Enum.SortOrder.LayoutOrder}, list)
 
@@ -2249,7 +2254,6 @@ local function buildModeMenu(parent)
         b.MouseLeave:Connect(function() tween(b, FAST, {BackgroundColor3 = optionBase(i)}) end)
         b.MouseButton1Click:Connect(function()
             list.Visible = false
-            tween(chevron, FAST, {Rotation = 0})
             setFarmMode(i)
         end)
         modeOptionBtns[i] = b
@@ -2258,7 +2262,6 @@ local function buildModeMenu(parent)
 
     mainBtn.MouseButton1Click:Connect(function()
         list.Visible = not list.Visible
-        tween(chevron, FAST, {Rotation = list.Visible and 180 or 0})
     end)
     refreshModeMenu()
 end
@@ -2273,22 +2276,14 @@ local function setBlack(on)
             Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
             BorderSizePixel = 0, Active = false,
         }, blackGui)
-        logoImage = create("ImageLabel", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
-            Size = UDim2.fromOffset(220, 220), BackgroundTransparency = 1,
-            Image = getLogoAsset(), ScaleType = Enum.ScaleType.Fit,
-        }, bg)
-        if logoImage.Image == "" then
-            log("[Zenthra] ไม่เจอไฟล์ " .. LOGO_FILE .. " ใน workspace")
-        end
         gemLabel = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, 150),
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, -50),
             Size = UDim2.fromOffset(500, 80), BackgroundTransparency = 1,
             Font = Enum.Font.GothamBold, TextSize = 34, TextColor3 = Color3.fromRGB(235, 234, 241),
             Text = "💎 เพชร: ...",
         }, bg)
         levelTextLabel = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, 210),
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, 10),
             Size = UDim2.fromOffset(500, 60), BackgroundTransparency = 1,
             Font = Enum.Font.GothamBold, TextSize = 28, TextColor3 = Color3.fromRGB(211, 209, 218),
             Text = "Level: ...",
@@ -2425,6 +2420,6 @@ if not __ok then
     end)
 else
     pcall(function()
-        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "โหลดเสร็จ กด RightShift ซ่อน/แสดง", Duration = 4})
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "โหลดเสร็จ", Duration = 4})
     end)
 end
