@@ -1,9 +1,9 @@
 pcall(function()
-    game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "เริ่มโหลดสคริปต์...", Duration = 3})
+    game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Support", Text = "เริ่มโหลดสคริปต์...", Duration = 3})
 end)
 local __ok, __err = pcall(function()
 -- ══════════ ตั้งค่า ══════════
-local SHOW_UI = false   -- false = ซ่อนหน้าต่าง Zenthra UI | true = แสดงหน้าต่างตอนรัน
+local SHOW_UI = false   -- false = ซ่อนหน้าต่าง Support UI | true = แสดงหน้าต่างตอนรัน
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -11,17 +11,17 @@ local Lighting = game:GetService("Lighting")
 local rbxSettings = settings   -- เก็บ settings() ของ Roblox ไว้ (ด้านล่างมีตัวแปร settings ของสคริปต์บังอยู่)
 -- ตัวฆ่าสคริปต์รอบเก่า
 local env = (getgenv and getgenv()) or _G
-env.ZenthraRunId = (env.ZenthraRunId or 0) + 1
-local RUN_ID = env.ZenthraRunId
-local function alive() return env.ZenthraRunId == RUN_ID end
+env.SupportRunId = (env.SupportRunId or 0) + 1
+local RUN_ID = env.SupportRunId
+local function alive() return env.SupportRunId == RUN_ID end
 -- ตัด connection ของรอบเก่าทิ้ง (กัน handler สะสมจนค้าง)
-if env.ZenthraConns then
-    for _, c in ipairs(env.ZenthraConns) do pcall(function() c:Disconnect() end) end
+if env.SupportConns then
+    for _, c in ipairs(env.SupportConns) do pcall(function() c:Disconnect() end) end
 end
-env.ZenthraConns = {}
+env.SupportConns = {}
 local function bind(signal, fn)
     local c = signal:Connect(fn)
-    table.insert(env.ZenthraConns, c)
+    table.insert(env.SupportConns, c)
     return c
 end
 -- เปิด log ได้ที่นี่ (ปิดไว้ลดภาระ console ตอนรันนาน)
@@ -40,8 +40,8 @@ while not player do
     player = Players.LocalPlayer
 end
 local playerGui = player:WaitForChild("PlayerGui")
-if playerGui:FindFirstChild("ZenthraUI") then playerGui.ZenthraUI:Destroy() end
-if Lighting:FindFirstChild("ZenthraUIBlur") then Lighting.ZenthraUIBlur:Destroy() end
+if playerGui:FindFirstChild("SupportUI") then playerGui.SupportUI:Destroy() end
+if Lighting:FindFirstChild("SupportUIBlur") then Lighting.SupportUIBlur:Destroy() end
 local COLORS = {
     black = Color3.fromRGB(0, 0, 0),
     card = Color3.fromRGB(4, 4, 5),
@@ -170,15 +170,15 @@ local function makeSwitch(parent, initial, callback)
     end)
     return {Instance = button, Set = set, Get = function() return value end}
 end
-local Zenthra = {}
-Zenthra.__index = Zenthra
-function Zenthra:CreateWindow(options)
+local Support = {}
+Support.__index = Support
+function Support:CreateWindow(options)
     options = options or {}
     local screen = create("ScreenGui", {
-        Name = "ZenthraUI", IgnoreGuiInset = true, ResetOnSpawn = false,
+        Name = "SupportUI", IgnoreGuiInset = true, ResetOnSpawn = false,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100,
     }, playerGui)
-    local blur = create("BlurEffect", {Name = "ZenthraUIBlur", Size = options.Blur or 0}, Lighting)
+    local blur = create("BlurEffect", {Name = "SupportUIBlur", Size = options.Blur or 0}, Lighting)
     local scaleRoot = create("Frame", {
         AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5),
         Size = UDim2.fromOffset(1080,680), BackgroundTransparency = 1,
@@ -255,7 +255,7 @@ function Zenthra:CreateWindow(options)
         }),
     }, sheen)
     makeLogo(header, UDim2.fromOffset(25,22))
-    local title = text(header, options.Title or "Zenthra UI", 21, Color3.fromRGB(248,248,248), true)
+    local title = text(header, options.Title or "Support UI", 21, Color3.fromRGB(248,248,248), true)
     title.Position = UDim2.fromOffset(70,9); title.Size = UDim2.fromOffset(210,54)
     local search = makeSearch(header, UDim2.new(1,-55,0,22))
     local body = create("Frame", {
@@ -541,10 +541,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DOOR_POS = Vector3.new(-43, 195, -491)
 local STEP_STUDS = 4
 local function notify(msg)
-    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Zenthra", Text = tostring(msg), Duration = 5}) end)
+    pcall(function() StarterGui:SetCore("SendNotification", {Title = "Support", Text = tostring(msg), Duration = 5}) end)
 end
-local window = Zenthra:CreateWindow({
-    Title = "Zenthra UI",
+local window = Support:CreateWindow({
+    Title = "Support UI",
     Blur = 0,
     ShowUI = SHOW_UI,
     ToggleKey = nil,   -- ถ้าอยากมีปุ่มกดเปิด/ปิด ให้เปลี่ยนเป็น Enum.KeyCode.RightShift
@@ -615,7 +615,7 @@ local LEVELS = {"Infinite", "Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6"
 local selectedLevel = 2          -- เริ่มที่ Act 1
 local autoPick = true
 local HttpSvc = game:GetService("HttpService")
-local CLEARED_FILE = "Zenthra_cleared.json"
+local CLEARED_FILE = "Support_cleared.json"
 local clearedByWorld = {namek = 0}
 local clearedCount = 0
 pcall(function()
@@ -642,7 +642,7 @@ local function readClearedFromGui()
         local a = tonumber(node.Text:match("(%d+)%s*/%s*%d+"))
         if a then
             if a ~= clearedCount then
-                log("[Zenthra] อัปเดตด่านที่ผ่าน:", clearedCount, "→", a)
+                log("[Support] อัปเดตด่านที่ผ่าน:", clearedCount, "→", a)
                 clearedCount = a
                 clearedByWorld[worldPrefix()] = a
                 pcall(function()
@@ -771,11 +771,11 @@ selectLevelAndConfirm = function()
     local id = getLevelId(level)
     local diff = (level == "Infinite") and DIFFICULTY_INF or DIFFICULTY_ACT
     currentLobby = findNearestLobby() or LOBBY
-    log("[Zenthra] lobby:", currentLobby, "level:", id, "diff:", diff)
+    log("[Support] lobby:", currentLobby, "level:", id, "diff:", diff)
     local ok1, res1 = invoke(C2S.request_join_lobby, 8, currentLobby)
     task.wait(0.3)
     local ok2, res2 = invoke(C2S.request_lock_level, 8, currentLobby, id, false, diff)
-    log("[Zenthra] join =", tostring(res1), "| lock =", tostring(res2))
+    log("[Support] join =", tostring(res1), "| lock =", tostring(res2))
     if ok1 and ok2 then
         notify("เลือก " .. level .. " (" .. currentLobby .. ")")
         return true
@@ -785,13 +785,13 @@ selectLevelAndConfirm = function()
 end
 startGame = function()
     local ok, res = invoke(C2S.request_start_game, 8, currentLobby)
-    log("[Zenthra] start =", tostring(res))
+    log("[Support] start =", tostring(res))
     notify(ok and "เริ่มเกมแล้ว" or ("เริ่มเกมไม่ได้: " .. tostring(res)))
     return ok
 end
 -- ══════════════ ระบบตั้งค่า ══════════════
 local HttpService = game:GetService("HttpService")
-local SETTINGS_FILE = "Zenthra_settings.json"
+local SETTINGS_FILE = "Support_settings.json"
 local settings = {Lobby = false, Place = true, Skip = true, Start = true, Auto = true, Surrender = false, SurrenderWave = 6, Replay = false, BackLobby = false, Fps = 0, Black = true, World = 1, Upgrade = true, Mode = 0, GameWorld = 0, EquipRoll = true, EquipCheck = true, AutoNext = true, PlayLevel = 0, AntiAfk = true, LowGfx = true}
 pcall(function()
     if isfile and readfile and isfile(SETTINGS_FILE) then
@@ -962,7 +962,7 @@ local function runPlacing(gen)
     end
     local usedPosKeys = {}
     local unitNeedsHill = {}
-    log("[Zenthra] วางยูนิตโลก:", WORLDS[selectedWorld].label)
+    log("[Support] วางยูนิตโลก:", WORLDS[selectedWorld].label)
     for _, unit in ipairs(units) do
         if not placing or not alive() or gen ~= placeGen then break end
         local placedCount = 0
@@ -999,7 +999,7 @@ local function runPlacing(gen)
                             unitNeedsHill[unit.UUID] = true
                         end
                         notify(string.format("วางช่อง %d (%d/%d)", unit.Slot, placedCount, COPIES_PER_UNIT))
-                        log(string.format("[Zenthra] [วางสำเร็จ] ช่อง %d ตัวที่ %d/%d", unit.Slot, placedCount, COPIES_PER_UNIT))
+                        log(string.format("[Support] [วางสำเร็จ] ช่อง %d ตัวที่ %d/%d", unit.Slot, placedCount, COPIES_PER_UNIT))
                         break
                     end
                 end
@@ -1029,10 +1029,10 @@ local function runPlacing(gen)
                 end
             end
             if not placedThisCopy and placing and alive() and gen == placeGen then
-                log(string.format("[Zenthra] [ข้ามตัวนี้] ช่อง %d ตัวที่ %d/%d", unit.Slot, copyNum, COPIES_PER_UNIT))
+                log(string.format("[Support] [ข้ามตัวนี้] ช่อง %d ตัวที่ %d/%d", unit.Slot, copyNum, COPIES_PER_UNIT))
             end
         end
-        log(string.format("[Zenthra] จบช่อง %d: วางได้ %d/%d ตัว", unit.Slot, placedCount, COPIES_PER_UNIT))
+        log(string.format("[Support] จบช่อง %d: วางได้ %d/%d ตัว", unit.Slot, placedCount, COPIES_PER_UNIT))
     end
     if gen == placeGen then
         if placing and alive() then
@@ -1116,7 +1116,7 @@ local function refreshCostNodes()
     costScanAt = os.clock()   -- กันสแกนซ้อน
     local list = {}
     for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+        if g.Name ~= "SupportUI" and g.Name ~= "SupportBlack" then
             for _, d in ipairs(g:GetDescendants()) do
                 ytick()
                 if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and parseUpgCost(d) then
@@ -1129,9 +1129,9 @@ local function refreshCostNodes()
     if not costReported then
         costReported = true
         if #list > 0 then
-            log("[Zenthra] พบป้ายราคาอัพ", #list)
+            log("[Support] พบป้ายราคาอัพ", #list)
         else
-            log("[Zenthra] ไม่เจอป้าย Upg: ใช้การประมาณราคาแทน")
+            log("[Support] ไม่เจอป้าย Upg: ใช้การประมาณราคาแทน")
         end
     end
 end
@@ -1190,7 +1190,7 @@ local function tryUpgradeOnce(u, st, need, known)
             st.needAbs = nil
             st.since = 0
             st.lastCost = before - after
-            log(string.format("[Zenthra] [อัพสำเร็จ] %s ขั้นที่ %d (ราคา ~%.0f)", u.Name, st.n, st.lastCost))
+            log(string.format("[Support] [อัพสำเร็จ] %s ขั้นที่ %d (ราคา ~%.0f)", u.Name, st.n, st.lastCost))
             return true
         end
     end
@@ -1200,7 +1200,7 @@ local function tryUpgradeOnce(u, st, need, known)
     st.needAbs = before + math.max(1, (st.lastCost or before * 0.25) * 0.15)
     if st.fails >= MAX_UPGRADE_FAILS or st.since >= 60 then
         st.max = true
-        log("[Zenthra] [อัพเต็มแล้ว] " .. u.Name .. " (อัพได้ " .. st.n .. " ขั้น)")
+        log("[Support] [อัพเต็มแล้ว] " .. u.Name .. " (อัพได้ " .. st.n .. " ขั้น)")
     end
     return false
 end
@@ -1255,7 +1255,7 @@ local function startUpgrading()
 end
 local function findVoteUI()
     for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+        if g.Name ~= "SupportUI" and g.Name ~= "SupportBlack" then
             for _, d in ipairs(g:GetDescendants()) do
                 ytick()
                 if d:IsA("TextLabel") and d.Text ~= "" and d.Text:lower():find("vote start", 1, true) and guiVisible(d) then
@@ -1287,7 +1287,7 @@ local function startVoting()
         for attempt = 1, 45 do
             if not settings.Start or not alive() then break end
             local ok, res = invoke(C2S.vote_start, 6)
-            log("[Zenthra] vote_start ครั้งที่", attempt, "| ok =", tostring(ok))
+            log("[Support] vote_start ครั้งที่", attempt, "| ok =", tostring(ok))
             local label, yesBtn = findVoteUI()
             if yesBtn then clickButton(yesBtn) end
             task.wait(2)
@@ -1332,7 +1332,7 @@ local function ensureUnits()
     local finalN, gemsLeft
     local ok, err = pcall(function()
         -- ใช้ตารางที่แคชไว้ (getgc หนักมาก ทำครั้งเดียวต่อเซสชัน)
-        local units = env.ZenthraUnitTable
+        local units = env.SupportUnitTable
         local function countUnits(t)
             local n = 0
             for _, v in pairs(t) do
@@ -1342,7 +1342,7 @@ local function ensureUnits()
         end
         if not units or countUnits(units) == 0 then
             units = findUnitTable()
-            env.ZenthraUnitTable = units
+            env.SupportUnitTable = units
         end
         if not units then notify("ไม่เจอตารางยูนิต"); return end
         local stats = player:FindFirstChild("_stats")
@@ -1373,7 +1373,7 @@ local function ensureUnits()
         local total, eq, _, uniqueCount = state()
         gemsLeft = gemsObj and gemsObj.Value or nil
         finalN = eq
-        log("[Zenthra] ยูนิต:", total, "| ไม่ซ้ำ:", uniqueCount, "| ใส่อยู่:", eq)
+        log("[Support] ยูนิต:", total, "| ไม่ซ้ำ:", uniqueCount, "| ใส่อยู่:", eq)
         if eq >= EQUIP_TARGET then
             notify("ครบ " .. EQUIP_TARGET .. " ช่องแล้ว")
             return
@@ -1423,7 +1423,7 @@ local function ensureUnits()
     end)
     equipBusy = false
     if not ok then notify("ใส่ยูนิต error: " .. tostring(err)) end
-    if finalN and finalN >= EQUIP_TARGET then env.ZenthraEquipOk = true end
+    if finalN and finalN >= EQUIP_TARGET then env.SupportEquipOk = true end
     return finalN, gemsLeft
 end
 -- ══════════════ ลำดับในล็อบบี้ ══════════════
@@ -1466,7 +1466,7 @@ local function runLobbyFlow(skipEquip)
             local root = char and char:FindFirstChild("HumanoidRootPart")
             if not root then notify("ไม่เจอตัวละคร"); return end
             -- เช็กยูนิตครบ 6 ช่อง (ข้ามถ้าเคยครบแล้วในเซสชันนี้)
-            if settings.EquipCheck and skipEquip ~= true and not env.ZenthraEquipOk then
+            if settings.EquipCheck and skipEquip ~= true and not env.SupportEquipOk then
                 notify("เช็กยูนิต 6 ช่องก่อนเข้าแมพ...")
                 local n, gems = ensureUnits()
                 if n and n < EQUIP_TARGET then
@@ -1480,7 +1480,7 @@ local function runLobbyFlow(skipEquip)
             checkCleared(char, root)
             if autoPick then selectedLevel = autoLevel() end
             pcall(refreshLevelButtons)
-            log("[Zenthra] ผ่านแล้ว", clearedCount, "/6 → เลือก", LEVELS[selectedLevel])
+            log("[Support] ผ่านแล้ว", clearedCount, "/6 → เลือก", LEVELS[selectedLevel])
             if selectLevelAndConfirm() then
                 task.wait(1)
                 if startGame() then
@@ -1560,7 +1560,7 @@ autoSection:AddToggle({
 local function isInGame()
     if getMoney() ~= nil then return true end
     for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+        if g.Name ~= "SupportUI" and g.Name ~= "SupportBlack" then
             for _, d in ipairs(g:GetDescendants()) do
                 ytick()
                 if d:IsA("TextLabel") and d.Text ~= "" then
@@ -1583,23 +1583,23 @@ end
 -- ══════════════ ยอมแพ้ / เล่นซ้ำ / กลับล็อบบี้ ══════════════
 local function doReplay()
     local ok, res = invoke(C2S.set_game_finished_vote, 8, "replay")
-    log("[Zenthra] replay | ok =", tostring(ok), "| res =", tostring(res))
+    log("[Support] replay | ok =", tostring(ok), "| res =", tostring(res))
     notify(ok and "ส่งโหวตเล่นซ้ำแล้ว" or ("เล่นซ้ำไม่ได้: " .. tostring(res)))
 end
 local function doNextStory()
     local ok, res = invoke(C2S.set_game_finished_vote, 8, "next_story")
-    log("[Zenthra] next_story | ok =", tostring(ok), "| res =", tostring(res))
+    log("[Support] next_story | ok =", tostring(ok), "| res =", tostring(res))
     return ok, res
 end
 local function doBackToLobby()
     local ok, res = invoke(C2S.teleport_back_to_lobby, 8)
-    log("[Zenthra] back to lobby | ok =", tostring(ok), "| res =", tostring(res))
+    log("[Support] back to lobby | ok =", tostring(ok), "| res =", tostring(res))
     notify(ok and "กำลังกลับล็อบบี้" or ("กลับล็อบบี้ไม่ได้: " .. tostring(res)))
     return ok
 end
 local function doSurrender()
     local ok, res = invoke(C2S.vote_lose_game, 8, true)
-    log("[Zenthra] surrender | ok =", tostring(ok), "| res =", tostring(res))
+    log("[Support] surrender | ok =", tostring(ok), "| res =", tostring(res))
     notify(ok and "ส่งโหวตยอมแพ้แล้ว" or ("ยอมแพ้ไม่ได้: " .. tostring(res)))
     return ok
 end
@@ -1690,14 +1690,14 @@ local function getWave()
     end
     waveLabel = nil
     for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+        if g.Name ~= "SupportUI" and g.Name ~= "SupportBlack" then
             for _, d in ipairs(g:GetDescendants()) do
                 ytick()
                 if d:IsA("TextLabel") and d.Text ~= "" then
                     local n = waveFromLabel(d)
                     if n and guiVisible(d) then
                         waveLabel = d
-                        log("[Zenthra] ป้ายเวฟที่ใช้:", d:GetFullName())
+                        log("[Support] ป้ายเวฟที่ใช้:", d:GetFullName())
                         return n
                     end
                 end
@@ -1710,7 +1710,7 @@ end
 local function scanFinishUI()
     local hasReplay, nextBtn = false, nil
     for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+        if g.Name ~= "SupportUI" and g.Name ~= "SupportBlack" then
             for _, d in ipairs(g:GetDescendants()) do
                 ytick()
                 if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" then
@@ -1761,7 +1761,7 @@ task.spawn(function()
             if surrenderOn and wave and wave >= surrenderWave and not finished
                 and (not lostAt or os.clock() - lostAt > 10) then
                 lostAt = os.clock()
-                log("[Zenthra] ถึงเวฟ", wave, "ยอมแพ้")
+                log("[Support] ถึงเวฟ", wave, "ยอมแพ้")
                 doSurrender()
             end
             local justLost = lostAt and os.clock() - lostAt < 40
@@ -1797,7 +1797,7 @@ task.spawn(function()
                             saveSettings()
                         end
                     elseif finishTries == 2 and nextBtn then
-                        log("[Zenthra] กดปุ่ม Next:", nextBtn:GetFullName())
+                        log("[Support] กดปุ่ม Next:", nextBtn:GetFullName())
                         clickButton(nextBtn)
                     else
                         notify("ไปด่านถัดไปไม่ได้ → กลับล็อบบี้")
@@ -1843,7 +1843,7 @@ local function lowGfxInstance(d)
         d.Reflectance = 0
         if not d:IsA("Terrain") then d.Material = Enum.Material.SmoothPlastic end
     elseif d:IsA("PostEffect") or d:IsA("Atmosphere") then
-        if d.Name ~= "ZenthraUIBlur" then
+        if d.Name ~= "SupportUIBlur" then
             if d:IsA("Atmosphere") then d.Density = 0 else d.Enabled = false end
         end
     end
@@ -1973,7 +1973,7 @@ local function getGems()
         if isGemName(k) and type(v) == "number" then return v, "attribute: " .. k end
     end
     for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+        if g.Name ~= "SupportUI" and g.Name ~= "SupportBlack" then
             for _, d in ipairs(g:GetDescendants()) do
                 ytick()
                 if d:IsA("TextLabel") and d.Text ~= "" then
@@ -1993,7 +1993,7 @@ local function getGems()
     end
     if not gemDumped then
         gemDumped = true
-        log("[Zenthra] หาเพชรไม่เจอ")
+        log("[Support] หาเพชรไม่เจอ")
     end
     return nil
 end
@@ -2269,7 +2269,7 @@ end
 local function setBlack(on)
     if on and not blackGui then
         blackGui = create("ScreenGui", {
-            Name = "ZenthraBlack", IgnoreGuiInset = true, ResetOnSpawn = false,
+            Name = "SupportBlack", IgnoreGuiInset = true, ResetOnSpawn = false,
             ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 90,
         }, playerGui)
         local bg = create("Frame", {
@@ -2303,7 +2303,7 @@ local function refreshGems(notifyToo)
     end
     if notifyToo then
         notify(textValue)
-        if src then log("[Zenthra] เพชรอ่านจาก", src) end
+        if src then log("[Support] เพชรอ่านจาก", src) end
     end
     return textValue
 end
@@ -2328,7 +2328,7 @@ gemButton = blackSection:AddButton({
         gemButton.Text = refreshGems(true)
     end,
 })
-if playerGui:FindFirstChild("ZenthraBlack") then playerGui.ZenthraBlack:Destroy() end
+if playerGui:FindFirstChild("SupportBlack") then playerGui.SupportBlack:Destroy() end
 setBlack(settings.Black)
 task.spawn(function()
     while alive() do
@@ -2341,7 +2341,7 @@ task.spawn(function()
 end)
 strictInGame = function()
     for _, g in ipairs(playerGui:GetChildren()) do
-        if g.Name ~= "ZenthraUI" and g.Name ~= "ZenthraBlack" then
+        if g.Name ~= "SupportUI" and g.Name ~= "SupportBlack" then
             for _, d in ipairs(g:GetDescendants()) do
                 ytick()
                 if d:IsA("TextLabel") and d.Text ~= "" then
@@ -2380,7 +2380,7 @@ task.defer(function()
     local hasLobbyGui = playerGui:FindFirstChild("LevelSelectGui") ~= nil
     local inGame = strictInGame() or (not hasLobbyGui and isInGame())
     local pendingLobby = (not inGame) and (not hasLobbyGui)
-    log("[Zenthra] โหมด:", inGame and "ในเกม" or (hasLobbyGui and "ล็อบบี้" or "ไม่ทราบ"))
+    log("[Support] โหมด:", inGame and "ในเกม" or (hasLobbyGui and "ล็อบบี้" or "ไม่ทราบ"))
     if inGame or not hasLobbyGui then
         startInGameFeatures()
     elseif settings.Lobby or autoPick then
@@ -2414,12 +2414,12 @@ task.defer(function()
 end)
 end)
 if not __ok then
-    warn("[Zenthra] ERROR: " .. tostring(__err))
+    warn("[Support] ERROR: " .. tostring(__err))
     pcall(function()
-        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra ERROR", Text = tostring(__err):sub(1, 180), Duration = 15})
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Support ERROR", Text = tostring(__err):sub(1, 180), Duration = 15})
     end)
 else
     pcall(function()
-        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Zenthra", Text = "โหลดเสร็จ", Duration = 4})
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Support", Text = "โหลดเสร็จ", Duration = 4})
     end)
 end
