@@ -1,1 +1,130 @@
+-- Support S : ตัวโหลดพร้อมช่องใส่คีย์ในเกม (Jnkie)
+-- ใส่ลิงก์ที่ได้จาก Jnkie ไว้ 2 ที่ด้านล่าง
 
+local BASE = "https://api.jnkie.com/api/v1/luascripts/public/"
+
+-- ใส่ PlaceId ของแต่ละแมพ = รหัสสคริปต์จาก Jnkie (ส่วนยาวๆ ก่อน /download)
+-- ดู PlaceId: รัน print(game.PlaceId) ใน executor ตอนอยู่ในแมพนั้น
+local SCRIPTS = {
+    [117419079466193] = "568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd", -- แมพ 1 (แก้เลข PlaceId)
+    [103076556916764] = "bec2641da0db4da778cb7d5a42b9788487e089e91acc4eec9e5c0790cc398032", -- แมพ 2 (แก้เลข PlaceId)
+}
+
+local hash = SCRIPTS[game.PlaceId]
+if not hash then
+    warn("[Support S] แมพนี้ยังไม่รองรับ PlaceId = " .. tostring(game.PlaceId))
+    return
+end
+local SCRIPT_URL = BASE .. hash .. "/download"
+local GET_KEY_LINK = "ใส่ลิงก์รับคีย์ของคุณตรงนี้"   -- ลิงก์หน้ารับคีย์จาก Jnkie
+local KEY_FILE = "Support S/Key.txt"
+
+local env = (getgenv and getgenv()) or _G
+
+local function runScript(key)
+    env.SCRIPT_KEY = key
+    loadstring(game:HttpGet(SCRIPT_URL))()
+end
+
+-- ถ้าเคยใส่คีย์ไว้แล้ว ใช้เลย ไม่ต้องกรอกใหม่
+local saved
+pcall(function()
+    if isfile and isfile(KEY_FILE) then
+        saved = readfile(KEY_FILE):gsub("%s+", "")
+    end
+end)
+if saved and saved ~= "" then
+    runScript(saved)
+    return
+end
+
+local parent = (gethui and gethui()) or game:GetService("CoreGui")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "SupportSKeyGui"
+gui.ResetOnSpawn = false
+gui.Parent = parent
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(320, 190)
+frame.Position = UDim2.new(0.5, -160, 0.5, -95)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 40)
+title.BackgroundTransparency = 1
+title.Text = "Support S - ใส่คีย์"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+title.Parent = frame
+
+local box = Instance.new("TextBox")
+box.Size = UDim2.new(1, -40, 0, 38)
+box.Position = UDim2.new(0, 20, 0, 50)
+box.BackgroundColor3 = Color3.fromRGB(45, 45, 56)
+box.PlaceholderText = "วางคีย์ที่นี่"
+box.Text = ""
+box.TextColor3 = Color3.new(1, 1, 1)
+box.PlaceholderColor3 = Color3.fromRGB(150, 150, 160)
+box.ClearTextOnFocus = false
+box.Font = Enum.Font.Gotham
+box.TextSize = 14
+box.Parent = frame
+Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -40, 0, 18)
+status.Position = UDim2.new(0, 20, 0, 92)
+status.BackgroundTransparency = 1
+status.Text = ""
+status.TextColor3 = Color3.fromRGB(255, 120, 120)
+status.Font = Enum.Font.Gotham
+status.TextSize = 12
+status.Parent = frame
+
+local function makeButton(text, x, w, color)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, w, 0, 38)
+    b.Position = UDim2.new(0, x, 0, 125)
+    b.BackgroundColor3 = color
+    b.Text = text
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 14
+    b.Parent = frame
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    return b
+end
+
+local getBtn = makeButton("รับคีย์", 20, 130, Color3.fromRGB(70, 70, 90))
+local okBtn = makeButton("ยืนยัน", 170, 130, Color3.fromRGB(80, 120, 255))
+
+getBtn.MouseButton1Click:Connect(function()
+    if setclipboard then
+        setclipboard(GET_KEY_LINK)
+        status.TextColor3 = Color3.fromRGB(120, 255, 160)
+        status.Text = "คัดลอกลิงก์แล้ว เอาไปเปิดในเบราว์เซอร์"
+    else
+        status.Text = "executor ไม่รองรับการคัดลอก: " .. GET_KEY_LINK
+    end
+end)
+
+okBtn.MouseButton1Click:Connect(function()
+    local key = box.Text:gsub("%s+", "")
+    if key == "" then
+        status.TextColor3 = Color3.fromRGB(255, 120, 120)
+        status.Text = "ยังไม่ได้ใส่คีย์"
+        return
+    end
+    pcall(function()
+        if makefolder and isfolder and not isfolder("Support S") then makefolder("Support S") end
+        writefile(KEY_FILE, key)
+    end)
+    gui:Destroy()
+    runScript(key)
+end)
