@@ -3,27 +3,87 @@
 
 local BASE = "https://api.jnkie.com/api/v1/luascripts/public/"
 
--- ใส่ PlaceId ของแต่ละแมพ = รหัสสคริปต์จาก Jnkie (ส่วนยาวๆ ก่อน /download)
--- ดู PlaceId: รัน print(game.PlaceId) ใน executor ตอนอยู่ในแมพนั้น
+-- ใส่ "GameId" ของแต่ละเกม แค่เกมละ 1 บรรทัด (ครอบคลุมล็อบบี้และทุกด่านของเกมนั้นอัตโนมัติ)
+-- ดูเลข: รัน print(game.GameId) ใน executor ตอนอยู่ในเกมนั้น
 local SCRIPTS = {
-    [117419079466193] = "568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd", -- แมพ 1 (แก้เลข PlaceId)
-    [103076556916764] = "cd7dcdc4318a22a483d70b6b749c20d0746c816e462efa034abde832ece73e84", -- แมพ 2 (แก้เลข PlaceId)
+    [10771908014] = "cd7dcdc4318a22a483d70b6b749c20d0746c816e462efa034abde832ece73e84", -- Dragon Tower Defense (DR)
+    [117419079466193] = "568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd", -- Raycity (RB)
 }
 
-local hash = SCRIPTS[game.PlaceId]
+local hash = SCRIPTS[game.GameId]
 if not hash then
-    warn("[Support S] แมพนี้ยังไม่รองรับ PlaceId = " .. tostring(game.PlaceId))
+    warn("[Support S] เกมนี้ยังไม่รองรับ GameId = " .. tostring(game.GameId))
     return
 end
 local SCRIPT_URL = BASE .. hash .. "/download"
+print("[Support S] GameId " .. tostring(game.GameId) .. " -> สคริปต์รหัส " .. hash:sub(1, 8) .. "...")
 local GET_KEY_LINK = "ใส่ลิงก์รับคีย์ของคุณตรงนี้"   -- ลิงก์หน้ารับคีย์จาก Jnkie
 local KEY_FILE = "Support S/Key.txt"
 
 local env = (getgenv and getgenv()) or _G
 
+local function clearKey()
+    pcall(function()
+        if delfile and isfile and isfile(KEY_FILE) then delfile(KEY_FILE) end
+    end)
+end
+
+local function saveKey(key)
+    pcall(function()
+        if makefolder and isfolder and not isfolder("Support S") then makefolder("Support S") end
+        writefile(KEY_FILE, key)
+    end)
+end
+
+-- ดูว่ามีหน้าต่างแจ้งคีย์ผิด/ไม่มีคีย์ขึ้นมาไหม (ข้อความจาก Jnkie)
+local function keyRejected()
+    local found = false
+    local roots = {}
+    pcall(function() if gethui then table.insert(roots, gethui()) end end)
+    pcall(function() table.insert(roots, game:GetService("CoreGui")) end)
+    pcall(function() table.insert(roots, game:GetService("Players").LocalPlayer.PlayerGui) end)
+    for _, root in ipairs(roots) do
+        pcall(function()
+            for _, d in ipairs(root:GetDescendants()) do
+                if d:IsA("TextLabel") then
+                    local t = d.Text:lower()
+                    if t:find("key", 1, true) and (t:find("invalid", 1, true)
+                        or t:find("no key", 1, true) or t:find("expired", 1, true)
+                        or t:find("try again", 1, true) or t:find("incorrect", 1, true)) then
+                        found = true
+                    end
+                end
+            end
+        end)
+        if found then return true end
+    end
+    return false
+end
+
 local function runScript(key)
     env.SCRIPT_KEY = key
-    loadstring(game:HttpGet(SCRIPT_URL))()
+    local ok, err = pcall(function()
+        loadstring(game:HttpGet(SCRIPT_URL))()
+    end)
+    if not ok then
+        clearKey()
+        warn("[Support S] โหลดสคริปต์ไม่สำเร็จ: " .. tostring(err))
+        return false
+    end
+    -- ดูผล 12 วิ: ถ้าคีย์ผิด ลบคีย์ที่เซฟไว้ ถ้าไม่มีปัญหาค่อยเซฟ
+    task.spawn(function()
+        local t0 = os.clock()
+        while os.clock() - t0 < 12 do
+            if keyRejected() then
+                clearKey()
+                warn("[Support S] คีย์ไม่ถูกต้อง ลบคีย์ที่เซฟไว้แล้ว รันใหม่เพื่อกรอกคีย์ใหม่")
+                return
+            end
+            task.wait(0.5)
+        end
+        saveKey(key)
+    end)
+    return true
 end
 
 -- ถ้าเคยใส่คีย์ไว้แล้ว ใช้เลย ไม่ต้องกรอกใหม่
@@ -121,10 +181,6 @@ okBtn.MouseButton1Click:Connect(function()
         status.Text = "ยังไม่ได้ใส่คีย์"
         return
     end
-    pcall(function()
-        if makefolder and isfolder and not isfolder("Support S") then makefolder("Support S") end
-        writefile(KEY_FILE, key)
-    end)
     gui:Destroy()
     runScript(key)
 end)
