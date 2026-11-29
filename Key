@@ -7,7 +7,7 @@ local BASE = "https://api.jnkie.com/api/v1/luascripts/public/"
 -- ดู PlaceId: รัน print(game.PlaceId) ใน executor ตอนอยู่ในแมพนั้น
 local SCRIPTS = {
     [117419079466193] = "568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd", -- แมพ 1 (แก้เลข PlaceId)
-    [103076556916764] = "bec2641da0db4da778cb7d5a42b9788487e089e91acc4eec9e5c0790cc398032", -- แมพ 2 (แก้เลข PlaceId)
+    [103076556916764] = "cd7dcdc4318a22a483d70b6b749c20d0746c816e462efa034abde832ece73e84", -- แมพ 2 (แก้เลข PlaceId)
 }
 
 local hash = SCRIPTS[game.PlaceId]
