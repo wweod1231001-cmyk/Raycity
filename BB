@@ -11,6 +11,11 @@ local MAPS = {
 		placeIds = {117419079466193},
 		url = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
 	},
+	{
+		name = "River Hunter",
+		placeIds = {92700843475315},
+		url = "https://api.jnkie.com/api/v1/luascripts/public/0a2ebaa808b737a0a2e319ef204874b648b9d1e1aec757fd07db4ab05fdebf0d/download",
+	},
 }
 
 local current = nil
