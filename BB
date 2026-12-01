@@ -27,6 +27,6 @@ print("PlaceId:", game.PlaceId, "| GameId:", game.GameId, "| Map:", current and 
 
 -- โหลดไฟล์ที่ 2
 local ok, err = pcall(function()
-	loadstring(game:HttpGet("https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/Ke"))()
+	loadstring(game:HttpGet("https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/KK"))()
 end)
 if not ok then warn("โหลดไฟล์ที่ 2 ไม่สำเร็จ:", err) end
