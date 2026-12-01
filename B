@@ -3,7 +3,7 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local MAPS = {
 	{
 		name = "Dragon Tower Defense",
-		placeIds = {103076556916764},
+		placeIds = {103076556916764, 90749532382026},
 		url = "https://api.jnkie.com/api/v1/luascripts/public/cd7dcdc4.../download",
 	},
 	{
@@ -27,6 +27,6 @@ print("PlaceId:", game.PlaceId, "| GameId:", game.GameId, "| Map:", current and 
 
 -- โหลดไฟล์ที่ 2
 local ok, err = pcall(function()
-	loadstring(game:HttpGet("https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/A"))()
+	loadstring(game:HttpGet("https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/Ke"))()
 end)
 if not ok then warn("โหลดไฟล์ที่ 2 ไม่สำเร็จ:", err) end
