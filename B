@@ -27,5 +27,5 @@ getgenv().SUPPORT_MAP = current
 
 print("PlaceId:", game.PlaceId, "| GameId:", game.GameId, "| Map:", current and current.name or "nil")
 
--- ไฟล์ที่ 2 (ที่ OBF แล้ว)
-loadstring(game:HttpGet("https://raw.githubusercontent.com/shoppp-eng/keyT/refs/heads/main/Keyobf"))()
+
+https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/A
