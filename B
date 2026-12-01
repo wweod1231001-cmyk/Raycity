@@ -4,12 +4,12 @@ local MAPS = {
 	{
 		name = "Dragon Tower Defense",
 		placeIds = {103076556916764},
-		url = "https://api.jnkie.com/api/v1/luascripts/public/cd7dcdc4318a22a483d70b6b749c20d0746c816e462efa034abde832ece73e84/download",
+		url = "https://api.jnkie.com/api/v1/luascripts/public/cd7dcdc4.../download",
 	},
 	{
 		name = "Raycity RB",
 		placeIds = {117419079466193},
-		url = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
+		url = "https://api.jnkie.com/api/v1/luascripts/public/568c3751.../download",
 	},
 }
 
@@ -22,10 +22,11 @@ for _, map in ipairs(MAPS) do
 	end
 end
 
--- ส่งแมพที่เจอ (หรือ nil ถ้าไม่รองรับ) ให้ไฟล์ที่ 2
 getgenv().SUPPORT_MAP = current
-
 print("PlaceId:", game.PlaceId, "| GameId:", game.GameId, "| Map:", current and current.name or "nil")
 
-
-https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/A
+-- โหลดไฟล์ที่ 2
+local ok, err = pcall(function()
+	loadstring(game:HttpGet("https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/A"))()
+end)
+if not ok then warn("โหลดไฟล์ที่ 2 ไม่สำเร็จ:", err) end
