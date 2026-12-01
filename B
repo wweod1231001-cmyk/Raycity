@@ -1,0 +1,31 @@
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local MAPS = {
+	{
+		name = "Dragon Tower Defense",
+		placeIds = {103076556916764},
+		url = "https://api.jnkie.com/api/v1/luascripts/public/cd7dcdc4318a22a483d70b6b749c20d0746c816e462efa034abde832ece73e84/download",
+	},
+	{
+		name = "Raycity RB",
+		placeIds = {117419079466193},
+		url = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
+	},
+}
+
+local current = nil
+for _, map in ipairs(MAPS) do
+	for _, id in ipairs(map.placeIds) do
+		if id == game.PlaceId or id == game.GameId then
+			current = map
+		end
+	end
+end
+
+-- ส่งแมพที่เจอ (หรือ nil ถ้าไม่รองรับ) ให้ไฟล์ที่ 2
+getgenv().SUPPORT_MAP = current
+
+print("PlaceId:", game.PlaceId, "| GameId:", game.GameId, "| Map:", current and current.name or "nil")
+
+-- ไฟล์ที่ 2 (ที่ OBF แล้ว)
+loadstring(game:HttpGet("https://raw.githubusercontent.com/shoppp-eng/keyT/refs/heads/main/Keyobf"))()
