@@ -16,6 +16,11 @@ local MAPS = {
 		placeIds = {92700843475315},
 		url = "https://api.jnkie.com/api/v1/luascripts/public/0a2ebaa808b737a0a2e319ef204874b648b9d1e1aec757fd07db4ab05fdebf0d/download",
 	},
+	{
+		name = "Vox Seas",
+		placeIds = {104067066727140},
+		url = "https://api.jnkie.com/api/v1/luascripts/public/5d5b01728dff129001d5f3a117358df0aef73da184e69bb43fc755993205e9df/download",
+	},
 }
 
 local current = nil
