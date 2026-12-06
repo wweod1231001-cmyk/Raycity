@@ -1,0 +1,919 @@
+--==================================================
+-- Support S UI Library (Clean & Modern Card Style)
+--==================================================
+
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local LocalPlayer = Players.LocalPlayer
+
+local Library = {
+    Flags = {},
+    ThemeName = "Nebula",
+}
+
+-- ชุดไอคอนมาตรฐาน (รองรับชื่อไอคอนจากโค้ดเดิมของคุณ)
+local Icons = {
+    ["house"] = "rbxassetid://98755624629571",
+    ["layout-dashboard"] = "rbxassetid://139929981863901",
+    ["bot"] = "rbxassetid://80451686744860",
+    ["map"] = "rbxassetid://95107167260947",
+    ["layers"] = "rbxassetid://81973586053257",
+    ["settings"] = "rbxassetid://80758916183665",
+    ["trending-up"] = "rbxassetid://81819858538839",
+    ["scroll-text"] = "rbxassetid://97321022666868",
+    ["repeat"] = "rbxassetid://121886242955173",
+    ["crosshair"] = "rbxassetid://134242818164054",
+    ["list"] = "rbxassetid://113179976918783",
+    ["refresh-cw"] = "rbxassetid://138133190015277",
+    ["power"] = "rbxassetid://96479131758775",
+    ["monitor"] = "rbxassetid://72664649203050",
+    ["search"] = "rbxassetid://121018724060431",
+    ["chevron-down"] = "rbxassetid://134243273101015",
+    ["check"] = "rbxassetid://93898873302694",
+    ["sparkles"] = "rbxassetid://138635884129147",
+}
+
+local function ResolveIcon(icon)
+    if not icon then return "" end
+    if type(icon) == "number" then return "rbxassetid://" .. tostring(icon) end
+    if type(icon) == "string" then
+        if Icons[icon] then return Icons[icon] end
+        if icon:match("^%d+$") then return "rbxassetid://" .. icon end
+        if icon:find("^rbxassetid://") or icon:find("^rbxthumb://") then return icon end
+    end
+    return ""
+end
+
+local Themes = {
+    Nebula = {
+        Background    = Color3.fromRGB(14, 12, 26),
+        Sidebar       = Color3.fromRGB(19, 16, 35),
+        Card          = Color3.fromRGB(24, 20, 44),
+        CardHover     = Color3.fromRGB(33, 28, 58),
+        Control       = Color3.fromRGB(36, 30, 64),
+        Stroke        = Color3.fromRGB(54, 46, 92),
+        Accent        = Color3.fromRGB(185, 125, 255),
+        Text          = Color3.fromRGB(245, 242, 255),
+        Muted         = Color3.fromRGB(150, 142, 180),
+        ToggleOff     = Color3.fromRGB(52, 45, 84),
+        Success       = Color3.fromRGB(80, 220, 140),
+        Error         = Color3.fromRGB(245, 95, 110),
+        Warning       = Color3.fromRGB(250, 185, 85),
+    },
+    Midnight = {
+        Background    = Color3.fromRGB(15, 18, 26),
+        Sidebar       = Color3.fromRGB(19, 23, 33),
+        Card          = Color3.fromRGB(24, 29, 41),
+        CardHover     = Color3.fromRGB(32, 39, 55),
+        Control       = Color3.fromRGB(35, 43, 60),
+        Stroke        = Color3.fromRGB(52, 62, 86),
+        Accent        = Color3.fromRGB(128, 160, 246),
+        Text          = Color3.fromRGB(240, 244, 252),
+        Muted         = Color3.fromRGB(140, 150, 175),
+        ToggleOff     = Color3.fromRGB(50, 58, 78),
+        Success       = Color3.fromRGB(80, 220, 140),
+        Error         = Color3.fromRGB(245, 95, 110),
+        Warning       = Color3.fromRGB(250, 185, 85),
+    }
+}
+
+local CurrentTheme = Themes.Nebula
+
+function Library:SetDefaultTheme(name)
+    if Themes[name] then
+        self.ThemeName = name
+        CurrentTheme = Themes[name]
+    end
+end
+
+local function Create(class, props, children)
+    local inst = Instance.new(class)
+    for k, v in pairs(props or {}) do inst[k] = v end
+    for _, child in ipairs(children or {}) do child.Parent = inst end
+    return inst
+end
+
+local function MakeDraggable(handle, target)
+    local dragging, dragInput, dragStart, startPos
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = target.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+function Library:CreateWindow(opts)
+    opts = opts or {}
+    local title = opts.Name or "Support S"
+    local subtitle = opts.LoadingSubtitle or "v1.0"
+    local iconAsset = ResolveIcon(opts.Icon)
+    local keybind = Enum.KeyCode[opts.ToggleUIKeybind or "RightControl"] or Enum.KeyCode.RightControl
+    local cfgOpts = type(opts.ConfigurationSaving) == "table" and opts.ConfigurationSaving or {}
+    local folderName = cfgOpts.FolderName or "Support S"
+    local fileName = cfgOpts.FileName or "Config"
+
+    local TargetParent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
+    if TargetParent:FindFirstChild("SupportS_LibraryUI") then
+        TargetParent:FindFirstChild("SupportS_LibraryUI"):Destroy()
+    end
+
+    local ScreenGui = Create("ScreenGui", {
+        Name = "SupportS_LibraryUI",
+        ResetOnSpawn = false,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = 999,
+        Parent = TargetParent
+    })
+
+    -- ระบบแจ้งเตือน (Notification Holder)
+    local NotifyHolder = Create("Frame", {
+        AnchorPoint = Vector2.new(1, 1),
+        Position = UDim2.new(1, -20, 1, -20),
+        Size = UDim2.new(0, 290, 1, -40),
+        BackgroundTransparency = 1,
+        ZIndex = 100,
+        Parent = ScreenGui
+    }, {
+        Create("UIListLayout", {
+            VerticalAlignment = Enum.VerticalAlignment.Bottom,
+            Padding = UDim.new(0, 8),
+            SortOrder = Enum.SortOrder.LayoutOrder
+        })
+    })
+
+    function Library:Notify(nOpts)
+        nOpts = nOpts or {}
+        local nType = nOpts.Type or "Info"
+        local accentCol = (nType == "Success" and CurrentTheme.Success) or (nType == "Error" and CurrentTheme.Error) or (nType == "Warning" and CurrentTheme.Warning) or CurrentTheme.Accent
+
+        local Toast = Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 62),
+            BackgroundColor3 = CurrentTheme.Card,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            Parent = NotifyHolder
+        }, {
+            Create("UICorner", { CornerRadius = UDim.new(0, 10) }),
+            Create("UIStroke", { Color = CurrentTheme.Stroke, Thickness = 1.2 }),
+            Create("Frame", {
+                Size = UDim2.new(0, 4, 1, 0),
+                BackgroundColor3 = accentCol,
+                BorderSizePixel = 0
+            }),
+            Create("TextLabel", {
+                Position = UDim2.new(0, 14, 0, 10),
+                Size = UDim2.new(1, -24, 0, 18),
+                BackgroundTransparency = 1,
+                Text = tostring(nOpts.Title or title),
+                TextColor3 = CurrentTheme.Text,
+                Font = Enum.Font.GothamBold,
+                TextSize = 14,
+                TextXAlignment = Enum.TextXAlignment.Left
+            }),
+            Create("TextLabel", {
+                Position = UDim2.new(0, 14, 0, 30),
+                Size = UDim2.new(1, -24, 0, 22),
+                BackgroundTransparency = 1,
+                Text = tostring(nOpts.Content or ""),
+                TextColor3 = CurrentTheme.Muted,
+                Font = Enum.Font.Gotham,
+                TextSize = 12,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd
+            })
+        })
+
+        task.delay(nOpts.Duration or 3, function()
+            if Toast and Toast.Parent then
+                TweenService:Create(Toast, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+                task.wait(0.25)
+                if Toast then Toast:Destroy() end
+            end
+        end)
+    end
+
+    -- Floating Toggle Pill (ปุ่มแคปซูลเวลาพับ UI - ขนาดใหญ่ชัดเจนสำหรับมือถือ)
+    local startTime = os.clock()
+    local TogglePill = Create("TextButton", {
+        Name = "TogglePill",
+        Size = UDim2.new(0, 210, 0, 46),
+        Position = UDim2.new(0.5, -105, 0, 14),
+        BackgroundColor3 = CurrentTheme.Sidebar,
+        Text = "",
+        AutoButtonColor = false,
+        Visible = false,
+        ZIndex = 50,
+        Parent = ScreenGui
+    }, {
+        Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+        Create("UIStroke", { Color = CurrentTheme.Stroke, Thickness = 1.3 }),
+        Create("ImageLabel", {
+            Size = UDim2.new(0, 28, 0, 28),
+            Position = UDim2.new(0, 10, 0.5, -14),
+            BackgroundTransparency = 1,
+            Image = iconAsset
+        }),
+        Create("TextLabel", {
+            Size = UDim2.new(0, 85, 1, 0),
+            Position = UDim2.new(0, 46, 0, 0),
+            BackgroundTransparency = 1,
+            Text = title,
+            TextColor3 = CurrentTheme.Text,
+            Font = Enum.Font.GothamBold,
+            TextSize = 15,
+            TextXAlignment = Enum.TextXAlignment.Left
+        }),
+        Create("Frame", {
+            Size = UDim2.new(0, 8, 0, 8),
+            Position = UDim2.new(0, 134, 0.5, -4),
+            BackgroundColor3 = CurrentTheme.Success
+        }, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) }),
+    })
+
+    local SessionLbl = Create("TextLabel", {
+        Size = UDim2.new(0, 56, 1, 0),
+        Position = UDim2.new(0, 148, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "0m 00s",
+        TextColor3 = CurrentTheme.Muted,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = TogglePill
+    })
+
+    task.spawn(function()
+        while ScreenGui.Parent do
+            local elapsed = math.floor(os.clock() - startTime)
+            SessionLbl.Text = string.format("%dm %02ds", math.floor(elapsed / 60), elapsed % 60)
+            task.wait(1)
+        end
+    end)
+    MakeDraggable(TogglePill, TogglePill)
+
+    -- Main Window
+    local MainFrame = Create("Frame", {
+        Name = "MainWindow",
+        Size = UDim2.new(0, 720, 0, 470),
+        Position = UDim2.new(0.5, -360, 0.5, -235),
+        BackgroundColor3 = CurrentTheme.Background,
+        ClipsDescendants = true,
+        Parent = ScreenGui
+    }, {
+        Create("UICorner", { CornerRadius = UDim.new(0, 14) }),
+        Create("UIStroke", { Color = CurrentTheme.Stroke, Thickness = 1.2 })
+    })
+
+    local WindowObj = {
+        Tabs = {},
+        Keybind = keybind,
+        ScreenGui = ScreenGui
+    }
+
+    function WindowObj:SetVisible(vis)
+        MainFrame.Visible = vis
+        TogglePill.Visible = not vis
+    end
+
+    function WindowObj:SetKeybind(newKey)
+        if type(newKey) == "string" then
+            self.Keybind = Enum.KeyCode[newKey] or self.Keybind
+        elseif typeof(newKey) == "EnumItem" then
+            self.Keybind = newKey
+        end
+    end
+
+    function WindowObj:Destroy()
+        ScreenGui:Destroy()
+    end
+
+    TogglePill.MouseButton1Click:Connect(function()
+        WindowObj:SetVisible(true)
+    end)
+
+    UserInputService.InputBegan:Connect(function(input, gp)
+        if not gp and input.KeyCode == WindowObj.Keybind then
+            WindowObj:SetVisible(not MainFrame.Visible)
+        end
+    end)
+
+    -- Sidebar (เมนูด้านซ้าย)
+    local Sidebar = Create("Frame", {
+        Size = UDim2.new(0, 210, 1, 0),
+        BackgroundColor3 = CurrentTheme.Sidebar,
+        BorderSizePixel = 0,
+        Parent = MainFrame
+    }, {
+        Create("Frame", {
+            Size = UDim2.new(0, 1, 1, 0),
+            Position = UDim2.new(1, 0, 0, 0),
+            BackgroundColor3 = CurrentTheme.Stroke,
+            BorderSizePixel = 0
+        })
+    })
+    MakeDraggable(Sidebar, MainFrame)
+
+    -- ปุ่มควบคุมมุมซ้ายบน (แดง = ปิด / เหลือง = พับ UI)
+    local Controls = Create("Frame", {
+        Size = UDim2.new(1, -28, 0, 14),
+        Position = UDim2.new(0, 16, 0, 14),
+        BackgroundTransparency = 1,
+        Parent = Sidebar
+    })
+
+    local function MakeDot(col, x, fn)
+        local b = Create("TextButton", {
+            Size = UDim2.new(0, 12, 0, 12),
+            Position = UDim2.new(0, x, 0, 0),
+            BackgroundColor3 = col,
+            Text = "",
+            AutoButtonColor = false,
+            Parent = Controls
+        }, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+        b.MouseButton1Click:Connect(fn)
+    end
+    MakeDot(Color3.fromRGB(255, 95, 86), 0, function() WindowObj:Destroy() end)
+    MakeDot(Color3.fromRGB(255, 189, 46), 20, function() WindowObj:SetVisible(false) end)
+    MakeDot(Color3.fromRGB(39, 201, 63), 40, function() end)
+
+    -- Logo & Script Name
+    Create("Frame", {
+        Size = UDim2.new(1, -28, 0, 42),
+        Position = UDim2.new(0, 14, 0, 38),
+        BackgroundTransparency = 1,
+        Parent = Sidebar
+    }, {
+        Create("ImageLabel", {
+            Size = UDim2.new(0, 36, 0, 36),
+            Position = UDim2.new(0, 0, 0.5, -18),
+            BackgroundColor3 = CurrentTheme.Control,
+            Image = iconAsset
+        }, { Create("UICorner", { CornerRadius = UDim.new(0, 10) }) }),
+        Create("TextLabel", {
+            Size = UDim2.new(1, -46, 0, 20),
+            Position = UDim2.new(0, 46, 0, 2),
+            BackgroundTransparency = 1,
+            Text = title,
+            TextColor3 = CurrentTheme.Text,
+            Font = Enum.Font.GothamBold,
+            TextSize = 17,
+            TextXAlignment = Enum.TextXAlignment.Left
+        }),
+        Create("TextLabel", {
+            Size = UDim2.new(1, -46, 0, 16),
+            Position = UDim2.new(0, 46, 0, 22),
+            BackgroundTransparency = 1,
+            Text = subtitle,
+            TextColor3 = CurrentTheme.Muted,
+            Font = Enum.Font.Gotham,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left
+        })
+    })
+
+    -- Search Box
+    local SearchBox = Create("TextBox", {
+        Size = UDim2.new(1, -28, 0, 32),
+        Position = UDim2.new(0, 14, 0, 90),
+        BackgroundColor3 = CurrentTheme.Control,
+        PlaceholderText = "  Search...",
+        PlaceholderColor3 = CurrentTheme.Muted,
+        Text = "",
+        TextColor3 = CurrentTheme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+        Parent = Sidebar
+    }, {
+        Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+        Create("UIStroke", { Color = CurrentTheme.Stroke, Thickness = 1 })
+    })
+
+    -- Tab List (ตัวหนังสือใหญ่ชัดเจน)
+    local TabList = Create("ScrollingFrame", {
+        Size = UDim2.new(1, -20, 1, -200),
+        Position = UDim2.new(0, 10, 0, 132),
+        BackgroundTransparency = 1,
+        ScrollBarThickness = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Parent = Sidebar
+    }, {
+        Create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+    })
+
+    -- Profile Card มุมซ้ายล่าง
+    local ProfileCard = Create("Frame", {
+        Size = UDim2.new(1, -24, 0, 48),
+        Position = UDim2.new(0, 12, 1, -58),
+        BackgroundColor3 = CurrentTheme.Card,
+        Parent = Sidebar
+    }, {
+        Create("UICorner", { CornerRadius = UDim.new(0, 10) }),
+        Create("UIStroke", { Color = CurrentTheme.Stroke, Thickness = 1 })
+    })
+
+    local Avatar = Create("ImageLabel", {
+        Size = UDim2.new(0, 32, 0, 32),
+        Position = UDim2.new(0, 8, 0.5, -16),
+        BackgroundColor3 = CurrentTheme.Control,
+        Parent = ProfileCard
+    }, {
+        Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+        Create("Frame", {
+            Size = UDim2.new(0, 9, 0, 9),
+            Position = UDim2.new(1, -8, 1, -8),
+            BackgroundColor3 = CurrentTheme.Success
+        }, {
+            Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+            Create("UIStroke", { Color = CurrentTheme.Card, Thickness = 1.5 })
+        })
+    })
+    task.spawn(function()
+        local ok, img = pcall(function()
+            return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+        end)
+        if ok then Avatar.Image = img end
+    end)
+
+    Create("TextLabel", {
+        Size = UDim2.new(1, -50, 0, 16),
+        Position = UDim2.new(0, 46, 0, 8),
+        BackgroundTransparency = 1,
+        Text = LocalPlayer.DisplayName,
+        TextColor3 = CurrentTheme.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = ProfileCard
+    })
+    Create("TextLabel", {
+        Size = UDim2.new(1, -50, 0, 14),
+        Position = UDim2.new(0, 46, 0, 25),
+        BackgroundTransparency = 1,
+        Text = "@" .. LocalPlayer.Name,
+        TextColor3 = CurrentTheme.Muted,
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = ProfileCard
+    })
+
+    -- Right Content Area
+    local ContentArea = Create("Frame", {
+        Size = UDim2.new(1, -210, 1, 0),
+        Position = UDim2.new(0, 210, 0, 0),
+        BackgroundTransparency = 1,
+        Parent = MainFrame
+    })
+    MakeDraggable(ContentArea, MainFrame)
+
+    local PageTitle = Create("TextLabel", {
+        Size = UDim2.new(1, -48, 0, 28),
+        Position = UDim2.new(0, 24, 0, 18),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = CurrentTheme.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 24,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = ContentArea
+    })
+
+    local PageSubtitle = Create("TextLabel", {
+        Size = UDim2.new(1, -48, 0, 18),
+        Position = UDim2.new(0, 24, 0, 48),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = CurrentTheme.Muted,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = ContentArea
+    })
+
+    local AllSearchableRows = {}
+
+    SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+        local q = string.lower(SearchBox.Text)
+        for _, item in ipairs(AllSearchableRows) do
+            item.Row.Visible = (q == "" or string.find(item.Name, q, 1, true) ~= nil)
+        end
+    end)
+
+    --==================================================
+    -- CREATE TAB API
+    --==================================================
+    function WindowObj:CreateTab(tOpts)
+        tOpts = tOpts or {}
+        local tabName = tOpts.Name or "Tab"
+        local tabSub = tOpts.Subtitle or ""
+        local tabIcon = ResolveIcon(tOpts.Icon)
+
+        local TabBtn = Create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 40),
+            BackgroundColor3 = CurrentTheme.CardHover,
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            Parent = TabList
+        }, { Create("UICorner", { CornerRadius = UDim.new(0, 8) }) })
+
+        local IconImg = Create("ImageLabel", {
+            Size = UDim2.new(0, 20, 0, 20),
+            Position = UDim2.new(0, 12, 0.5, -10),
+            BackgroundTransparency = 1,
+            Image = tabIcon,
+            ImageColor3 = CurrentTheme.Muted,
+            Parent = TabBtn
+        })
+
+        local TabLabel = Create("TextLabel", {
+            Size = UDim2.new(1, -46, 1, 0),
+            Position = UDim2.new(0, 42, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tabName,
+            TextColor3 = CurrentTheme.Muted,
+            Font = Enum.Font.GothamBold,
+            TextSize = 16,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Parent = TabBtn
+        })
+
+        local PageScroll = Create("ScrollingFrame", {
+            Size = UDim2.new(1, -48, 1, -85),
+            Position = UDim2.new(0, 24, 0, 76),
+            BackgroundTransparency = 1,
+            ScrollBarThickness = 3,
+            ScrollBarImageColor3 = CurrentTheme.Stroke,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            Visible = false,
+            Parent = ContentArea
+        }, {
+            Create("UIListLayout", { Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }),
+            Create("UIPadding", { PaddingBottom = UDim.new(0, 16) })
+        })
+
+        local EmptyState = Create("TextLabel", {
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            Text = "Nothing here yet",
+            TextColor3 = CurrentTheme.Muted,
+            Font = Enum.Font.Gotham,
+            TextSize = 14,
+            Visible = true,
+            Parent = PageScroll
+        })
+
+        local TabAPI = {}
+
+        local function SelectTab()
+            for _, t in ipairs(WindowObj.Tabs) do
+                t.Page.Visible = false
+                t.Btn.BackgroundTransparency = 1
+                t.Label.TextColor3 = CurrentTheme.Muted
+                t.Icon.ImageColor3 = CurrentTheme.Muted
+            end
+            PageScroll.Visible = true
+            TabBtn.BackgroundTransparency = 0
+            TabLabel.TextColor3 = CurrentTheme.Text
+            IconImg.ImageColor3 = CurrentTheme.Accent
+            PageTitle.Text = tabName
+            PageSubtitle.Text = tabSub
+        end
+
+        TabBtn.MouseButton1Click:Connect(SelectTab)
+        table.insert(WindowObj.Tabs, { Btn = TabBtn, Label = TabLabel, Icon = IconImg, Page = PageScroll, Select = SelectTab })
+        if #WindowObj.Tabs == 1 then SelectTab() end
+
+        function TabAPI:SetSubtitle(text)
+            tabSub = tostring(text)
+            if PageScroll.Visible then PageSubtitle.Text = tabSub end
+        end
+
+        -- สร้างการ์ดหมวดหมู่แบบรูปที่ 2 (AddSection)
+        function TabAPI:AddSection(sectionName)
+            EmptyState.Visible = false
+
+            local Wrapper = Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                Parent = PageScroll
+            }, {
+                Create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
+            })
+
+            if sectionName and sectionName ~= "" then
+                Create("TextLabel", {
+                    Size = UDim2.new(1, 0, 0, 18),
+                    BackgroundTransparency = 1,
+                    Text = sectionName,
+                    TextColor3 = CurrentTheme.Muted,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = Wrapper
+                })
+            end
+
+            local Card = Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundColor3 = CurrentTheme.Card,
+                Parent = Wrapper
+            }, {
+                Create("UICorner", { CornerRadius = UDim.new(0, 10) }),
+                Create("UIStroke", { Color = CurrentTheme.Stroke, Thickness = 1 }),
+                Create("UIListLayout", { Padding = UDim.new(0, 0), SortOrder = Enum.SortOrder.LayoutOrder })
+            })
+
+            local rowCount = 0
+            local function AddRowBase(titleText, descText, iconName, rightPad)
+                rowCount += 1
+                if rowCount > 1 then
+                    Create("Frame", {
+                        Size = UDim2.new(1, 0, 0, 1),
+                        BackgroundColor3 = CurrentTheme.Stroke,
+                        BorderSizePixel = 0,
+                        Parent = Card
+                    })
+                end
+
+                local hasDesc = (descText and descText ~= "")
+                local Row = Create("Frame", {
+                    Size = UDim2.new(1, 0, 0, hasDesc and 58 or 46),
+                    BackgroundTransparency = 1,
+                    Parent = Card
+                })
+
+                local iconId = ResolveIcon(iconName)
+                if iconId ~= "" then
+                    local Badge = Create("Frame", {
+                        Size = UDim2.new(0, 28, 0, 28),
+                        Position = UDim2.new(0, 14, 0.5, -14),
+                        BackgroundColor3 = CurrentTheme.Control,
+                        Parent = Row
+                    }, {
+                        Create("UICorner", { CornerRadius = UDim.new(0, 7) }),
+                        Create("ImageLabel", {
+                            Size = UDim2.new(0, 16, 0, 16),
+                            Position = UDim2.new(0.5, -8, 0.5, -8),
+                            BackgroundTransparency = 1,
+                            Image = iconId,
+                            ImageColor3 = CurrentTheme.Accent
+                        })
+                    })
+                end
+
+                local leftX = (iconId ~= "") and 52 or 16
+                Create("TextLabel", {
+                    Size = UDim2.new(1, -(leftX + rightPad + 16), 0, 18),
+                    Position = UDim2.new(0, leftX, 0, hasDesc and 11 or 14),
+                    BackgroundTransparency = 1,
+                    Text = titleText,
+                    TextColor3 = CurrentTheme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 14,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = Row
+                })
+
+                if hasDesc then
+                    Create("TextLabel", {
+                        Size = UDim2.new(1, -(leftX + rightPad + 16), 0, 14),
+                        Position = UDim2.new(0, leftX, 0, 31),
+                        BackgroundTransparency = 1,
+                        Text = descText,
+                        TextColor3 = CurrentTheme.Muted,
+                        Font = Enum.Font.Gotham,
+                        TextSize = 11,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        Parent = Row
+                    })
+                end
+
+                table.insert(AllSearchableRows, { Row = Row, Name = string.lower(titleText) })
+                return Row
+            end
+
+            local SectionAPI = {}
+
+            function SectionAPI:AddStatus(text)
+                rowCount += 1
+                local Row = Create("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = Card })
+                local Lbl = Create("TextLabel", {
+                    Size = UDim2.new(1, -32, 1, 0),
+                    Position = UDim2.new(0, 16, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = text,
+                    TextColor3 = CurrentTheme.Muted,
+                    Font = Enum.Font.Gotham,
+                    TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = Row
+                })
+                return { SetText = function(_, t) Lbl.Text = tostring(t) end }
+            end
+
+            function SectionAPI:CreateToggle(cfg)
+                local Row = AddRowBase(cfg.Name or "Toggle", cfg.Description or cfg.Desc, cfg.Icon, 56)
+                local state = cfg.Default == true or cfg.CurrentValue == true
+
+                local Switch = Create("TextButton", {
+                    Size = UDim2.new(0, 44, 0, 24),
+                    Position = UDim2.new(1, -58, 0.5, -12),
+                    BackgroundColor3 = state and CurrentTheme.Accent or CurrentTheme.ToggleOff,
+                    Text = "",
+                    AutoButtonColor = false,
+                    Parent = Row
+                }, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
+                local Knob = Create("Frame", {
+                    Size = UDim2.new(0, 18, 0, 18),
+                    Position = state and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9),
+                    BackgroundColor3 = Color3.new(1, 1, 1),
+                    Parent = Switch
+                }, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
+                local ToggleObj = { Value = state }
+                function ToggleObj:Set(val)
+                    state = val == true
+                    ToggleObj.Value = state
+                    TweenService:Create(Switch, TweenInfo.new(0.18), { BackgroundColor3 = state and CurrentTheme.Accent or CurrentTheme.ToggleOff }):Play()
+                    TweenService:Create(Knob, TweenInfo.new(0.18), { Position = state and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9) }):Play()
+                    if cfg.Callback then task.spawn(cfg.Callback, state) end
+                end
+
+                Switch.MouseButton1Click:Connect(function() ToggleObj:Set(not state) end)
+                if cfg.Flag then Library.Flags[cfg.Flag] = ToggleObj end
+                return ToggleObj
+            end
+            SectionAPI.AddToggle = SectionAPI.CreateToggle
+
+            function SectionAPI:CreateDropdown(cfg)
+                local Row = AddRowBase(cfg.Name or "Dropdown", cfg.Description or cfg.Desc, cfg.Icon, 165)
+                local options = cfg.Options or cfg.Values or { "None" }
+                local selected = cfg.Default or cfg.CurrentOption or options[1]
+                local opened = false
+
+                local Btn = Create("TextButton", {
+                    Size = UDim2.new(0, 155, 0, 30),
+                    Position = UDim2.new(1, -169, 0.5, -15),
+                    BackgroundColor3 = CurrentTheme.Control,
+                    Text = tostring(selected) .. "  ▾",
+                    TextColor3 = CurrentTheme.Text,
+                    Font = Enum.Font.Gotham,
+                    TextSize = 12,
+                    AutoButtonColor = false,
+                    Parent = Row
+                }, {
+                    Create("UICorner", { CornerRadius = UDim.new(0, 7) }),
+                    Create("UIStroke", { Color = CurrentTheme.Stroke, Thickness = 1 })
+                })
+
+                local DropList = Create("Frame", {
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BackgroundColor3 = CurrentTheme.Control,
+                    Visible = false,
+                    Parent = Card
+                }, {
+                    Create("UIListLayout", { Padding = UDim.new(0, 2) }),
+                    Create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16) })
+                })
+
+                local DropObj = { Value = selected }
+                local function Populate(list)
+                    for _, c in ipairs(DropList:GetChildren()) do
+                        if c:IsA("TextButton") then c:Destroy() end
+                    end
+                    for _, opt in ipairs(list) do
+                        local OptBtn = Create("TextButton", {
+                            Size = UDim2.new(1, 0, 0, 28),
+                            BackgroundColor3 = CurrentTheme.Card,
+                            Text = "  " .. tostring(opt),
+                            TextColor3 = CurrentTheme.Text,
+                            Font = Enum.Font.Gotham,
+                            TextSize = 12,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            Parent = DropList
+                        }, { Create("UICorner", { CornerRadius = UDim.new(0, 6) }) })
+
+                        OptBtn.MouseButton1Click:Connect(function()
+                            selected = opt
+                            DropObj.Value = selected
+                            Btn.Text = tostring(selected) .. "  ▾"
+                            opened = false
+                            DropList.Visible = false
+                            if cfg.Callback then task.spawn(cfg.Callback, selected) end
+                        end)
+                    end
+                end
+                Populate(options)
+
+                Btn.MouseButton1Click:Connect(function()
+                    opened = not opened
+                    DropList.Visible = opened
+                end)
+
+                function DropObj:Set(val)
+                    selected = val
+                    DropObj.Value = val
+                    Btn.Text = tostring(val) .. "  ▾"
+                end
+                function DropObj:Refresh(newList) Populate(newList) end
+                if cfg.Flag then Library.Flags[cfg.Flag] = DropObj end
+                return DropObj
+            end
+            SectionAPI.AddDropdown = SectionAPI.CreateDropdown
+
+            function SectionAPI:CreateButton(cfg)
+                local Row = AddRowBase(cfg.Name or "Button", cfg.Description or cfg.Desc, cfg.Icon, 95)
+
+                local Btn = Create("TextButton", {
+                    Size = UDim2.new(0, 84, 0, 30),
+                    Position = UDim2.new(1, -98, 0.5, -15),
+                    BackgroundColor3 = CurrentTheme.Control,
+                    Text = cfg.ButtonText or "Click",
+                    TextColor3 = CurrentTheme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 12,
+                    AutoButtonColor = false,
+                    Parent = Row
+                }, {
+                    Create("UICorner", { CornerRadius = UDim.new(0, 7) }),
+                    Create("UIStroke", { Color = CurrentTheme.Stroke, Thickness = 1 })
+                })
+
+                Btn.MouseButton1Click:Connect(function()
+                    if cfg.Callback then task.spawn(cfg.Callback) end
+                end)
+            end
+            SectionAPI.AddButton = SectionAPI.CreateButton
+
+            return SectionAPI
+        end
+
+        return TabAPI
+    end
+
+    -- ระบบ Save / Load Config
+    function WindowObj:SaveConfig()
+        if type(writefile) ~= "function" then return end
+        pcall(function()
+            if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(folderName) then
+                makefolder(folderName)
+            end
+            local data = {}
+            for flag, obj in pairs(Library.Flags) do
+                data[flag] = obj.Value
+            end
+            writefile(folderName .. "/" .. fileName .. ".json", HttpService:JSONEncode(data))
+            Library:Notify({ Title = "Config", Content = "Saved successfully!", Type = "Success", Duration = 2 })
+        end)
+    end
+
+    function WindowObj:LoadAutoload()
+        if type(readfile) ~= "function" or type(isfile) ~= "function" then return end
+        local path = folderName .. "/" .. fileName .. ".json"
+        if isfile(path) then
+            pcall(function()
+                local data = HttpService:JSONDecode(readfile(path))
+                for flag, val in pairs(data) do
+                    if Library.Flags[flag] and Library.Flags[flag].Set then
+                        Library.Flags[flag]:Set(val)
+                    end
+                end
+            end)
+        end
+    end
+
+    return WindowObj
+end
+
+return Library
