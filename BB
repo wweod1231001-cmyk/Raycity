@@ -1,4 +1,3 @@
-
 if not game:IsLoaded() then game.Loaded:Wait() end
 
 local MAPS = {
@@ -27,6 +26,11 @@ local MAPS = {
 		placeIds = {129481103505596},
 		url = "https://api.jnkie.com/api/v1/luascripts/public/39f6387e1c054d39b21a31f7ffe6489ebe11550b744796f092991300ba1ba2e4/download",
 	},
+	{
+		name = "Saimai Town",
+		placeIds = {94073499984480},
+		url = "https://api.jnkie.com/api/v1/luascripts/public/99a0586a8b73d5013466dacb7593c8f5d0a0826a252fc7fedf7e2a82afc0264b/download",
+	},
 }
 
 local current = nil
@@ -34,8 +38,10 @@ for _, map in ipairs(MAPS) do
 	for _, id in ipairs(map.placeIds) do
 		if id == game.PlaceId or id == game.GameId then
 			current = map
+			break
 		end
 	end
+	if current then break end
 end
 
 getgenv().SUPPORT_MAP = current
