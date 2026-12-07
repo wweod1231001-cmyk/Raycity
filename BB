@@ -22,6 +22,11 @@ local MAPS = {
 		url = "https://api.jnkie.com/api/v1/luascripts/public/5d5b01728dff129001d5f3a117358df0aef73da184e69bb43fc755993205e9df/download",
 	},
 }
+	{
+		name = "Native Southerner",
+		placeIds = {129481103505596},
+		url = "https://api.jnkie.com/api/v1/luascripts/public/39f6387e1c054d39b21a31f7ffe6489ebe11550b744796f092991300ba1ba2e4/download",
+	},
 
 local current = nil
 for _, map in ipairs(MAPS) do
