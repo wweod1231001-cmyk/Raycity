@@ -3,7 +3,6 @@ if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
--- ระบบตรวจจับแมพ
 local MAPS = {
     {
         name = "Dragon Tower Defense",
@@ -63,20 +62,4 @@ end)
 
 if not ok then
     warn("KK Error:", err)
-end
-
--- ESP แยกจากระบบตรวจจับแมพ
-local ESP_URL =
-    "https://api.jnkie.com/api/v1/luascripts/public/04eb78e30acca295ee17899da2b2ea560a12466ccbe118a2b711948fce4152c7/download"
-
-local espOk, espErr = pcall(function()
-    local source = game:HttpGet(ESP_URL)
-    local fn, compileErr = loadstring(source)
-
-    assert(fn, compileErr)
-    fn()
-end)
-
-if not espOk then
-    warn("ESP Error:", espErr)
 end
