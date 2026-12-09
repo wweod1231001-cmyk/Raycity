@@ -1,58 +1,82 @@
-if not game:IsLoaded() then game.Loaded:Wait() end
 
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+-- ระบบตรวจจับแมพ
 local MAPS = {
-	{
-		name = "Dragon Tower Defense",
-		placeIds = {103076556916764, 90749532382026},
-		url = "https://api.jnkie.com/api/v1/luascripts/public/cd7dcdc4318a22a483d70b6b749c20d0746c816e462efa034abde832ece73e84/download",
-	},
-	{
-		name = "Raycity RB",
-		placeIds = {117419079466193},
-		url = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
-	},
-	{
-		name = "River Hunter",
-		placeIds = {92700843475315},
-		url = "https://api.jnkie.com/api/v1/luascripts/public/0a2ebaa808b737a0a2e319ef204874b648b9d1e1aec757fd07db4ab05fdebf0d/download",
-	},
-	{
-		name = "Vox Seas",
-		placeIds = {104067066727140},
-		url = "https://api.jnkie.com/api/v1/luascripts/public/5d5b01728dff129001d5f3a117358df0aef73da184e69bb43fc755993205e9df/download",
-	},
-	{
-		name = "Native Southerner",
-		placeIds = {129481103505596},
-		url = "https://api.jnkie.com/api/v1/luascripts/public/39f6387e1c054d39b21a31f7ffe6489ebe11550b744796f092991300ba1ba2e4/download",
-	},
-	{
-		name = "Saimai Town",
-		placeIds = {94073499984480},
-		url = "https://api.jnkie.com/api/v1/luascripts/public/99a0586a8b73d5013466dacb7593c8f5d0a0826a252fc7fedf7e2a82afc0264b/download",
-	},
+    {
+        name = "Dragon Tower Defense",
+        placeIds = {103076556916764, 90749532382026},
+        url = "https://api.jnkie.com/api/v1/luascripts/public/cd7dcdc4318a22a483d70b6b749c20d0746c816e462efa034abde832ece73e84/download",
+    },
+    {
+        name = "Raycity RB",
+        placeIds = {117419079466193},
+        url = "https://api.jnkie.com/api/v1/luascripts/public/568c3751bab95f9cbc44e3ed951f91be03031a97202e6e40b62770f6f99fd6dd/download",
+    },
+    {
+        name = "River Hunter",
+        placeIds = {92700843475315},
+        url = "https://api.jnkie.com/api/v1/luascripts/public/0a2ebaa808b737a0a2e319ef204874b648b9d1e1aec757fd07db4ab05fdebf0d/download",
+    },
+    {
+        name = "Vox Seas",
+        placeIds = {104067066727140},
+        url = "https://api.jnkie.com/api/v1/luascripts/public/5d5b01728dff129001d5f3a117358df0aef73da184e69bb43fc755993205e9df/download",
+    },
+    {
+        name = "Native Southerner",
+        placeIds = {129481103505596},
+        url = "https://api.jnkie.com/api/v1/luascripts/public/39f6387e1c054d39b21a31f7ffe6489ebe11550b744796f092991300ba1ba2e4/download",
+    },
+    {
+        name = "Saimai Town",
+        placeIds = {94073499984480},
+        url = "https://api.jnkie.com/api/v1/luascripts/public/99a0586a8b73d5013466dacb7593c8f5d0a0826a252fc7fedf7e2a82afc0264b/download",
+    },
 }
 
 local current = nil
+
 for _, map in ipairs(MAPS) do
-	for _, id in ipairs(map.placeIds) do
-		if id == game.PlaceId or id == game.GameId then
-			current = map
-			break
-		end
-	end
-	if current then break end
+    for _, id in ipairs(map.placeIds) do
+        if id == game.PlaceId or id == game.GameId then
+            current = map
+            break
+        end
+    end
+    if current then break end
 end
 
 getgenv().SUPPORT_MAP = current
 
-print("PlaceId:", game.PlaceId, "| GameId:", game.GameId, "| Map:", current and current.name or "nil")
+print("Map:", current and current.name or "Unsupported")
+print("PlaceId:", game.PlaceId)
 
--- โหลดไฟล์ที่ 2 (ไฟล์เดิม)
+-- โหลดไฟล์ KK เดิม
 local ok, err = pcall(function()
-	loadstring(game:HttpGet("https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/KK"))()
+    loadstring(game:HttpGet(
+        "https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/KK"
+    ))()
 end)
 
 if not ok then
-	warn("โหลดไฟล์ที่ 2 ไม่สำเร็จ:", err)
+    warn("KK Error:", err)
+end
+
+-- ESP แยกจากระบบตรวจจับแมพ
+local ESP_URL =
+    "https://api.jnkie.com/api/v1/luascripts/public/04eb78e30acca295ee17899da2b2ea560a12466ccbe118a2b711948fce4152c7/download"
+
+local espOk, espErr = pcall(function()
+    local source = game:HttpGet(ESP_URL)
+    local fn, compileErr = loadstring(source)
+
+    assert(fn, compileErr)
+    fn()
+end)
+
+if not espOk then
+    warn("ESP Error:", espErr)
 end
