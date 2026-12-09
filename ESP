@@ -1,0 +1,23 @@
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+-- ไม่เช็ค placeIds แล้ว ใช้ได้ทุกแมพ
+getgenv().SUPPORT_MAP = {
+    name = "ESP",
+    url = "https://api.jnkie.com/api/v1/luascripts/public/7ed75acf3702bde6bf94dd8fd38bd6ec8f8ef0a2acfb82b37ae58186ff315911/download",
+}
+
+print("Map:", getgenv().SUPPORT_MAP.name)
+print("PlaceId:", game.PlaceId)
+
+-- โหลดไฟล์ KK เดิม
+local ok, err = pcall(function()
+    loadstring(game:HttpGet(
+        "https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/KK"
+    ))()
+end)
+
+if not ok then
+    warn("KK Error:", err)
+end
