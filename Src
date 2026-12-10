@@ -1,0 +1,683 @@
+
+-- Steal an Anime Pack — Valley Of The End Auto Enter (v3 + Save Config)
+-- จำสถานะเปิด/ปิดลงไฟล์: ถ้าเปิด Auto Enter ไว้ พอกลับเข้าแมพหลักแล้วรันสคริปต์ (หรือใส่ AutoExec) จะกดเข้า Valley Of The End ให้อัตโนมัติทันที
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    LocalPlayer = Players.LocalPlayer
+end
+
+local env = (getgenv and getgenv()) or _G
+if type(env._SAP_ValleyEnterCleanup) == "function" then
+    pcall(env._SAP_ValleyEnterCleanup)
+    task.wait(0.1)
+end
+
+-- ระบบเซฟ/โหลดค่าเปิด-ปิด (จำค่าข้ามการย้ายแมพ/รีจอย)
+local CONFIG_FILE = "sap_valley_enter_config.json"
+
+local function loadConfig()
+    local cfg = {
+        autoEnter = false,
+        tpBeforeEnter = false,
+    }
+
+    if type(env._SAP_ValleyConfig) == "table" then
+        cfg.autoEnter = env._SAP_ValleyConfig.autoEnter == true
+        cfg.tpBeforeEnter = env._SAP_ValleyConfig.tpBeforeEnter == true
+    end
+
+    if type(isfile) == "function" and type(readfile) == "function" then
+        local ok, exists = pcall(isfile, CONFIG_FILE)
+        if ok and exists then
+            local okRead, raw = pcall(readfile, CONFIG_FILE)
+            if okRead and type(raw) == "string" and raw ~= "" then
+                local okDec, decoded = pcall(function()
+                    return HttpService:JSONDecode(raw)
+                end)
+                if okDec and type(decoded) == "table" then
+                    if type(decoded.autoEnter) == "boolean" then
+                        cfg.autoEnter = decoded.autoEnter
+                    end
+                    if type(decoded.tpBeforeEnter) == "boolean" then
+                        cfg.tpBeforeEnter = decoded.tpBeforeEnter
+                    end
+                end
+            end
+        end
+    end
+
+    return cfg
+end
+
+local function saveConfig(autoEnterVal, tpVal)
+    local cfg = {
+        autoEnter = autoEnterVal == true,
+        tpBeforeEnter = tpVal == true,
+    }
+    env._SAP_ValleyConfig = cfg
+
+    if type(writefile) == "function" then
+        pcall(function()
+            writefile(CONFIG_FILE, HttpService:JSONEncode(cfg))
+        end)
+    end
+end
+
+local function safeRequire(inst)
+    if not inst then
+        return nil
+    end
+    local ok, mod = pcall(require, inst)
+    if ok and type(mod) == "table" then
+        return mod
+    end
+    return nil
+end
+
+local function findPath(root, ...)
+    local cur = root
+    for _, name in ipairs({ ... }) do
+        if not cur then
+            return nil
+        end
+        cur = cur:FindFirstChild(name)
+    end
+    return cur
+end
+
+-- รอเกมโหลดพื้นฐานให้เสร็จก่อน (สำคัญตอนใช้ AutoExec เมื่อเพิ่งเข้าแมพ)
+if not game:IsLoaded() then
+    pcall(function()
+        game.Loaded:Wait()
+    end)
+end
+
+local TowerConfig = safeRequire(findPath(ReplicatedStorage, "Shared", "Configs", "TowerConfig"))
+local PacksConfig = safeRequire(findPath(ReplicatedStorage, "Shared", "Configs", "PacksConfig"))
+local CharacterConfig = safeRequire(findPath(ReplicatedStorage, "Shared", "Configs", "CharacterConfig"))
+local TowerUtil = safeRequire(findPath(ReplicatedStorage, "Shared", "Utilities", "TowerUtil"))
+local DungeonUtil = safeRequire(findPath(ReplicatedStorage, "Shared", "Utilities", "DungeonUtil"))
+local ServerClock = safeRequire(findPath(ReplicatedStorage, "Shared", "Modules", "ServerClock"))
+local PlayerData = safeRequire(findPath(ReplicatedStorage, "Shared", "Modules", "DataReceiver", "PlayerData"))
+
+local hasModules = (TowerConfig ~= nil and PacksConfig ~= nil and CharacterConfig ~= nil and TowerUtil ~= nil and PlayerData ~= nil)
+
+local PartyFolder = findPath(ReplicatedStorage, "Remotes", "DungeonParty")
+local SetTeamRF = PartyFolder and PartyFolder:FindFirstChild("SetTeam")
+local OpenPartyRF = PartyFolder and PartyFolder:FindFirstChild("Open")
+local StartPartyRF = PartyFolder and PartyFolder:FindFirstChild("Start")
+local LeavePartyRE = PartyFolder and PartyFolder:FindFirstChild("Leave")
+
+local TARGET_DUNGEON = "Valley Of The End"
+local LOBBY_PLACE_ID = 133151378618377
+local inDungeonPlace = (PartyFolder == nil) or (game.PlaceId ~= LOBBY_PLACE_ID)
+
+local savedCfg = loadConfig()
+local running = true
+local autoEnter = savedCfg.autoEnter
+local tpBeforeEnter = savedCfg.tpBeforeEnter
+local busy = false
+local minimized = false
+local connections = {}
+
+local function formatClock(sec)
+    local s = math.max(0, math.ceil(sec or 0))
+    if s >= 3600 then
+        local h = math.floor(s / 3600)
+        local m = math.floor((s % 3600) / 60)
+        return string.format("%d:%02d:%02d", h, m, s % 60)
+    end
+    return string.format("%d:%02d", math.floor(s / 60), s % 60)
+end
+
+local function getPortalStatus()
+    if DungeonUtil and ServerClock then
+        local ok, isOpen, remSec = pcall(function()
+            return DungeonUtil.GetPortal(ServerClock.Now())
+        end)
+        if ok and isOpen ~= nil then
+            return isOpen, remSec or 0
+        end
+    end
+
+    local now = tonumber(workspace:GetAttribute("ServerClock")) or os.time()
+    local everySec = 900
+    local openSec = 900
+    local cycle = math.floor(now / everySec)
+    local startAt = cycle * everySec
+    local openUntil = tonumber(ReplicatedStorage:GetAttribute("DungeonPortalOpenUntil")) or 0
+    if now < openUntil then
+        return true, openUntil - now
+    end
+    local skipped = ReplicatedStorage:GetAttribute("DungeonPortalSkip") == cycle
+    if now < startAt + openSec and not skipped then
+        return true, (startAt + openSec) - now
+    end
+    return false, (startAt + everySec) - now
+end
+
+-- คัดยูนิตที่ลงดันเจี้ยนได้ตามเงื่อนไขของเกม (Rarity >= Cosmic, ไม่ใช่ยูนิตดันเจี้ยน)
+local function getEligibleUnits()
+    if not hasModules then
+        return nil
+    end
+
+    local ok, inv = pcall(function()
+        return PlayerData.Get("Inventory")
+    end)
+    if not ok then
+        return nil
+    end
+
+    local packs = type(inv) == "table" and inv.Packs or nil
+    if type(packs) ~= "table" then
+        return {}
+    end
+
+    local rarityRank = PacksConfig.RarityRank or {}
+    local minRank = rarityRank.Cosmic or 7
+    local blockedStages = {
+        Dungeons = true,
+        DungeonPack = true,
+        InfinityCastle = true,
+        ValleyOfTheEnd = true,
+    }
+
+    local units = {}
+    for _, bucket in ipairs({ "Backpack", "Placed" }) do
+        local list = packs[bucket]
+        if type(list) == "table" then
+            for _, rec in pairs(list) do
+                if type(rec) == "table"
+                    and PacksConfig.IsCharacter(rec)
+                    and rec.OpeningCommittedAt == nil
+                    and type(rec.CharacterName) == "string"
+                then
+                    local cfg = CharacterConfig.Get(rec.CharacterName)
+                    if cfg then
+                        local stageStr = tostring(cfg.Stage)
+                        local rank = rarityRank[rec.Rarity or cfg.Rarity]
+                        local playable = not blockedStages[stageStr]
+                            and not (TowerUtil.NeverPlayable and TowerUtil.NeverPlayable[rec.CharacterName])
+                            and rank ~= nil
+                            and rank >= minRank
+
+                        if playable then
+                            local stats = TowerUtil.GetStats(rec)
+                            table.insert(units, {
+                                Id = rec.Id,
+                                Name = rec.CharacterName,
+                                Damage = (type(stats) == "table" and stats.Damage) or 0,
+                            })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    table.sort(units, function(a, b)
+        return a.Damage > b.Damage
+    end)
+
+    return units
+end
+
+local function pickBestTeamIds()
+    local units = getEligibleUnits()
+    if units == nil then
+        return nil, -1
+    end
+    if #units == 0 then
+        return {}, 0
+    end
+
+    local cap = 4
+    pcall(function()
+        cap = TowerUtil.GetTeamSize(PlayerData.Get(TowerConfig.DataName)) or TowerConfig.TeamSize or 4
+    end)
+    cap = math.max(1, tonumber(cap) or 4)
+
+    local ids = {}
+    for i = 1, math.min(cap, #units) do
+        table.insert(ids, units[i].Id)
+    end
+    return ids, #units
+end
+
+local function teleportToDungeonPad()
+    local portal = workspace:FindFirstChild("dungeon portal")
+    local pad = portal and portal:FindFirstChild("DungeonPad")
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not (pad and hrp) then
+        return false
+    end
+
+    local cf = pad:IsA("BasePart") and pad.CFrame or pad:GetPivot()
+    hrp.CFrame = cf + Vector3.new(0, 4, 0)
+    return true
+end
+
+local function fireGuiButton(btn)
+    if not btn then
+        return false
+    end
+    if type(firesignal) == "function" then
+        local ok = pcall(firesignal, btn.Activated)
+        if ok then
+            return true
+        end
+    end
+    if type(getconnections) == "function" then
+        local ok, conns = pcall(getconnections, btn.Activated)
+        if ok and type(conns) == "table" and #conns > 0 then
+            for _, c in ipairs(conns) do
+                pcall(function()
+                    if c.Fire then
+                        c:Fire()
+                    elseif c.Function then
+                        c.Function()
+                    end
+                end)
+            end
+            return true
+        end
+    end
+    return false
+end
+
+-- สร้าง UI ใน PlayerGui
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local oldGui = PlayerGui:FindFirstChild("SAP_ValleyEnterUI")
+if oldGui then
+    oldGui:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SAP_ValleyEnterUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.DisplayOrder = 999
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.fromOffset(286, 224)
+Main.Position = UDim2.new(0, 20, 0.5, -112)
+Main.BackgroundColor3 = Color3.fromRGB(16, 22, 32)
+Main.BorderSizePixel = 0
+Main.Parent = ScreenGui
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(65, 205, 210)
+MainStroke.Thickness = 1.5
+MainStroke.Parent = Main
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 34)
+Header.BackgroundColor3 = Color3.fromRGB(22, 34, 48)
+Header.BorderSizePixel = 0
+Header.Parent = Main
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -72, 1, 0)
+Title.Position = UDim2.fromOffset(10, 0)
+Title.BackgroundTransparency = 1
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 14
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.TextColor3 = Color3.fromRGB(140, 240, 235)
+Title.Text = "Valley Of The End"
+Title.Parent = Header
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.fromOffset(26, 26)
+MinBtn.Position = UDim2.new(1, -60, 0, 4)
+MinBtn.BackgroundColor3 = Color3.fromRGB(52, 68, 92)
+MinBtn.TextColor3 = Color3.new(1, 1, 1)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 14
+MinBtn.Text = "-"
+MinBtn.Parent = Header
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.fromOffset(26, 26)
+CloseBtn.Position = UDim2.new(1, -30, 0, 4)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(175, 55, 65)
+CloseBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 13
+CloseBtn.Text = "X"
+CloseBtn.Parent = Header
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+-- ปุ่มย่อเล็กตอนพับหน้าต่าง
+local PillBtn = Instance.new("TextButton")
+PillBtn.Name = "PillToggle"
+PillBtn.Size = UDim2.fromOffset(146, 30)
+PillBtn.Position = UDim2.new(0, 20, 0.5, -15)
+PillBtn.BackgroundColor3 = Color3.fromRGB(22, 34, 48)
+PillBtn.TextColor3 = Color3.fromRGB(140, 240, 235)
+PillBtn.Font = Enum.Font.GothamBold
+PillBtn.TextSize = 12
+PillBtn.Text = "Valley Of The End"
+PillBtn.Visible = false
+PillBtn.Parent = ScreenGui
+Instance.new("UICorner", PillBtn).CornerRadius = UDim.new(0, 8)
+local PillStroke = Instance.new("UIStroke")
+PillStroke.Color = Color3.fromRGB(65, 205, 210)
+PillStroke.Thickness = 1.2
+PillStroke.Parent = PillBtn
+
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(1, -20, 0, 42)
+StatusLabel.Position = UDim2.fromOffset(10, 40)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.Font = Enum.Font.Gotham
+StatusLabel.TextSize = 12
+StatusLabel.TextWrapped = true
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+StatusLabel.TextYAlignment = Enum.TextYAlignment.Top
+StatusLabel.TextColor3 = Color3.fromRGB(220, 230, 240)
+StatusLabel.Text = "กำลังตรวจสอบสถานะประตู..."
+StatusLabel.Parent = Main
+
+local MsgLabel = Instance.new("TextLabel")
+MsgLabel.Size = UDim2.new(1, -20, 0, 22)
+MsgLabel.Position = UDim2.fromOffset(10, 84)
+MsgLabel.BackgroundTransparency = 1
+MsgLabel.Font = Enum.Font.GothamMedium
+MsgLabel.TextSize = 11
+MsgLabel.TextTruncate = Enum.TextTruncate.AtEnd
+MsgLabel.TextXAlignment = Enum.TextXAlignment.Left
+MsgLabel.TextColor3 = Color3.fromRGB(255, 215, 110)
+MsgLabel.Text = inDungeonPlace
+    and "ตอนนี้อยู่ในดันเจี้ยนแล้ว"
+    or (autoEnter and "เปิด Auto เข้าดันไว้ (กำลังเริ่มอัตโนมัติ...)" or (hasModules and "โหมด: Remote (พร้อมทำงาน)" or "โหมด: UI Fallback (พร้อมทำงาน)"))
+MsgLabel.Parent = Main
+
+local function makeButton(text, y, color)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -20, 0, 30)
+    btn.Position = UDim2.fromOffset(10, y)
+    btn.BackgroundColor3 = color
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.Text = text
+    btn.AutoButtonColor = true
+    btn.Parent = Main
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+    return btn
+end
+
+local EnterBtn = makeButton("เข้า Valley Of The End ทันที", 112, Color3.fromRGB(36, 155, 95))
+local AutoBtn = makeButton("", 148, Color3.fromRGB(48, 60, 78))
+local TpBtn = makeButton("", 184, Color3.fromRGB(48, 60, 78))
+
+local function refreshButtons()
+    AutoBtn.Text = autoEnter and "เข้าแมพแล้วเข้าดันอัตโนมัติ: ON" or "เข้าแมพแล้วเข้าดันอัตโนมัติ: OFF"
+    AutoBtn.BackgroundColor3 = autoEnter and Color3.fromRGB(36, 130, 195) or Color3.fromRGB(48, 60, 78)
+
+    TpBtn.Text = tpBeforeEnter and "วาร์ปหน้าประตูก่อนเข้า: ON" or "วาร์ปหน้าประตูก่อนเข้า: OFF"
+    TpBtn.BackgroundColor3 = tpBeforeEnter and Color3.fromRGB(125, 85, 195) or Color3.fromRGB(48, 60, 78)
+end
+refreshButtons()
+
+-- ลากหน้าต่างได้ (รองรับเมาส์และทัช)
+do
+    local dragging, dragStart, startPos
+    table.insert(connections, Header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = Main.Position
+        end
+    end))
+    table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end))
+    table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+end
+
+local function setMsg(text, color)
+    MsgLabel.Text = text
+    MsgLabel.TextColor3 = color or Color3.fromRGB(255, 215, 110)
+end
+
+-- โหมดสำรอง: กดปุ่มใน DungeonUi ของเกมโดยตรง (กรณีตัวรันใช้ require() ไม่ได้)
+local function enterViaUI()
+    setMsg("กำลังวาร์ปไปหน้าประตูเพื่อเปิด UI...", Color3.fromRGB(140, 220, 255))
+    teleportToDungeonPad()
+
+    local dgui = PlayerGui:FindFirstChild("DungeonUi")
+    local t0 = os.clock()
+    while dgui and not dgui.Enabled and os.clock() - t0 < 4 do
+        task.wait(0.15)
+    end
+    if not (dgui and dgui.Enabled) then
+        setMsg("เปิด DungeonUi ไม่ได้ ลองเดินเข้าวงประตู", Color3.fromRGB(255, 110, 110))
+        return
+    end
+
+    local holder = dgui:FindFirstChild("Holder")
+    local playBtn = findPath(holder, "TowerSelection", "ScrollingFrame", "ValleyOfTheEnd", "Play")
+    if not playBtn then
+        setMsg("หาปุ่ม ValleyOfTheEnd ไม่เจอ", Color3.fromRGB(255, 110, 110))
+        return
+    end
+
+    setMsg("กำลังกด View -> Enter Valley Of The End...", Color3.fromRGB(140, 220, 255))
+    fireGuiButton(playBtn)
+    task.wait(0.35)
+    fireGuiButton(playBtn)
+    task.wait(0.45)
+
+    local teamFrame = holder and holder:FindFirstChild("TeamFrame")
+    if teamFrame and teamFrame.Visible then
+        local equipBest = teamFrame:FindFirstChild("EquipBest")
+        local continueBtn = teamFrame:FindFirstChild("Continue")
+        if equipBest then
+            fireGuiButton(equipBest)
+            task.wait(0.35)
+        end
+        if continueBtn then
+            fireGuiButton(continueBtn)
+            task.wait(0.55)
+        end
+    end
+
+    local partyFrame = holder and holder:FindFirstChild("PartyFrame")
+    local startBtn = partyFrame and partyFrame:FindFirstChild("Start")
+    if partyFrame and partyFrame.Visible and startBtn then
+        setMsg("กำลังกด Start เข้า Valley Of The End...", Color3.fromRGB(120, 255, 150))
+        fireGuiButton(startBtn)
+    else
+        setMsg("เปิดห้องไม่สำเร็จ (เช็กว่ามีตัว Cosmic+)", Color3.fromRGB(255, 110, 110))
+    end
+end
+
+local function enterValleyOfTheEnd()
+    if busy then
+        return false
+    end
+    busy = true
+
+    local ok, err = pcall(function()
+        if inDungeonPlace then
+            setMsg("ตอนนี้อยู่ในดันเจี้ยนแล้ว (ใช้ตอนอยู่แมพหลัก)", Color3.fromRGB(120, 255, 160))
+            return
+        end
+
+        local isOpen, remSec = getPortalStatus()
+        if not isOpen then
+            setMsg("ประตูยังไม่เปิด (อีก " .. formatClock(remSec) .. ")", Color3.fromRGB(255, 130, 110))
+            return
+        end
+
+        if not (hasModules and SetTeamRF and OpenPartyRF and StartPartyRF) then
+            enterViaUI()
+            return
+        end
+
+        if tpBeforeEnter then
+            teleportToDungeonPad()
+            task.wait(0.25)
+        end
+
+        local teamIds, totalEligible = pickBestTeamIds()
+        if teamIds == nil then
+            enterViaUI()
+            return
+        end
+        if #teamIds == 0 then
+            setMsg("ไม่มีตัว Cosmic+ ในกระเป๋า/ฐาน (ลงดันไม่ได้)", Color3.fromRGB(255, 100, 100))
+            return
+        end
+
+        setMsg("กำลังจัดทีมที่ดีที่สุด (" .. #teamIds .. "/" .. totalEligible .. " ตัว)...", Color3.fromRGB(140, 220, 255))
+        local okTeam, resTeam = pcall(function()
+            return SetTeamRF:InvokeServer(teamIds)
+        end)
+        if not (okTeam and type(resTeam) == "table" and resTeam.Success) then
+            local reason = (okTeam and type(resTeam) == "table" and resTeam.Message) or tostring(resTeam)
+            setMsg("SetTeam ไม่ผ่าน: " .. tostring(reason), Color3.fromRGB(255, 110, 110))
+            return
+        end
+
+        setMsg("กำลังเปิดปาร์ตี้ Valley Of The End...", Color3.fromRGB(140, 220, 255))
+        local okOpen, resOpen = pcall(function()
+            return OpenPartyRF:InvokeServer(TARGET_DUNGEON)
+        end)
+        if not (okOpen and type(resOpen) == "table" and resOpen.Success) then
+            local reason = (okOpen and type(resOpen) == "table" and resOpen.Message) or tostring(resOpen)
+            setMsg("Open ไม่ผ่าน: " .. tostring(reason), Color3.fromRGB(255, 110, 110))
+            return
+        end
+
+        task.wait(0.25)
+        setMsg("กำลังเริ่มเข้า Valley Of The End...", Color3.fromRGB(120, 255, 150))
+        local okStart, resStart = pcall(function()
+            return StartPartyRF:InvokeServer()
+        end)
+        if okStart and type(resStart) == "table" and resStart.Success then
+            setMsg("กำลังวาร์ปเข้า Valley Of The End!", Color3.fromRGB(110, 255, 140))
+        else
+            local reason = (okStart and type(resStart) == "table" and resStart.Message) or tostring(resStart)
+            setMsg("Start ไม่ผ่าน: " .. tostring(reason), Color3.fromRGB(255, 110, 110))
+            if LeavePartyRE then
+                pcall(function()
+                    LeavePartyRE:FireServer()
+                end)
+            end
+        end
+    end)
+
+    if not ok then
+        setMsg("Error: " .. tostring(err), Color3.fromRGB(255, 100, 100))
+    end
+    busy = false
+    return ok
+end
+
+table.insert(connections, EnterBtn.Activated:Connect(function()
+    task.spawn(enterValleyOfTheEnd)
+end))
+
+table.insert(connections, AutoBtn.Activated:Connect(function()
+    autoEnter = not autoEnter
+    saveConfig(autoEnter, tpBeforeEnter)
+    refreshButtons()
+    setMsg(
+        autoEnter and "เปิดแล้ว (บันทึกค่าไว้ — เข้าแมพมาจะเข้าดันทันที)" or "ปิด Auto เข้าดันแล้ว (บันทึกค่าไว้แล้ว)",
+        autoEnter and Color3.fromRGB(120, 255, 160) or Color3.fromRGB(255, 200, 120)
+    )
+end))
+
+table.insert(connections, TpBtn.Activated:Connect(function()
+    tpBeforeEnter = not tpBeforeEnter
+    saveConfig(autoEnter, tpBeforeEnter)
+    refreshButtons()
+end))
+
+table.insert(connections, MinBtn.Activated:Connect(function()
+    minimized = true
+    Main.Visible = false
+    PillBtn.Visible = true
+end))
+
+table.insert(connections, PillBtn.Activated:Connect(function()
+    minimized = false
+    PillBtn.Visible = false
+    Main.Visible = true
+end))
+
+local function cleanup()
+    running = false
+    for _, c in ipairs(connections) do
+        pcall(function()
+            c:Disconnect()
+        end)
+    end
+    table.clear(connections)
+    if ScreenGui and ScreenGui.Parent then
+        ScreenGui:Destroy()
+    end
+end
+
+env._SAP_ValleyEnterCleanup = cleanup
+table.insert(connections, CloseBtn.Activated:Connect(cleanup))
+
+print("[SAP ValleyEnter] Loaded OK (" .. (inDungeonPlace and "Dungeon" or (hasModules and "Remote" or "UI Fallback")) .. ") | AutoEnter=" .. tostring(autoEnter))
+
+-- อัปเดตสถานะประตู + รัน Auto Enter อัตโนมัติเมื่อเปิดไว้
+task.spawn(function()
+    while running do
+        if inDungeonPlace then
+            StatusLabel.Text = "สถานะแมพ: อยู่ในดันเจี้ยนแล้ว\nPlaceId: " .. tostring(game.PlaceId)
+            task.wait(2)
+        else
+            local isOpen, remSec = getPortalStatus()
+            local _, eligibleCount = pickBestTeamIds()
+            local cap = 4
+            if hasModules then
+                pcall(function()
+                    cap = TowerUtil.GetTeamSize(PlayerData.Get(TowerConfig.DataName)) or TowerConfig.TeamSize or 4
+                end)
+            end
+
+            local portalTxt = isOpen
+                and ("ประตู: เปิดอยู่ (เหลือ " .. formatClock(remSec) .. ")")
+                or ("ประตู: ปิดอยู่ (เปิดใน " .. formatClock(remSec) .. ")")
+            local unitTxt = (eligibleCount and eligibleCount >= 0)
+                and ("ตัว Cosmic+ ที่ลงได้: " .. tostring(eligibleCount) .. " ตัว (ทีมสูงสุด " .. tostring(cap) .. ")")
+                or "โหมด UI Fallback (กดปุ่มเข้าได้เลย)"
+            StatusLabel.Text = portalTxt .. "\n" .. unitTxt
+
+            if autoEnter and isOpen and not busy and (eligibleCount == nil or eligibleCount > 0) then
+                enterValleyOfTheEnd()
+                task.wait(5)
+            else
+                task.wait(1)
+            end
+        end
+    end
+end)
