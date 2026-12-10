@@ -1,4 +1,3 @@
-
 -- Steal an Anime Pack — Valley Of The End Auto Enter (v3 + Save Config)
 -- จำสถานะเปิด/ปิดลงไฟล์: ถ้าเปิด Auto Enter ไว้ พอกลับเข้าแมพหลักแล้วรันสคริปต์ (หรือใส่ AutoExec) จะกดเข้า Valley Of The End ให้อัตโนมัติทันที
 
@@ -19,13 +18,17 @@ if type(env._SAP_ValleyEnterCleanup) == "function" then
     task.wait(0.1)
 end
 
+-- ตั้งค่าเริ่มต้นหากยังไม่มีไฟล์เซฟ (เปลี่ยนเป็น true ถ้าต้องการให้เข้าดันทันทีโดยไม่ต้องกดปุ่มในเกม)
+local DEFAULT_AUTO_ENTER = false
+local DEFAULT_TP_BEFORE_ENTER = false
+
 -- ระบบเซฟ/โหลดค่าเปิด-ปิด (จำค่าข้ามการย้ายแมพ/รีจอย)
 local CONFIG_FILE = "sap_valley_enter_config.json"
 
 local function loadConfig()
     local cfg = {
-        autoEnter = false,
-        tpBeforeEnter = false,
+        autoEnter = DEFAULT_AUTO_ENTER,
+        tpBeforeEnter = DEFAULT_TP_BEFORE_ENTER,
     }
 
     if type(env._SAP_ValleyConfig) == "table" then
@@ -200,8 +203,8 @@ local function getEligibleUnits()
                     and rec.OpeningCommittedAt == nil
                     and type(rec.CharacterName) == "string"
                 then
-                    local cfg = CharacterConfig.Get(rec.CharacterName)
-                    if cfg then
+                    local okCfg, cfg = pcall(CharacterConfig.Get, rec.CharacterName)
+                    if okCfg and cfg then
                         local stageStr = tostring(cfg.Stage)
                         local rank = rarityRank[rec.Rarity or cfg.Rarity]
                         local playable = not blockedStages[stageStr]
@@ -210,11 +213,11 @@ local function getEligibleUnits()
                             and rank >= minRank
 
                         if playable then
-                            local stats = TowerUtil.GetStats(rec)
+                            local okStats, stats = pcall(TowerUtil.GetStats, rec)
                             table.insert(units, {
                                 Id = rec.Id,
                                 Name = rec.CharacterName,
-                                Damage = (type(stats) == "table" and stats.Damage) or 0,
+                                Damage = (okStats and type(stats) == "table" and stats.Damage) or 0,
                             })
                         end
                     end
@@ -294,19 +297,37 @@ local function fireGuiButton(btn)
     return false
 end
 
--- สร้าง UI ใน PlayerGui
+-- สร้าง UI (ใช้ gethui หากปลอดภัย เพื่อให้อยู่เหนือหน้าโหลดเกม; มิฉะนั้นใช้ PlayerGui)
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
-local oldGui = PlayerGui:FindFirstChild("SAP_ValleyEnterUI")
-if oldGui then
-    oldGui:Destroy()
+local uiParent = PlayerGui
+local uiTargetName = "PlayerGui"
+if type(gethui) == "function" then
+    local okGh, gh = pcall(gethui)
+    if okGh and typeof(gh) == "Instance" then
+        local okCg, cg = pcall(game.GetService, game, "CoreGui")
+        if not okCg or (gh ~= cg and not cg:IsAncestorOf(gh)) then
+            uiParent = gh
+            uiTargetName = "gethui"
+        end
+    end
+end
+
+for _, container in ipairs({ uiParent, PlayerGui }) do
+    pcall(function()
+        local oldGui = container:FindFirstChild("SAP_ValleyEnterUI")
+        if oldGui then
+            oldGui:Destroy()
+        end
+    end)
 end
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SAP_ValleyEnterUI"
 ScreenGui.ResetOnSpawn = false
-ScreenGui.DisplayOrder = 999
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 2147483647
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = PlayerGui
+ScreenGui.Parent = uiParent
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
@@ -314,6 +335,7 @@ Main.Size = UDim2.fromOffset(286, 224)
 Main.Position = UDim2.new(0, 20, 0.5, -112)
 Main.BackgroundColor3 = Color3.fromRGB(16, 22, 32)
 Main.BorderSizePixel = 0
+Main.Active = true
 Main.Parent = ScreenGui
 Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
 
@@ -461,6 +483,7 @@ end
 local function setMsg(text, color)
     MsgLabel.Text = text
     MsgLabel.TextColor3 = color or Color3.fromRGB(255, 215, 110)
+    print("[SAP ValleyEnter] " .. tostring(text))
 end
 
 -- โหมดสำรอง: กดปุ่มใน DungeonUi ของเกมโดยตรง (กรณีตัวรันใช้ require() ไม่ได้)
@@ -646,15 +669,18 @@ end
 env._SAP_ValleyEnterCleanup = cleanup
 table.insert(connections, CloseBtn.Activated:Connect(cleanup))
 
-print("[SAP ValleyEnter] Loaded OK (" .. (inDungeonPlace and "Dungeon" or (hasModules and "Remote" or "UI Fallback")) .. ") | AutoEnter=" .. tostring(autoEnter))
+print("[SAP ValleyEnter] Loaded OK (" .. (inDungeonPlace and "Dungeon" or (hasModules and "Remote" or "UI Fallback")) .. ", UI=" .. uiTargetName .. ") | AutoEnter=" .. tostring(autoEnter))
 
 -- อัปเดตสถานะประตู + รัน Auto Enter อัตโนมัติเมื่อเปิดไว้
 task.spawn(function()
+    local lastLogKey = nil
     while running do
-        if inDungeonPlace then
-            StatusLabel.Text = "สถานะแมพ: อยู่ในดันเจี้ยนแล้ว\nPlaceId: " .. tostring(game.PlaceId)
-            task.wait(2)
-        else
+        local okLoop, loopErr = pcall(function()
+            if inDungeonPlace then
+                StatusLabel.Text = "สถานะแมพ: อยู่ในดันเจี้ยนแล้ว\nPlaceId: " .. tostring(game.PlaceId)
+                return
+            end
+
             local isOpen, remSec = getPortalStatus()
             local _, eligibleCount = pickBestTeamIds()
             local cap = 4
@@ -672,12 +698,30 @@ task.spawn(function()
                 or "โหมด UI Fallback (กดปุ่มเข้าได้เลย)"
             StatusLabel.Text = portalTxt .. "\n" .. unitTxt
 
-            if autoEnter and isOpen and not busy and (eligibleCount == nil or eligibleCount > 0) then
-                enterValleyOfTheEnd()
-                task.wait(5)
-            else
-                task.wait(1)
+            local logKey = tostring(isOpen) .. ":" .. tostring(eligibleCount)
+            if logKey ~= lastLogKey then
+                lastLogKey = logKey
+                print("[SAP ValleyEnter] " .. portalTxt .. " | " .. unitTxt)
             end
+
+            if autoEnter and isOpen and not busy and (eligibleCount == nil or eligibleCount > 0) then
+                print("[SAP ValleyEnter] AutoEnter triggering...")
+                enterValleyOfTheEnd()
+            end
+        end)
+
+        if not okLoop then
+            warn("[SAP ValleyEnter] Loop error: " .. tostring(loopErr))
+            pcall(function()
+                StatusLabel.Text = "เกิดข้อผิดพลาดในลูป: " .. tostring(loopErr)
+            end)
+            task.wait(2)
+        elseif inDungeonPlace then
+            task.wait(2)
+        elseif autoEnter and not busy then
+            task.wait(1.5)
+        else
+            task.wait(1)
         end
     end
 end)
