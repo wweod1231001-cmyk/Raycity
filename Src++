@@ -19,7 +19,7 @@ if type(env._SAP_ValleyEnterCleanup) == "function" then
 end
 
 -- ตั้งค่าเริ่มต้นหากยังไม่มีไฟล์เซฟ (เปลี่ยนเป็น true ถ้าต้องการให้เข้าดันทันทีโดยไม่ต้องกดปุ่มในเกม)
-local DEFAULT_AUTO_ENTER = false
+local DEFAULT_AUTO_ENTER = true
 local DEFAULT_TP_BEFORE_ENTER = false
 
 -- ระบบเซฟ/โหลดค่าเปิด-ปิด (จำค่าข้ามการย้ายแมพ/รีจอย)
