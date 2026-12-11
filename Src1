@@ -702,7 +702,7 @@ end
 
 local CONFIG = {
     WebhookUrl = "https://discord.com/api/webhooks/1580960874720665723/Cx3uJtUVam4KX8rLbsGzjq3n-JhfVFeJiE2_GbfsnJS1zR9AEWwQw-anF0a17fude9ny", -- ใส่ลิงก์ Discord Webhook ที่นี่
-    IntervalSeconds = 300,                    -- ส่งแจ้งเตือนรวมทุกกี่วินาที (เช่น 60 = 1 นาที, 300 = 5 นาที)
+    IntervalSeconds = 120,                    -- ส่งแจ้งเตือนรวมทุกกี่วินาที (เช่น 60 = 1 นาที, 300 = 5 นาที)
     SendOnStart = true,                      -- ส่งทันที 1 ครั้งตอนเริ่มรัน (เฉพาะตัวหลัก)
     TargetSpeed = nil,                       -- ตั้งเป้าค่าวิ่งต่อไอดี (เช่น 100e9 = 100B, 1e12 = 1T) ไม่ใช้ใส่ nil
     PingUserId = "",                         -- ใส่ Discord User ID เพื่อแท็กตอนถึงเป้า/ดรอปของดัน/ค่าวิ่งไม่ขยับ (ไม่ใช้ปล่อยว่าง)
