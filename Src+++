@@ -1,10 +1,11 @@
--- Steal an Anime Pack — Valley Of The End Auto Enter (v3 + Save Config | Use Your Saved Team)
--- ใช้เฉพาะทีมที่คุณจัดไว้เองใน "ทีมของคุณ" (ไม่จัดตัวออโต้ / ไม่กดสวมใส่ที่ดีที่สุด)
+-- Steal an Anime Pack — Valley Of The End Auto Enter (v3 + Save Config | Use Your Saved Team + Anti-AFK)
+-- ใช้เฉพาะทีมที่คุณจัดไว้เองใน "ทีมของคุณ" (ไม่จัดตัวออโต้) + กันโดนเตะ AFK 20 นาที
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
+local VirtualUser = game:GetService("VirtualUser")
 
 local LocalPlayer = Players.LocalPlayer
 if not LocalPlayer then
@@ -126,6 +127,35 @@ local tpBeforeEnter = savedCfg.tpBeforeEnter
 local busy = false
 local minimized = false
 local connections = {}
+
+-- กันโดนเตะ AFK 20 นาที (ทำงานทั้งในแมพหลักและในดันเจี้ยน)
+local function preventIdleKick()
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new(0, 0))
+    end)
+end
+
+table.insert(connections, LocalPlayer.Idled:Connect(function()
+    if not running then
+        return
+    end
+    preventIdleKick()
+end))
+
+task.spawn(function()
+    while running do
+        for _ = 1, 300 do
+            if not running then
+                return
+            end
+            task.wait(1)
+        end
+        if running then
+            preventIdleKick()
+        end
+    end
+end)
 
 local function formatClock(sec)
     local s = math.max(0, math.ceil(sec or 0))
@@ -357,8 +387,8 @@ MsgLabel.TextTruncate = Enum.TextTruncate.AtEnd
 MsgLabel.TextXAlignment = Enum.TextXAlignment.Left
 MsgLabel.TextColor3 = Color3.fromRGB(255, 215, 110)
 MsgLabel.Text = inDungeonPlace
-    and "ตอนนี้อยู่ในดันเจี้ยนแล้ว"
-    or (autoEnter and "เปิด Auto เข้าดันไว้ (กำลังเริ่มอัตโนมัติ...)" or (hasRemoteMode and "โหมด: Remote (ใช้ทีมที่จัดไว้เอง)" or "โหมด: UI Fallback (ใช้ทีมที่จัดไว้เอง)"))
+    and "ตอนนี้อยู่ในดันเจี้ยนแล้ว | Anti-AFK: ON"
+    or (autoEnter and "เปิด Auto เข้าดันไว้ | Anti-AFK: ON" or (hasRemoteMode and "โหมด: Remote | Anti-AFK: ON" or "โหมด: UI Fallback | Anti-AFK: ON"))
 MsgLabel.Parent = Main
 
 local function makeButton(text, y, color)
@@ -596,7 +626,7 @@ end
 env._SAP_ValleyEnterCleanup = cleanup
 table.insert(connections, CloseBtn.Activated:Connect(cleanup))
 
-print("[SAP ValleyEnter] Loaded OK (" .. (inDungeonPlace and "Dungeon" or (hasRemoteMode and "Remote" or "UI Fallback")) .. ", UI=" .. uiTargetName .. ") | AutoEnter=" .. tostring(autoEnter))
+print("[SAP ValleyEnter] Loaded OK (" .. (inDungeonPlace and "Dungeon" or (hasRemoteMode and "Remote" or "UI Fallback")) .. ", UI=" .. uiTargetName .. ") | AutoEnter=" .. tostring(autoEnter) .. " | AntiAFK=ON")
 
 -- อัปเดตสถานะประตู + รัน Auto Enter อัตโนมัติเมื่อเปิดไว้
 task.spawn(function()
@@ -604,7 +634,7 @@ task.spawn(function()
     while running do
         local okLoop, loopErr = pcall(function()
             if inDungeonPlace then
-                StatusLabel.Text = "สถานะแมพ: อยู่ในดันเจี้ยนแล้ว\nPlaceId: " .. tostring(game.PlaceId)
+                StatusLabel.Text = "สถานะแมพ: อยู่ในดันเจี้ยนแล้ว (Anti-AFK: ON)\nPlaceId: " .. tostring(game.PlaceId)
                 return
             end
 
@@ -614,8 +644,8 @@ task.spawn(function()
                 and ("ประตู: เปิดอยู่ (เหลือ " .. formatClock(remSec) .. ")")
                 or ("ประตู: ปิดอยู่ (เปิดใน " .. formatClock(remSec) .. ")")
             local teamTxt = (savedTeam ~= nil)
-                and ("ทีมของคุณ: " .. tostring(#savedTeam) .. " ตัว (ใช้ทีมที่จัดไว้เอง)")
-                or "โหมด UI Fallback (ใช้ทีมที่จัดไว้เอง)"
+                and ("ทีมของคุณ: " .. tostring(#savedTeam) .. " ตัว (Anti-AFK: ON)")
+                or "โหมด UI Fallback (Anti-AFK: ON)"
             StatusLabel.Text = portalTxt .. "\n" .. teamTxt
 
             local logKey = tostring(isOpen) .. ":" .. tostring(savedTeam and #savedTeam or -1)
