@@ -1,0 +1,32 @@
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local MAPS = {
+	{
+		name = "River Hunter",
+		placeIds = {92700843475315},
+		gameId = "eYAxF4KA9sgheF8dHiKw",
+	},
+	{
+		name = "Native Southerner",
+		placeIds = {129481103505596},
+		gameId = "9gSbnkvkAdHRYAVFzfon",
+	},
+	{
+		name = "Saimai Town",
+		placeIds = {94073499984480},
+		gameId = "Kfka2beyFXittHjqqnHs",
+	},
+}
+
+local current = nil
+for _, map in ipairs(MAPS) do
+	for _, id in ipairs(map.placeIds) do
+		if id == game.PlaceId or id == game.GameId then
+			current = map
+		end
+	end
+end
+
+getgenv().SUPPORT_MAP = current
+
+loadstring(game:HttpGet("https://raw.githubusercontent.com/wweod1231001-cmyk/Raycity/refs/heads/main/UIFREE"))()
