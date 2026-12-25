@@ -36,6 +36,7 @@ while not LocalPlayer do
 end
 
 local RENDER_BIND_NAME = "_SupportS_AutoMob_Loop"
+local RENDER_PRECAM_NAME = "_SupportS_AutoMob_PreCam"
 local CONFIG_FOLDER = "SupportS_Configs"
 local CONFIG_FILE = CONFIG_FOLDER .. "/AutoMob.json"
 local STUDS_TO_METERS = 0.28 -- ตรงกับระบบเมตรของ FreelanceZ (1m = ~3.57 studs)
@@ -1495,7 +1496,7 @@ local function isPickupPromptVisible()
     return false
 end
 
-local function resolveMobilePickupXY()
+local function resolveMobilePickupXY(allowPromptFallback)
     local ux = tonumber(State.MobilePickupX) or 0
     local uy = tonumber(State.MobilePickupY) or 0
     if ux > 10 and uy > 10 then
@@ -1505,45 +1506,68 @@ local function resolveMobilePickupXY()
     if btn then
         return getTouchCenterXY(btn)
     end
-    -- คืน nil ถ้าไม่มีปุ่มเก็บของบนจอ (ไม่จิ้มพื้นว่างมั่ว! ใช้ปุ่ม E ผ่าน VIM แทน)
+    -- ถ้าป้าย PorZPickup กำลังโชว์อยู่จริง (= ShowWhen "Interact" เปิดแล้ว) แต่หาชื่อปุ่มไม่เจอ ให้กดพิกัดมาตรฐานปุ่ม "เก็บของ" (1393/1920, 470/1080)
+    if allowPromptFallback then
+        local cam = workspace.CurrentCamera
+        local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
+        return math.floor(vp.X * 0.7255 + 0.5), math.floor(vp.Y * 0.435 + 0.5)
+    end
     return nil, nil
+end
+
+local function tryAttachMobilePickupTouch()
+    if not (isPorZMobileDevice() and VIM) or ctrlState.pickupTouchId ~= nil then return false end
+    local now = os.clock()
+    if (now - (ctrlState.lastPickupBtnTry or 0)) < 0.08 then return false end
+    ctrlState.lastPickupBtnTry = now
+    local cx, cy = resolveMobilePickupXY(isPickupPromptVisible())
+    if cx and cy and cx > 0 and cy > 0 then
+        local tid = nextTouchId()
+        if pcall(function() VIM:SendTouchEvent(tid, 0, cx, cy) end) then
+            ctrlState.pickupTouchId = tid
+            ctrlState.pickupTouchPos = Vector2.new(cx, cy)
+            return true
+        end
+    end
+    return false
 end
 
 local function setInteractHolding(wantHold)
     local down = (wantHold == true)
-    if down == ctrlState.holdingE then return end
     if not VIM then
         ctrlState.holdingE = false
         return
     end
 
-    -- 1) ส่งปุ่ม E (Interact) เสมอทั้ง PC และมือถือ! (FreelanceZ InputController รับ KeyCode.E ในทุกอุปกรณ์แม้ไม่มีปุ่มเก็บของบนจอ)
-    local okKey = pcall(function() VIM:SendKeyEvent(down, Enum.KeyCode.E, false, game) end)
-
-    -- 2) บนมือถือ: ถ้ามีปุ่มเก็บของจริงโผล่อยู่บนจอ (หรือตั้งพิกัดไว้เอง) ให้กดค้างร่วมด้วย
-    local okTouch = false
+    -- บนมือถือ FreelanceZ: ห้ามส่ง SendKeyEvent เด็ดขาด! เพราะเกมจะสลับเป็นโหมด PC แล้วซ่อนปุ่มมือถือ (ยิงขวา/เก็บของ) ทั้งหมด!
     if isPorZMobileDevice() then
         if down then
-            local cx, cy = resolveMobilePickupXY()
-            if cx and cy and cx > 0 and cy > 0 then
-                local tid = nextTouchId()
-                if pcall(function() VIM:SendTouchEvent(tid, 0, cx, cy) end) then
-                    okTouch = true
-                    ctrlState.pickupTouchId = tid
-                    ctrlState.pickupTouchPos = Vector2.new(cx, cy)
+            if ctrlState.pickupTouchId == nil then
+                if tryAttachMobilePickupTouch() then
+                    ctrlState.holdingE = true
                 end
+            else
+                ctrlState.holdingE = true
             end
         else
             local tid, pos = ctrlState.pickupTouchId, ctrlState.pickupTouchPos
+            ctrlState.holdingE = false
             ctrlState.pickupTouchId = nil
             ctrlState.pickupTouchPos = nil
             if tid and pos then
                 pcall(function() VIM:SendTouchEvent(tid, 2, pos.X, pos.Y) end)
             end
         end
+        return
     end
 
-    ctrlState.holdingE = down and (okKey or okTouch)
+    -- บน PC: กดค้างปุ่ม E ตามปกติ
+    if down == ctrlState.holdingE then return end
+    if pcall(function() VIM:SendKeyEvent(down, Enum.KeyCode.E, false, game) end) then
+        ctrlState.holdingE = down
+    else
+        ctrlState.holdingE = false
+    end
 end
 
 local function tapSingleShot()
@@ -1623,6 +1647,7 @@ local function stopAllAutoActions()
     ctrlState.lastMobId = nil
     ctrlState.sprayStartAt = 0
     ctrlState.lastCamAimCF = nil
+    ctrlState.activeLootTargetPos = nil
     currentMob = nil
 end
 
@@ -1863,6 +1888,7 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
         if ctrlState.walkingW then setWalkForward(false) end
         ctrlState.lootTarget = nil
         ctrlState.lootHoldStartAt = 0
+        ctrlState.activeLootTargetPos = nil
         return false
     end
 
@@ -1887,6 +1913,7 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
     if ctrlState.walkingA or ctrlState.walkingD then setStrafeKeys(0) end
 
     local itemPos = drop.part.Position
+    ctrlState.activeLootTargetPos = itemPos
     local inFront, screenDist = aimCameraAtWorldPos(cam, aimCenter, itemPos, dt, 0.95, false)
 
     -- ถ้าอยู่ไกลกว่า 2.0m และเปิดเดินไปเก็บ: เดินเข้าไปให้ถึงระยะเก็บชัวร์ๆ (มุมกล้อง FPS ของเกมเก็บได้แค่ <= 3.0m!)
@@ -1899,6 +1926,7 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
             setWalkForward(false)
             resetWalkStuckTracker()
             ctrlState.lootTarget = nil
+            ctrlState.activeLootTargetPos = nil
             return false
         end
 
@@ -1920,6 +1948,7 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
     if ctrlState.walkingW then setWalkForward(false); resetWalkStuckTracker() end
 
     if distM > 3.9 then
+        ctrlState.activeLootTargetPos = nil
         return false
     end
 
@@ -1955,6 +1984,22 @@ end
 --// =========================================================================
 --// MAIN RENDER LOOP (SHOOT MOB IN RANGE + AUTO LOOT)
 --// =========================================================================
+-- Priority Camera+1 (201): จับทิศกล้องจริงจาก TpsCamera + หันกล้องใส่ของตกก่อน DroppedItemController.PreRender ทำงาน!
+pcall(function() RunService:UnbindFromRenderStep(RENDER_PRECAM_NAME) end)
+RunService:BindToRenderStep(RENDER_PRECAM_NAME, Enum.RenderPriority.Camera.Value + 1, function()
+    if cleanedUp then return end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    ctrlState.rawCamLook = cam.CFrame.LookVector
+    if State.Enabled and isPorZMobileDevice() and ctrlState.activeLootTargetPos then
+        local camPos = cam.CFrame.Position
+        local tp = ctrlState.activeLootTargetPos
+        if (tp - camPos).Magnitude > 0.3 then
+            cam.CFrame = CFrame.lookAt(camPos, tp)
+        end
+    end
+end)
+
 pcall(function() RunService:UnbindFromRenderStep(RENDER_BIND_NAME) end)
 RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1, function(dt)
     if cleanedUp then return end
@@ -1969,8 +2014,9 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
         return
     end
 
-    -- เก็บทิศกล้องจริงจาก TpsCamera ก่อนที่สคริปต์จะหันกล้อง (ใช้คำนวณทิศจอยเดิน 2D บนมือถือให้ตรงเป้าเสมอ!)
-    ctrlState.rawCamLook = cam.CFrame.LookVector
+    if not ctrlState.rawCamLook then
+        ctrlState.rawCamLook = cam.CFrame.LookVector
+    end
 
     local aimCenter = getAimCenter(cam)
     local showCircle = State.Enabled and State.ShowFOV and (not State.HideOverlay)
@@ -1997,6 +2043,7 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
         if ctrlState.holdingE then setInteractHolding(false) end
         ctrlState.subX = 0
         ctrlState.subY = 0
+        ctrlState.activeLootTargetPos = nil
         if showCircle then
             fovStroke.Color = Color3.fromRGB(160, 160, 180)
             statusBadge.Visible = true
@@ -2024,6 +2071,7 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
         if ctrlState.walkingW then setWalkForward(false) end
         ctrlState.lootTarget = nil
         ctrlState.lootHoldStartAt = 0
+        ctrlState.activeLootTargetPos = nil
     end
 
     -- โหมด "เก็บของก่อนแม้มีม่อน" หรือมีของตกอยู่แทบเท้า (<= 3.8m) และไม่มีม่อนประชิด (< 8m) → เก็บทันทีไม่ปล่อยทิ้ง!
@@ -2099,6 +2147,7 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
         if ctrlState.holdingE then setInteractHolding(false) end
         ctrlState.subX = 0
         ctrlState.subY = 0
+        ctrlState.activeLootTargetPos = nil
         ctrlState.lastMobId = nil
         ctrlState.sprayStartAt = 0
         ctrlState.lastCamAimCF = nil
@@ -2130,6 +2179,7 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
     if ctrlState.holdingE then setInteractHolding(false) end
     ctrlState.lootTarget = nil
     ctrlState.lootHoldStartAt = 0
+    ctrlState.activeLootTargetPos = nil
     currentMob = info.mob
     ensureGunEquipped()
 
@@ -3240,6 +3290,7 @@ genv._SupportS_AutoMob_Cleanup = function()
     cleanedUp = true
     State.Enabled = false
     stopAllAutoActions()
+    pcall(function() RunService:UnbindFromRenderStep(RENDER_PRECAM_NAME) end)
     pcall(function() RunService:UnbindFromRenderStep(RENDER_BIND_NAME) end)
     clearEspMap(mobEspMap)
     clearEspMap(dropEspMap)
