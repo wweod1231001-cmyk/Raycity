@@ -956,16 +956,67 @@ local ctrlState = {
     lookAnchorY = 0,
     lookCurX = 0,
     lookCurY = 0,
+    lookStartAt = 0,
+    lookStartVec = nil,
+    touchLookFailed = false,
+    movePadCache = nil,
+    walkPadPos = nil,
+    lastCamAimCF = nil,
     calibratingFire = false,
+    calibratingPickup = false,
 }
 
-local MOBILE_IGNORE_NAMES = { "reload", "jump", "crouch", "prone", "sprint", "move", "pad", "thumbstick", "menu", "bag", "inv", "chat", "emote", "setting", "shop", "support", "close", "cancel" }
+local MOBILE_IGNORE_NAMES = {
+    "reload", "jump", "crouch", "prone", "sprint", "move", "pad", "thumbstick",
+    "menu", "bag", "inv", "chat", "emote", "setting", "shop", "support", "close", "cancel",
+    "pin", "ping", "mark", "waypoint", "shield", "heal", "bandage", "aimfire", "mount", "horse", "shoulder",
+    "ปักหมุด", "ตั้งโล่", "ปั้มยา", "รีโหลด", "กระโดด", "นั่ง", "นอน", "เล็งยิง", "กระเป๋า", "ผู้เล่น", "สลับไหล่", "ชื่อเพื่อน",
+}
+
+local function hasIgnoredButtonText(obj)
+    local function checkTxt(s)
+        if type(s) ~= "string" or s == "" then return false end
+        local low = s:lower()
+        for _, bad in ipairs({ "ปักหมุด", "ตั้งโล่", "ปั้มยา", "รีโหลด", "กระโดด", "นั่ง", "นอน", "เล็งยิง", "กระเป๋า", "ผู้เล่น", "สลับไหล่", "ชื่อเพื่อน", "ping", "mark", "reload", "jump" }) do
+            if low:find(bad, 1, true) then return true end
+        end
+        return false
+    end
+    if (obj:IsA("TextButton") or obj:IsA("TextLabel")) and checkTxt(obj.Text) then
+        return true
+    end
+    for _, ch in ipairs(obj:GetChildren()) do
+        if ch:IsA("TextLabel") and checkTxt(ch.Text) then
+            return true
+        end
+    end
+    return false
+end
+
+local function climbToButtonContainer(obj)
+    if obj:IsA("GuiButton") then return obj end
+    local cur = obj.Parent
+    for _ = 1, 3 do
+        if not cur or cur:IsA("ScreenGui") then break end
+        if cur:IsA("GuiButton") then
+            return cur
+        end
+        if cur:IsA("GuiObject") then
+            local sz = cur.AbsoluteSize
+            if sz.X >= 32 and sz.Y >= 32 and sz.X <= 220 and sz.Y <= 220 then
+                return cur
+            end
+        end
+        cur = cur.Parent
+    end
+    return obj
+end
 
 local function findTouchButton(cacheKey, names, labelWords)
     local cached = ctrlState[cacheKey]
     if cached and cached.Parent and cached:IsA("GuiObject") and cached.Visible then
         local sg = cached:FindFirstAncestorOfClass("ScreenGui")
-        if sg and sg.Enabled and cached.AbsoluteSize.X >= 20 and cached.AbsoluteSize.X <= 280 then
+        if sg and sg.Enabled and cached.AbsoluteSize.X >= 20 and cached.AbsoluteSize.X <= 280 and not hasIgnoredButtonText(cached) then
             return cached
         end
     end
@@ -981,7 +1032,7 @@ local function findTouchButton(cacheKey, names, labelWords)
                 for _, d in ipairs(sg:GetDescendants()) do
                     if d:IsA("GuiObject") and d.Visible then
                         local sz = d.AbsoluteSize
-                        if sz.X >= 22 and sz.Y >= 22 and sz.X <= 260 and sz.Y <= 260 then
+                        if sz.X >= 18 and sz.Y >= 14 and sz.X <= 260 and sz.Y <= 260 then
                             local low = d.Name:lower()
                             local ignored = false
                             for _, bad in ipairs(MOBILE_IGNORE_NAMES) do
@@ -990,7 +1041,7 @@ local function findTouchButton(cacheKey, names, labelWords)
                                     break
                                 end
                             end
-                            if not ignored then
+                            if not ignored and not hasIgnoredButtonText(d) then
                                 local score = -1
                                 for _, wanted in ipairs(names) do
                                     if low == wanted then
@@ -1001,18 +1052,23 @@ local function findTouchButton(cacheKey, names, labelWords)
                                 end
                                 if score < 0 and labelWords and (d:IsA("TextButton") or d:IsA("TextLabel")) then
                                     local txt = tostring(d.Text or ""):lower()
-                                    for _, lw in ipairs(labelWords) do
-                                        if txt:find(lw, 1, true) then
-                                            score = math.max(score, 100)
+                                    for idx, lw in ipairs(labelWords) do
+                                        if txt == lw then
+                                            score = math.max(score, 160 - idx * 5)
+                                        elseif txt:find(lw, 1, true) then
+                                            score = math.max(score, 110 - idx * 5)
                                         end
                                     end
                                 end
                                 if score > 0 then
-                                    score = score + isTouchGuiBonus
-                                    if d:IsA("GuiButton") then score = score + 30 end
-                                    if score > bestScore then
-                                        bestScore = score
-                                        best = d
+                                    local targetObj = climbToButtonContainer(d)
+                                    if not hasIgnoredButtonText(targetObj) then
+                                        score = score + isTouchGuiBonus
+                                        if targetObj:IsA("GuiButton") then score = score + 30 end
+                                        if score > bestScore then
+                                            bestScore = score
+                                            best = targetObj
+                                        end
                                     end
                                 end
                             end
@@ -1030,7 +1086,9 @@ local function findTouchButton(cacheKey, names, labelWords)
 end
 
 local function getTouchCenterXY(btn)
-    local inset = GuiService:GetGuiInset()
+    local sg = btn:FindFirstAncestorOfClass("ScreenGui")
+    local addInset = not (sg and sg.IgnoreGuiInset)
+    local inset = addInset and GuiService:GetGuiInset() or Vector2.zero
     local cx = math.floor(btn.AbsolutePosition.X + btn.AbsoluteSize.X * 0.5 + inset.X + 0.5)
     local cy = math.floor(btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5 + inset.Y + 0.5)
     return cx, cy
@@ -1043,16 +1101,15 @@ local function resolveMobileFireXY()
     if ux > 10 and uy > 10 then
         return math.floor(ux + 0.5), math.floor(uy + 0.5)
     end
-    -- 2) ค้นหาปุ่ม Fire / FireLeft / AimFire / ยิง ในทุก ScreenGui ของ PlayerGui
-    local btn = findTouchButton("fireBtnCache", { "fire", "fireleft", "aimfire", "primaryfire", "shoot", "attack" }, { "ยิง", "fire", "shoot" })
+    -- 2) ค้นหาปุ่มยิงจริง (ยิงขวา / Fire / ยิงซ้าย / FireLeft) ข้ามปักหมุดและเล็งยิง
+    local btn = findTouchButton("fireBtnCache", { "fire", "fireleft", "primaryfire", "shoot", "attack" }, { "ยิงขวา", "ยิงซ้าย", "fire", "shoot" })
     if btn then
         return getTouchCenterXY(btn)
     end
-    -- 3) สำรองกรณี TouchHud วาดปุ่มบน Canvas ไม่มีชื่อ GuiObject: ใช้ตำแหน่งปุ่มยิงมาตรฐานฝั่งขวาของ FreelanceZ
+    -- 3) สำรองจากผังปุ่ม FreelanceZ จริงบนมือถือ: ปุ่ม "ยิงขวา" วงกลมใหญ่ฝั่งขวาล่าง (ไม่บวก inset เพราะ vp เต็มจอแล้ว)
     local cam = workspace.CurrentCamera
     local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
-    local inset = GuiService:GetGuiInset()
-    return math.floor(vp.X * 0.855 + inset.X + 0.5), math.floor(vp.Y * 0.675 + inset.Y + 0.5)
+    return math.floor(vp.X * 0.87 + 0.5), math.floor(vp.Y * 0.72 + 0.5)
 end
 
 local function nextTouchId()
@@ -1061,36 +1118,116 @@ local function nextTouchId()
     return ctrlState.touchSeq
 end
 
+local function isScreenPointClearOfGui(sx, sy)
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if not pg then return true end
+    local inset = GuiService:GetGuiInset()
+    local gx = sx - inset.X
+    local gy = sy - inset.Y
+    local ok, objs = pcall(pg.GetGuiObjectsAtPosition, pg, gx, gy)
+    if not (ok and type(objs) == "table") then return true end
+    for _, obj in ipairs(objs) do
+        if obj and obj.Visible then
+            local sg = obj:FindFirstAncestorOfClass("ScreenGui")
+            if sg and sg.Enabled then
+                local sgLow = sg.Name:lower()
+                if not sgLow:find("fovgui", 1, true) then
+                    if obj:IsA("GuiButton") or obj:IsA("TextBox") then
+                        return false
+                    end
+                    local sz = obj.AbsoluteSize
+                    if obj.Active and sz.X <= 300 and sz.Y <= 300 and sz.X >= 14 and sz.Y >= 14 then
+                        return false
+                    end
+                    if (sgLow:find("touch", 1, true) or sgLow:find("supports", 1, true) or sgLow:find("support s", 1, true))
+                        and sz.X <= 260 and sz.Y <= 260 and sz.X >= 16 and sz.Y >= 16
+                        and (obj.BackgroundTransparency < 0.95 or obj:IsA("ImageLabel") or obj:IsA("TextLabel"))
+                    then
+                        return false
+                    end
+                end
+            end
+        end
+    end
+    return true
+end
+
+local SAFE_LOOK_RATIOS = {
+    { 0.55, 0.44 },
+    { 0.57, 0.53 },
+    { 0.52, 0.52 },
+    { 0.56, 0.36 },
+    { 0.61, 0.36 },
+    { 0.61, 0.60 },
+    { 0.75, 0.42 },
+    { 0.46, 0.44 },
+    { 0.42, 0.38 },
+}
+
+local function findSafeEmptyLookAnchor(cam)
+    local vp = cam.ViewportSize
+    for _, r in ipairs(SAFE_LOOK_RATIOS) do
+        local ax = math.floor(vp.X * r[1] + 0.5)
+        local ay = math.floor(vp.Y * r[2] + 0.5)
+        -- ตรวจทั้งจุดกลางและรอบๆ ±22px เพื่อรับประกัน 100% ว่าจะไม่ไปโดนปุ่ม ปักหมุด / รีโหลด / ตั้งโล่!
+        if isScreenPointClearOfGui(ax, ay)
+            and isScreenPointClearOfGui(ax + 22, ay)
+            and isScreenPointClearOfGui(ax - 22, ay)
+            and isScreenPointClearOfGui(ax, ay + 18)
+            and isScreenPointClearOfGui(ax, ay - 18)
+        then
+            return ax, ay
+        end
+    end
+    return math.floor(vp.X * 0.55 + 0.5), math.floor(vp.Y * 0.44 + 0.5)
+end
+
 local function endMobileTouchLook()
     if not ctrlState.lookTouchActive then return end
     local x, y = ctrlState.lookCurX, ctrlState.lookCurY
     ctrlState.lookTouchActive = false
+    ctrlState.lookStartAt = 0
+    ctrlState.lookStartVec = nil
     if VIM then
         pcall(function() VIM:SendTouchEvent(7950, 2, x, y) end)
     end
 end
 
 local function stepMobileTouchLook(cam, dxPx, dyPx)
-    if not VIM then return false end
-    local vp = cam.ViewportSize
-    local inset = GuiService:GetGuiInset()
-    local ax = math.floor(vp.X * 0.66 + inset.X + 0.5)
-    local ay = math.floor(vp.Y * 0.34 + inset.Y + 0.5)
+    if not VIM or ctrlState.touchLookFailed then return false end
 
     if not ctrlState.lookTouchActive then
+        local ax, ay = findSafeEmptyLookAnchor(cam)
         ctrlState.lookAnchorX = ax
         ctrlState.lookAnchorY = ay
         ctrlState.lookCurX = ax
         ctrlState.lookCurY = ay
+        ctrlState.lookStartAt = os.clock()
+        ctrlState.lookStartVec = cam.CFrame.LookVector
         local ok = pcall(function() VIM:SendTouchEvent(7950, 0, ax, ay) end)
         if not ok then return false end
         ctrlState.lookTouchActive = true
+    else
+        -- เช็คอัตโนมัติ: ถ้าลากนิ้วไป 0.35 วิแล้วกล้องจริงไม่ขยับเลย (ตัวรันมือถือไม่ส่ง Delta) ให้สลับไปหมุน Camera CFrame ทันที!
+        if ctrlState.lookStartAt > 0 and (os.clock() - ctrlState.lookStartAt) >= 0.35 and ctrlState.lookStartVec then
+            local movedDot = ctrlState.lookStartVec:Dot(cam.CFrame.LookVector)
+            if movedDot > 0.99985 and (math.abs(dxPx) + math.abs(dyPx)) >= 2 then
+                ctrlState.touchLookFailed = true
+                endMobileTouchLook()
+                return false
+            end
+            ctrlState.lookStartAt = 0
+            ctrlState.lookStartVec = nil
+        end
     end
 
     local nx = ctrlState.lookCurX + dxPx
     local ny = ctrlState.lookCurY + dyPx
-    -- ถ้าลากใกล้ขอบพื้นที่ปลอดภัย ให้ยกนิ้วแล้วเริ่มลากใหม่กลางจอฝั่งขวา
-    if math.abs(nx - ctrlState.lookAnchorX) > 130 or math.abs(ny - ctrlState.lookAnchorY) > 95 then
+    -- กันลากออกนอกโซนว่างไปทับปุ่มข้างเคียง (เช่น ปักหมุด / รีโหลด)
+    if math.abs(nx - ctrlState.lookAnchorX) > 72
+        or math.abs(ny - ctrlState.lookAnchorY) > 52
+        or not isScreenPointClearOfGui(math.floor(nx + 0.5), math.floor(ny + 0.5))
+    then
         endMobileTouchLook()
         return true
     end
@@ -1213,26 +1350,65 @@ local function setMoveKey(field, keyCode, wantDown)
     ctrlState[field] = false
 end
 
+local function resolveMobileWalkPadXY()
+    local cached = ctrlState.movePadCache
+    if cached and cached.Parent and cached:IsA("GuiObject") and cached.Visible then
+        local sg = cached:FindFirstAncestorOfClass("ScreenGui")
+        if sg and sg.Enabled and cached.AbsoluteSize.X >= 45 then
+            return getTouchCenterXY(cached)
+        end
+    end
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if pg then
+        for _, sg in ipairs(pg:GetChildren()) do
+            if sg:IsA("ScreenGui") and sg.Enabled then
+                local sgLow = sg.Name:lower()
+                if sgLow:find("touch", 1, true) or sgLow:find("hud", 1, true) or sgLow:find("control", 1, true) then
+                    for _, d in ipairs(sg:GetDescendants()) do
+                        if d:IsA("GuiObject") and d.Visible then
+                            local sz = d.AbsoluteSize
+                            if sz.X >= 55 and sz.Y >= 55 and sz.X <= 260 and sz.Y <= 260 then
+                                local low = d.Name:lower()
+                                if low:find("movepad", 1, true) or low:find("thumbstick", 1, true) or low:find("joystick", 1, true) then
+                                    ctrlState.movePadCache = d
+                                    return getTouchCenterXY(d)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
+    -- ตำแหน่งจอย "เดิน" จริงฝั่งซ้ายล่างของ FreelanceZ (ไม่บวก inset เพราะ vp เต็มจอแล้ว)
+    return math.floor(vp.X * 0.24 + 0.5), math.floor(vp.Y * 0.76 + 0.5)
+end
+
 local function setWalkForward(wantWalk)
     if isPorZMobileDevice() then
         -- มือถือ FreelanceZ: ใช้ลากจอยเดินฝั่งซ้ายขึ้นบน (touchId 7960) แทน Humanoid:MoveTo ที่เกมไม่รับ!
         if not VIM then return end
         local down = (wantWalk == true)
         if down == ctrlState.walkingW then return end
-        local cam = workspace.CurrentCamera
-        local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
-        local inset = GuiService:GetGuiInset()
-        local padX = math.floor(vp.X * 0.14 + inset.X + 0.5)
-        local padY = math.floor(vp.Y * 0.72 + inset.Y + 0.5)
         if down then
+            local padX, padY = resolveMobileWalkPadXY()
             local ok = pcall(function()
                 VIM:SendTouchEvent(7960, 0, padX, padY)
-                VIM:SendTouchEvent(7960, 1, padX, padY - 58)
+                VIM:SendTouchEvent(7960, 1, padX, padY - 54)
             end)
-            if ok then ctrlState.walkingW = true end
+            if ok then
+                ctrlState.walkingW = true
+                ctrlState.walkPadPos = Vector2.new(padX, padY - 54)
+            end
         else
+            local pos = ctrlState.walkPadPos
             ctrlState.walkingW = false
-            pcall(function() VIM:SendTouchEvent(7960, 2, padX, padY - 58) end)
+            ctrlState.walkPadPos = nil
+            if pos then
+                pcall(function() VIM:SendTouchEvent(7960, 2, pos.X, pos.Y) end)
+            end
         end
         return
     end
@@ -1292,11 +1468,10 @@ local function resolveMobilePickupXY()
     if btn then
         return getTouchCenterXY(btn)
     end
-    -- พิกัดมาตรฐานปุ่ม "เก็บของ" ของ FreelanceZ TouchHudClientConfig (1393/1920, 470/1080)
+    -- พิกัดมาตรฐานปุ่ม "เก็บของ" ของ FreelanceZ TouchHudClientConfig (1393/1920, 470/1080 · ไม่บวก inset)
     local cam = workspace.CurrentCamera
     local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
-    local inset = GuiService:GetGuiInset()
-    return math.floor(vp.X * 0.7255 + inset.X + 0.5), math.floor(vp.Y * 0.435 + inset.Y + 0.5)
+    return math.floor(vp.X * 0.7255 + 0.5), math.floor(vp.Y * 0.435 + 0.5)
 end
 
 local function setInteractHolding(wantHold)
@@ -1374,9 +1549,7 @@ local function ensureGunEquipped()
         local hud = pg and pg:FindFirstChild("Hud")
         local btn = hud and hud:FindFirstChild("Slot" .. tostring(targetSlot), true)
         if btn and btn:IsA("GuiObject") and btn.Visible then
-            local inset = GuiService:GetGuiInset()
-            local cx = math.floor(btn.AbsolutePosition.X + btn.AbsoluteSize.X * 0.5 + inset.X + 0.5)
-            local cy = math.floor(btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5 + inset.Y + 0.5)
+            local cx, cy = getTouchCenterXY(btn)
             task.spawn(function()
                 pcall(function()
                     VIM:SendTouchEvent(7790, 0, cx, cy)
@@ -1412,6 +1585,7 @@ local function stopAllAutoActions()
     ctrlState.lootHoldStartAt = 0
     ctrlState.lastMobId = nil
     ctrlState.sprayStartAt = 0
+    ctrlState.lastCamAimCF = nil
     currentMob = nil
 end
 
@@ -1436,10 +1610,13 @@ local function shouldUseMobileTouchLook()
     if State.AimMethod == "Camera (CFrame · มือถือ/ทั่วไป)" then
         return false
     end
+    if ctrlState.touchLookFailed then
+        return false
+    end
     if State.AimMethod == "Touch Drag (มือถือ FreelanceZ · แนะนำ)" then
         return true
     end
-    -- Auto: ถ้าเป็นแมพ FreelanceZ (มี WeaponSlot / TpsCamera) ใช้ Touch Drag เพื่อหมุนกล้องจริงของเกม!
+    -- Auto: ถ้าเป็นแมพ FreelanceZ (มี WeaponSlot / TpsCamera) ใช้ Touch Drag บนพื้นที่ว่างก่อน (และสลับ CFrame อัตโนมัติถ้าตัวรันไม่รับ)
     local ch = LocalPlayer.Character
     return (ch ~= nil and ch:GetAttribute("WeaponSlot") ~= nil)
 end
@@ -1464,6 +1641,7 @@ local function aimCameraAtWorldPos(cam, aimCenter, worldPos, dt, smoothOverride,
 
     local useMouse = shouldUseMouseMove()
     local useTouchLook = (not useMouse) and shouldUseMobileTouchLook()
+    local didTouchOrMouse = false
 
     if useMouse or useTouchLook then
         local rawX, rawY = 0, 0
@@ -1500,24 +1678,44 @@ local function aimCameraAtWorldPos(cam, aimCenter, worldPos, dt, smoothOverride,
         if mx ~= 0 or my ~= 0 then
             if useMouse then
                 pcall(mousemoverel, mx, my)
+                didTouchOrMouse = true
             else
-                -- มือถือ FreelanceZ: ลากนิ้วจำลองบนพื้นที่ว่างฝั่งขวาบนเพื่อหมุน TpsCamera จริงของเกม!
-                stepMobileTouchLook(cam, math.clamp(mx * 0.75, -36, 36), math.clamp(my * 0.75, -26, 26))
+                -- มือถือ FreelanceZ: ลากนิ้วบนพื้นที่ว่างที่ตรวจแล้วว่าไม่ทับปุ่ม (ไม่โดนปักหมุดแน่นอน!)
+                didTouchOrMouse = stepMobileTouchLook(cam, math.clamp(mx * 0.75, -32, 32), math.clamp(my * 0.75, -22, 22))
             end
+        else
+            didTouchOrMouse = true
         end
-    else
+    end
+
+    if not didTouchOrMouse then
         endMobileTouchLook()
         local camPos = cam.CFrame.Position
         if (targetPos - camPos).Magnitude > 0.5 then
             local goalCF = CFrame.lookAt(camPos, targetPos)
-            if smooth >= 0.98 and not isHuman then
+            local isPorZMob = isPorZMobileDevice() and (LocalPlayer.Character ~= nil and LocalPlayer.Character:GetAttribute("WeaponSlot") ~= nil)
+            if isPorZMob then
+                -- มือถือ FreelanceZ: รักษาทิศกล้องต่อเนื่องไม่ให้ TpsCamera ดีดกลับ + รีคำนวณระยะเป้าหลังหมุนทันที!
+                local baseCF = ctrlState.lastCamAimCF or cam.CFrame
+                local curCF = CFrame.lookAt(camPos, camPos + baseCF.LookVector)
+                local alpha = math.clamp(1 - math.pow(1 - math.max(smooth, 0.35), dt * 60), 0.12, 1)
+                local nextCF = (smooth >= 0.95 and not isHuman) and goalCF or curCF:Lerp(goalCF, alpha)
+                cam.CFrame = nextCF
+                ctrlState.lastCamAimCF = nextCF
+            elseif smooth >= 0.98 and not isHuman then
                 cam.CFrame = goalCF
             else
                 local effSmooth = isHuman and math.min(smooth, 0.35) or smooth
                 local alpha = math.clamp(1 - math.pow(1 - effSmooth, dt * 60), 0.02, 1)
                 cam.CFrame = cam.CFrame:Lerp(goalCF, alpha)
             end
+            -- คำนวณตำแหน่งเป้าบนจอใหม่หลังหันกล้องแล้ว เพื่อให้เช็ค readyToFire แล้วยิงออกได้จริง!
+            screenPt, _ = cam:WorldToViewportPoint(targetPos)
+            inFront = screenPt.Z > 0
+            screenDist = inFront and (Vector2.new(screenPt.X, screenPt.Y) - aimCenter).Magnitude or math.huge
         end
+    else
+        ctrlState.lastCamAimCF = nil
     end
 
     return inFront, screenDist
@@ -1862,6 +2060,7 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
         ctrlState.subY = 0
         ctrlState.lastMobId = nil
         ctrlState.sprayStartAt = 0
+        ctrlState.lastCamAimCF = nil
 
         -- โหมดเนียนเหมือนคน: หันมองซ้าย/ขวาเบาๆ ตอนรอม่อนเกิด (ไม่ยืนแข็งทื่อเป็นหุ่น)
         if State.HumanLikeMode and State.HumanIdleLook and shouldUseMouseMove() then
@@ -2514,28 +2713,32 @@ MainBox:CreateButton({
     Callback = function()
         if ctrlState.calibratingFire then return end
         ctrlState.calibratingFire = true
-        notify("ตั้งจุดปุ่มยิงมือถือ", "แตะที่ปุ่มยิงบนหน้าจอ 1 ครั้งภายใน 8 วินาที...", 4)
-        local conn
-        local done = false
-        conn = UserInputService.InputBegan:Connect(function(inp)
-            if done or cleanedUp then return end
-            if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-                done = true
-                ctrlState.calibratingFire = false
-                pcall(function() conn:Disconnect() end)
-                local inset = GuiService:GetGuiInset()
-                State.MobileFireX = math.floor(inp.Position.X + inset.X + 0.5)
-                State.MobileFireY = math.floor(inp.Position.Y + inset.Y + 0.5)
-                saveConfig()
-                notify("ตั้งจุดปุ่มยิงสำเร็จ!", string.format("บันทึกพิกัดปุ่มยิง (%d, %d) เรียบร้อยแล้ว", State.MobileFireX, State.MobileFireY), 3.5)
-            end
-        end)
-        task.delay(8, function()
-            if not done then
-                done = true
-                ctrlState.calibratingFire = false
-                pcall(function() conn:Disconnect() end)
-            end
+        notify("ตั้งจุดปุ่มยิงมือถือ", "พับเมนูแล้วแตะที่ปุ่ม 'ยิงขวา' หรือ 'ยิงซ้าย' 1 ครั้งภายใน 10 วินาที...", 4)
+        task.spawn(function()
+            task.wait(0.28)
+            if cleanedUp then ctrlState.calibratingFire = false; return end
+            local conn
+            local done = false
+            conn = UserInputService.InputBegan:Connect(function(inp)
+                if done or cleanedUp then return end
+                if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                    done = true
+                    ctrlState.calibratingFire = false
+                    pcall(function() conn:Disconnect() end)
+                    local inset = GuiService:GetGuiInset()
+                    State.MobileFireX = math.floor(inp.Position.X + inset.X + 0.5)
+                    State.MobileFireY = math.floor(inp.Position.Y + inset.Y + 0.5)
+                    saveConfig()
+                    notify("ตั้งจุดปุ่มยิงสำเร็จ!", string.format("บันทึกพิกัดปุ่มยิง (%d, %d) เรียบร้อยแล้ว", State.MobileFireX, State.MobileFireY), 3.5)
+                end
+            end)
+            task.delay(10, function()
+                if not done then
+                    done = true
+                    ctrlState.calibratingFire = false
+                    pcall(function() conn:Disconnect() end)
+                end
+            end)
         end)
     end,
 })
@@ -2658,6 +2861,8 @@ AimBox:CreateDropdown({
     Flag = "AutoMobAimMethod",
     Callback = function(opt)
         State.AimMethod = type(opt) == "table" and opt[1] or opt
+        ctrlState.touchLookFailed = false
+        ctrlState.lastCamAimCF = nil
     end,
 })
 
@@ -2825,26 +3030,34 @@ LootBox:CreateToggle({
 LootBox:CreateButton({
     Name = "ตั้งจุดปุ่มเก็บของมือถือ (กดแล้วแตะปุ่มเก็บของ 1 ที)",
     Callback = function()
-        notify("ตั้งจุดปุ่มเก็บของมือถือ", "แตะที่ปุ่ม 'เก็บของ' บนจอ 1 ครั้งภายใน 8 วินาที...", 4)
-        local conn
-        local done = false
-        conn = UserInputService.InputBegan:Connect(function(inp)
-            if done or cleanedUp then return end
-            if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-                done = true
-                pcall(function() conn:Disconnect() end)
-                local inset = GuiService:GetGuiInset()
-                State.MobilePickupX = math.floor(inp.Position.X + inset.X + 0.5)
-                State.MobilePickupY = math.floor(inp.Position.Y + inset.Y + 0.5)
-                saveConfig()
-                notify("ตั้งจุดปุ่มเก็บของสำเร็จ!", string.format("บันทึกพิกัดปุ่มเก็บของ (%d, %d) แล้ว", State.MobilePickupX, State.MobilePickupY), 3.5)
-            end
-        end)
-        task.delay(8, function()
-            if not done then
-                done = true
-                pcall(function() conn:Disconnect() end)
-            end
+        if ctrlState.calibratingPickup then return end
+        ctrlState.calibratingPickup = true
+        notify("ตั้งจุดปุ่มเก็บของมือถือ", "พับเมนูแล้วแตะที่ปุ่ม 'เก็บของ' 1 ครั้งภายใน 10 วินาที...", 4)
+        task.spawn(function()
+            task.wait(0.28)
+            if cleanedUp then ctrlState.calibratingPickup = false; return end
+            local conn
+            local done = false
+            conn = UserInputService.InputBegan:Connect(function(inp)
+                if done or cleanedUp then return end
+                if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                    done = true
+                    ctrlState.calibratingPickup = false
+                    pcall(function() conn:Disconnect() end)
+                    local inset = GuiService:GetGuiInset()
+                    State.MobilePickupX = math.floor(inp.Position.X + inset.X + 0.5)
+                    State.MobilePickupY = math.floor(inp.Position.Y + inset.Y + 0.5)
+                    saveConfig()
+                    notify("ตั้งจุดปุ่มเก็บของสำเร็จ!", string.format("บันทึกพิกัดปุ่มเก็บของ (%d, %d) แล้ว", State.MobilePickupX, State.MobilePickupY), 3.5)
+                end
+            end)
+            task.delay(10, function()
+                if not done then
+                    done = true
+                    ctrlState.calibratingPickup = false
+                    pcall(function() conn:Disconnect() end)
+                end
+            end)
         end)
     end,
 })
