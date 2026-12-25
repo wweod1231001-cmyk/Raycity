@@ -1086,9 +1086,9 @@ local function findTouchButton(cacheKey, names, labelWords)
 end
 
 local function getTouchCenterXY(btn)
-    local sg = btn:FindFirstAncestorOfClass("ScreenGui")
-    local addInset = not (sg and sg.IgnoreGuiInset)
-    local inset = addInset and GuiService:GetGuiInset() or Vector2.zero
+    -- ใน Roblox ค่า GuiObject.AbsolutePosition จะอ้างอิงใต้ Topbar เสมอ (แม้ ScreenGui.IgnoreGuiInset = true จะติดลบด้านบน)
+    -- ดังนั้นการแปลงไปเป็นพิกัดเต็มจอของ VIM:SendTouchEvent ต้องบวก GuiService:GetGuiInset() เสมอ!
+    local inset = GuiService:GetGuiInset()
     local cx = math.floor(btn.AbsolutePosition.X + btn.AbsoluteSize.X * 0.5 + inset.X + 0.5)
     local cy = math.floor(btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5 + inset.Y + 0.5)
     return cx, cy
@@ -1109,7 +1109,7 @@ local function resolveMobileFireXY()
     -- 3) สำรองจากผังปุ่ม FreelanceZ จริงบนมือถือ: ปุ่ม "ยิงขวา" วงกลมใหญ่ฝั่งขวาล่าง (ไม่บวก inset เพราะ vp เต็มจอแล้ว)
     local cam = workspace.CurrentCamera
     local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
-    return math.floor(vp.X * 0.87 + 0.5), math.floor(vp.Y * 0.72 + 0.5)
+    return math.floor(vp.X * 0.87 + 0.5), math.floor(vp.Y * 0.73 + 0.5)
 end
 
 local function nextTouchId()
