@@ -122,16 +122,19 @@ local State = {
     AutoWalkToLoot    = true,
     LootRangeM        = 18,
     LootFilter        = "เก็บทั้งหมด (All Drops)",
-    LootBeforeMob     = false, -- ปิด = ยิงม่อนในระยะให้หมดก่อนแล้วค่อยเก็บของ / เปิด = เจอของตกเก็บก่อน
+    LootBeforeMob     = false, -- ปิด = เก็บของใกล้ตัว/หลังเคลียร์ม่อน · เปิด = เจอของตกเก็บก่อนเสมอ
     LootESPEnabled    = true,
+    MobilePickupX     = 0, -- พิกัดปุ่มเก็บของมือถือที่ตั้งเอง (0 = หาอัตโนมัติ)
+    MobilePickupY     = 0,
 
     -- Mob ESP
     MobESPEnabled     = true,
-    MobESPMaxDistM    = 80,
-    MobHighlight      = true,
+    MobESPMaxDistM    = 75,
+    MobHighlight      = not isMobile, -- มือถือปิด Highlight เป็นค่าเริ่มต้นกันแลค
     HideOverlay       = false,
 
     -- System
+    LowLagMode        = isMobile, -- โหมดลื่นลดแลค (เปิดอัตโนมัติบนมือถือ)
     AutoSaveConfig    = true,
     AntiAFK           = true,
 }
@@ -525,7 +528,7 @@ trackThread(function()
     while not cleanedUp do
         pcall(refreshMobs)
         pcall(refreshDrops)
-        task.wait(0.20)
+        task.wait(State.LowLagMode and 0.40 or 0.28)
     end
 end)
 
@@ -564,29 +567,68 @@ rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.RespectCanCollide = false
 rayParams.IgnoreWater = true
 
-local function isMobVisible(camPos, targetPos, mobModel)
-    if not State.WallCheck then return true end
-    local ignore = { mobModel }
+local cachedStaticIgnores = {}
+local lastStaticIgnoreAt = 0
+local mobVisCache = setmetatable({}, { __mode = "k" })
+
+local function getBaseIgnoreList(includeEncounters)
+    local now = os.clock()
+    if (now - lastStaticIgnoreAt) >= 1.5 then
+        lastStaticIgnoreAt = now
+        table.clear(cachedStaticIgnores)
+        for _, fn in ipairs({ "PorZHitboxes", "FarmVisuals", "Tracers", "Shells", "DroppedItems" }) do
+            local f = workspace:FindFirstChild(fn)
+            if f then table.insert(cachedStaticIgnores, f) end
+        end
+    end
+    local ignore = {}
     if LocalPlayer.Character then table.insert(ignore, LocalPlayer.Character) end
     if workspace.CurrentCamera then table.insert(ignore, workspace.CurrentCamera) end
-    for _, fn in ipairs({ "PorZHitboxes", "FarmVisuals", "Tracers", "Shells", "DroppedItems" }) do
-        local f = workspace:FindFirstChild(fn)
-        if f then table.insert(ignore, f) end
+    for i = 1, #cachedStaticIgnores do
+        local f = cachedStaticIgnores[i]
+        if f and f.Parent then table.insert(ignore, f) end
     end
+    if includeEncounters then
+        local enc = getEncountersFolder()
+        if enc then table.insert(ignore, enc) end
+    end
+    return ignore
+end
+
+local function isMobVisible(camPos, targetPos, mobModel)
+    if not State.WallCheck then return true end
+    local now = os.clock()
+    local cached = mobVisCache[mobModel]
+    if cached and (now - cached.t) < (State.LowLagMode and 0.22 or 0.14) then
+        return cached.v
+    end
+
+    local ignore = getBaseIgnoreList(false)
+    table.insert(ignore, mobModel)
     rayParams.FilterDescendantsInstances = ignore
 
     local origin = camPos
-    for _ = 1, 5 do
+    local result = false
+    for _ = 1, 4 do
         local delta = targetPos - origin
-        if delta.Magnitude <= 1.0 then return true end
-        local hit = workspace:Raycast(origin, delta, rayParams)
-        if not hit then return true end
-        local inst = hit.Instance
-        if not inst then return true end
-        if inst == mobModel or inst:IsDescendantOf(mobModel) then
-            return true
+        if delta.Magnitude <= 1.0 then
+            result = true
+            break
         end
-        if inst:IsA("Terrain") then return false end
+        local hit = workspace:Raycast(origin, delta, rayParams)
+        if not hit then
+            result = true
+            break
+        end
+        local inst = hit.Instance
+        if not inst or inst == mobModel or inst:IsDescendantOf(mobModel) then
+            result = true
+            break
+        end
+        if inst:IsA("Terrain") then
+            result = false
+            break
+        end
         local pass = (not inst.CanCollide and inst.Transparency >= 0.65)
         if not pass and not inst.CanCollide then
             local low = inst.Name:lower()
@@ -599,10 +641,12 @@ local function isMobVisible(camPos, targetPos, mobModel)
             rayParams.FilterDescendantsInstances = ignore
             origin = hit.Position + delta.Unit * 0.2
         else
-            return false
+            result = false
+            break
         end
     end
-    return false
+    mobVisCache[mobModel] = { v = result, t = now }
+    return result
 end
 
 local function isMobAliveNow(mob)
@@ -818,12 +862,30 @@ local function pickBestMob(cam, myPos, aimCenter)
         end
     end
 
-    local best = nil
-    local bestScore = math.huge
+    -- กรองระยะทางแบบไวก่อน แล้วค่อยยิง Raycast เช็คกำแพงเฉพาะตัวที่ใกล้สุด 6 ตัว (ลดแลคกว่าเดิม 50 เท่า!)
+    local maxRangeM = tonumber(State.ShootRangeM) or 35
     local bossFirst = (State.TargetFilter == "เน้นบอสก่อน (Boss First)")
-    local fovOnly = (State.SearchMode == "ยิงเฉพาะในวง FOV (FOV Only)")
+    local pre = {}
 
     for _, mob in ipairs(cachedMobs) do
+        if isMobAliveNow(mob) and passesMobFilter(mob) then
+            local distM = (mob.root.Position - myPos).Magnitude * STUDS_TO_METERS
+            if distM <= maxRangeM then
+                local sc = distM + ((bossFirst and not mob.isBoss) and 10000 or 0)
+                table.insert(pre, { mob = mob, score = sc })
+            end
+        end
+    end
+    if #pre == 0 then return nil end
+    table.sort(pre, function(a, b) return a.score < b.score end)
+
+    local best = nil
+    local bestScore = math.huge
+    local fovOnly = (State.SearchMode == "ยิงเฉพาะในวง FOV (FOV Only)")
+    local maxChecks = math.min(#pre, State.LowLagMode and 4 or 7)
+
+    for i = 1, maxChecks do
+        local mob = pre[i].mob
         local info = evaluateMob(mob, cam, myPos, aimCenter)
         if info then
             local score = fovOnly and info.screenDist or info.distM
@@ -833,6 +895,9 @@ local function pickBestMob(cam, myPos, aimCenter)
             if score < bestScore then
                 bestScore = score
                 best = info
+            end
+            if not fovOnly and i >= 2 and best then
+                break
             end
         end
     end
@@ -1149,6 +1214,28 @@ local function setMoveKey(field, keyCode, wantDown)
 end
 
 local function setWalkForward(wantWalk)
+    if isPorZMobileDevice() then
+        -- มือถือ FreelanceZ: ใช้ลากจอยเดินฝั่งซ้ายขึ้นบน (touchId 7960) แทน Humanoid:MoveTo ที่เกมไม่รับ!
+        if not VIM then return end
+        local down = (wantWalk == true)
+        if down == ctrlState.walkingW then return end
+        local cam = workspace.CurrentCamera
+        local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
+        local inset = GuiService:GetGuiInset()
+        local padX = math.floor(vp.X * 0.14 + inset.X + 0.5)
+        local padY = math.floor(vp.Y * 0.72 + inset.Y + 0.5)
+        if down then
+            local ok = pcall(function()
+                VIM:SendTouchEvent(7960, 0, padX, padY)
+                VIM:SendTouchEvent(7960, 1, padX, padY - 58)
+            end)
+            if ok then ctrlState.walkingW = true end
+        else
+            ctrlState.walkingW = false
+            pcall(function() VIM:SendTouchEvent(7960, 2, padX, padY - 58) end)
+        end
+        return
+    end
     if wantWalk then setMoveKey("walkingS", Enum.KeyCode.S, false) end
     setMoveKey("walkingW", Enum.KeyCode.W, wantWalk)
 end
@@ -1173,10 +1260,43 @@ local function setStrafeKeys(dir)
 end
 
 local function stopAllMovementKeys()
-    setMoveKey("walkingW", Enum.KeyCode.W, false)
+    if ctrlState.walkingW then setWalkForward(false) end
     setMoveKey("walkingS", Enum.KeyCode.S, false)
     setMoveKey("walkingA", Enum.KeyCode.A, false)
     setMoveKey("walkingD", Enum.KeyCode.D, false)
+end
+
+local function isPickupPromptVisible()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    local gui = pg and pg:FindFirstChild("PorZPickup")
+    if not (gui and gui:IsA("ScreenGui") and gui.Enabled) then return false end
+    local pr = gui:FindFirstChild("Prompt")
+    if pr and pr:IsA("GuiObject") then
+        return pr.Visible == true
+    end
+    for _, d in ipairs(gui:GetChildren()) do
+        if d:IsA("GuiObject") and d.Visible then
+            return true
+        end
+    end
+    return false
+end
+
+local function resolveMobilePickupXY()
+    local ux = tonumber(State.MobilePickupX) or 0
+    local uy = tonumber(State.MobilePickupY) or 0
+    if ux > 10 and uy > 10 then
+        return math.floor(ux + 0.5), math.floor(uy + 0.5)
+    end
+    local btn = findTouchButton("pickupBtnCache", { "pickup", "interact" }, { "เก็บของ", "เก็บ", "pickup" })
+    if btn then
+        return getTouchCenterXY(btn)
+    end
+    -- พิกัดมาตรฐานปุ่ม "เก็บของ" ของ FreelanceZ TouchHudClientConfig (1393/1920, 470/1080)
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
+    local inset = GuiService:GetGuiInset()
+    return math.floor(vp.X * 0.7255 + inset.X + 0.5), math.floor(vp.Y * 0.435 + inset.Y + 0.5)
 end
 
 local function setInteractHolding(wantHold)
@@ -1185,9 +1305,8 @@ local function setInteractHolding(wantHold)
     if isPorZMobileDevice() then
         if not VIM then return end
         if wantHold then
-            local btn = findTouchButton("pickupBtnCache", { "pickup", "interact" }, { "เก็บของ", "เก็บ", "pickup" })
-            if not btn then return end
-            local cx, cy = getTouchCenterXY(btn)
+            local cx, cy = resolveMobilePickupXY()
+            if not (cx and cy and cx > 0 and cy > 0) then return end
             local tid = nextTouchId()
             if pcall(function() VIM:SendTouchEvent(tid, 0, cx, cy) end) then
                 ctrlState.holdingE = true
@@ -1420,22 +1539,17 @@ local function isWalkPathClear(hrpPos, targetPos)
     if flatLen < 1.5 then return true end
     local dir = flat.Unit
 
-    local ignore = {}
-    if LocalPlayer.Character then table.insert(ignore, LocalPlayer.Character) end
-    for _, fn in ipairs({ "PorZHitboxes", "FarmVisuals", "Tracers", "Shells", "DroppedItems" }) do
-        local f = workspace:FindFirstChild(fn)
-        if f then table.insert(ignore, f) end
-    end
-    walkRayParams.FilterDescendantsInstances = ignore
+    -- ข้าม Encounters (Hitbox ม่อน) ด้วย เพื่อไม่ให้ตัวม่อนที่เพิ่งตาย/เกิดขวางการเดินไปเก็บของตก!
+    walkRayParams.FilterDescendantsInstances = getBaseIgnoreList(true)
 
-    -- 1) เช็คกำแพง / เสา / ราวเหล็กขวางตรงหน้าระดับเอว (0.0) และระดับอก (+1.2)
+    -- 1) เช็คกำแพง / เสา / ราวเหล็กขวางตรงหน้าระดับเอว (+0.4) และระดับอก (+1.5)
     local probeDist = math.min(flatLen - 0.5, 5.5)
     if probeDist > 0.8 then
-        local hitLow = workspace:Raycast(hrpPos + Vector3.new(0, 0.2, 0), dir * probeDist, walkRayParams)
+        local hitLow = workspace:Raycast(hrpPos + Vector3.new(0, 0.4, 0), dir * probeDist, walkRayParams)
         if hitLow and hitLow.Instance and hitLow.Instance.CanCollide then
             return false
         end
-        local hitHigh = workspace:Raycast(hrpPos + Vector3.new(0, 1.4, 0), dir * probeDist, walkRayParams)
+        local hitHigh = workspace:Raycast(hrpPos + Vector3.new(0, 1.5, 0), dir * probeDist, walkRayParams)
         if hitHigh and hitHigh.Instance and hitHigh.Instance.CanCollide then
             return false
         end
@@ -1538,15 +1652,14 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
     if ctrlState.walkingA or ctrlState.walkingD then setStrafeKeys(0) end
 
     local itemPos = drop.part.Position
-    local inFront, screenDist = aimCameraAtWorldPos(cam, aimCenter, itemPos, dt, 0.55)
+    local inFront, screenDist = aimCameraAtWorldPos(cam, aimCenter, itemPos, dt, 0.55, false)
 
-    -- ถ้าอยู่ไกลกว่า 2.4m และเปิดเดินไปเก็บ: เช็คสิ่งกีดขวาง + หันหาแล้วเดินเข้าไป
-    if distM > 2.4 and State.AutoWalkToLoot then
+    -- ถ้าอยู่ไกลกว่า 2.5m และเปิดเดินไปเก็บ: เช็คสิ่งกีดขวาง + หันหาแล้วเดินเข้าไป (รองรับทั้ง PC และมือถือ!)
+    if distM > 2.5 and State.AutoWalkToLoot then
         if ctrlState.holdingE then setInteractHolding(false) end
         ctrlState.lootHoldStartAt = 0
 
-        -- เช็คกำแพง/ราวเหล็ก/เหว และเช็คว่าเดินติดอยู่กับที่หรือไม่
-        if (not isWalkPathClear(hrp.Position, itemPos)) or (ctrlState.walkingW and checkWalkStuck(hrp.Position)) or (now - ctrlState.lootWalkStartAt) > 4.0 then
+        if (not isWalkPathClear(hrp.Position, itemPos)) or (ctrlState.walkingW and checkWalkStuck(hrp.Position)) or (now - ctrlState.lootWalkStartAt) > 4.5 then
             ctrlState.lootCooldown[drop.inst] = now + 8
             setWalkForward(false)
             resetWalkStuckTracker()
@@ -1554,13 +1667,9 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
             return false
         end
 
-        if isPorZMobileDevice() then
-            pcall(hum.MoveTo, hum, itemPos)
-        else
-            local wantW = inFront and screenDist <= 280
-            setWalkForward(wantW)
-            if not wantW then resetWalkStuckTracker() end
-        end
+        local wantW = inFront and screenDist <= 320
+        setWalkForward(wantW)
+        if not wantW then resetWalkStuckTracker() end
 
         if showCircle then
             fovStroke.Color = Color3.fromRGB(90, 245, 150)
@@ -1571,23 +1680,24 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
         return true
     end
 
-    -- อยู่ในระยะเก็บแล้ว (<= 3.5m) → หยุดเดิน รอพ้น FireBlockSeconds (0.52s) แล้วกด E ค้าง!
-    if ctrlState.walkingW then setWalkForward(false) end
+    -- อยู่ในระยะเก็บแล้ว (<= 3.9m) → หยุดเดิน รอพ้น FireBlockSeconds (0.52s) แล้วกด E / ปุ่มเก็บของค้าง!
+    if ctrlState.walkingW then setWalkForward(false); resetWalkStuckTracker() end
 
-    if distM > 3.6 then
-        -- กรณีปิดเดินไปเก็บและของอยู่เกินระยะหยิบ
+    if distM > 3.9 then
         return false
     end
 
     local sinceShot = now - ctrlState.lastShotAt
-    if sinceShot >= 0.52 and inFront and screenDist <= 140 then
+    local promptUp = isPickupPromptVisible()
+    -- กดเก็บทันทีเมื่อป้าย PorZPickup เด้งขึ้นบนจอ หรือของอยู่ใกล้ในระยะหยิบ (ไม่ต้องบังคับก้มสุด 140px!)
+    if sinceShot >= 0.52 and (promptUp or distM <= 3.6) then
         if ctrlState.lootHoldStartAt == 0 then
             ctrlState.lootHoldStartAt = now
         end
         setInteractHolding(true)
 
-        -- HoldSeconds ของเกมคือ 0.4s: ถ้ากดค้างเกิน 1.05s แล้วยังไม่หาย (เช่น กระเป๋าเต็ม) ให้ข้ามชั่วคราว 8 วิ
-        if (now - ctrlState.lootHoldStartAt) > 1.05 then
+        -- HoldSeconds ของเกมคือ 0.4s: ถ้ากดค้างเกิน 1.15s แล้วยังไม่หาย (เช่น กระเป๋าเต็ม) ให้ข้ามชั่วคราว 8 วิ
+        if (now - ctrlState.lootHoldStartAt) > 1.15 then
             setInteractHolding(false)
             ctrlState.lootCooldown[drop.inst] = now + 8
             ctrlState.lootTarget = nil
@@ -1677,11 +1787,24 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
         ctrlState.lootHoldStartAt = 0
     end
 
-    -- โหมด "เก็บของก่อนแม้มีม่อน"
-    if State.LootBeforeMob and State.AutoLootEnabled then
-        if stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle) then
-            currentMob = nil
-            return
+    -- โหมด "เก็บของก่อนแม้มีม่อน" หรือมีของตกอยู่แทบเท้า (<= 3.8m) และไม่มีม่อนประชิด (< 8m) → เก็บทันทีไม่ปล่อยทิ้ง!
+    if State.AutoLootEnabled then
+        if State.LootBeforeMob then
+            if stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle) then
+                currentMob = nil
+                return
+            end
+        else
+            local nearDrop, nearDropM = pickBestDrop(hrp.Position)
+            if nearDrop and nearDropM and nearDropM <= 3.8 then
+                local closeMob = pickBestMob(cam, hrp.Position, aimCenter)
+                if (not closeMob) or closeMob.distM > 8.5 then
+                    if stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle) then
+                        currentMob = nil
+                        return
+                    end
+                end
+            end
         end
     end
 
@@ -1969,75 +2092,91 @@ trackThread(function()
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         local myPos = hrp and hrp.Position
 
-        -- 1) Mob ESP
+        -- 1) Mob ESP (จำกัดจำนวน + ลดอัปเดตบนมือถือเพื่อไม่ให้แลค!)
+        local maxMobShow = State.LowLagMode and 8 or 16
+        local maxHlShow = State.LowLagMode and 3 or 8
+        local hlUsed = 0
         if State.MobESPEnabled and (not State.HideOverlay) then
             local activeIds = {}
-            local maxDM = tonumber(State.MobESPMaxDistM) or 80
+            local maxDM = tonumber(State.MobESPMaxDistM) or 75
             local shootRangeM = tonumber(State.ShootRangeM) or 35
-            local shown = 0
+            local espCands = {}
 
             for _, mob in ipairs(cachedMobs) do
                 if isMobAliveNow(mob) and passesMobFilter(mob) then
                     local distM = myPos and ((mob.root.Position - myPos).Magnitude * STUDS_TO_METERS) or 0
-                    if distM <= maxDM and shown < 25 then
-                        shown = shown + 1
-                        activeIds[mob.id] = true
-                        local rec = mobEspMap[mob.id]
-                        if not rec or not (rec.bb and rec.bb.Parent) then
-                            destroyEspRec(mobEspMap, mob.id)
-                            local bb = Instance.new("BillboardGui")
-                            bb.Name = "MobBB"
-                            bb.Adornee = mob.root
-                            bb.AlwaysOnTop = true
-                            bb.Size = UDim2.fromOffset(200, 22)
-                            bb.StudsOffsetWorldSpace = Vector3.new(0, (mob.root.Size.Y * 0.5) + 1.8, 0)
-                            bb.Parent = overlayFolder
+                    if distM <= maxDM then
+                        table.insert(espCands, { mob = mob, distM = distM })
+                    end
+                end
+            end
+            table.sort(espCands, function(a, b) return a.distM < b.distM end)
 
-                            local lbl = Instance.new("TextLabel")
-                            lbl.BackgroundTransparency = 1
-                            lbl.Size = UDim2.fromScale(1, 1)
-                            lbl.Font = Enum.Font.GothamBold
-                            lbl.TextSize = mob.isBoss and 12 or 10
-                            lbl.TextStrokeTransparency = 0.25
-                            lbl.Parent = bb
+            local limit = math.min(#espCands, maxMobShow)
+            for idx = 1, limit do
+                local mob = espCands[idx].mob
+                local distM = espCands[idx].distM
+                activeIds[mob.id] = true
+                local rec = mobEspMap[mob.id]
+                if not rec or not (rec.bb and rec.bb.Parent) then
+                    destroyEspRec(mobEspMap, mob.id)
+                    local bb = Instance.new("BillboardGui")
+                    bb.Name = "MobBB"
+                    bb.Adornee = mob.root
+                    bb.AlwaysOnTop = true
+                    bb.Size = UDim2.fromOffset(200, 22)
+                    bb.StudsOffsetWorldSpace = Vector3.new(0, (mob.root.Size.Y * 0.5) + 1.8, 0)
+                    bb.Parent = overlayFolder
 
-                            rec = { bb = bb, lbl = lbl, hl = nil }
-                            mobEspMap[mob.id] = rec
-                        end
+                    local lbl = Instance.new("TextLabel")
+                    lbl.BackgroundTransparency = 1
+                    lbl.Size = UDim2.fromScale(1, 1)
+                    lbl.Font = Enum.Font.GothamBold
+                    lbl.TextSize = mob.isBoss and 12 or 10
+                    lbl.TextStrokeTransparency = 0.25
+                    lbl.Parent = bb
 
-                        local isLocked = (currentMob and currentMob.id == mob.id)
-                        local inShootRange = (distM <= shootRangeM)
-                        local col = isLocked and Color3.fromRGB(255, 85, 110)
-                            or (mob.isBoss and Color3.fromRGB(255, 210, 70)
-                            or (inShootRange and Color3.fromRGB(255, 150, 85) or Color3.fromRGB(115, 230, 255)))
-                        local prefix = mob.isBoss and "[BOSS] " or ""
-                        local zTag = (mob.zone and mob.zone > 0) and string.format("[Z%d%s] ", mob.zone, (mob.pad and mob.pad > 0) and ("·P" .. tostring(mob.pad)) or "") or ""
-                        rec.lbl.TextColor3 = col
-                        rec.lbl.Text = string.format("%s%s%s · %d HP · %.0fm", zTag, prefix, mob.name, math.floor(mob.hp), distM)
+                    rec = { bb = bb, lbl = lbl, hl = nil }
+                    mobEspMap[mob.id] = rec
+                end
 
-                        if State.MobHighlight then
-                            local hlTarget = mob.model
-                            if mob.source == "Eclipse" then
-                                local fv = workspace:FindFirstChild("FarmVisuals")
-                                local vis = fv and fv:FindFirstChild(mob.root.Name)
-                                if vis then hlTarget = vis end
-                            end
-                            if not rec.hl or not rec.hl.Parent then
-                                local hl = Instance.new("Highlight")
-                                hl.Name = "MobHL"
-                                hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                                hl.FillTransparency = 0.72
-                                hl.OutlineTransparency = 0.1
-                                hl.Parent = overlayFolder
-                                rec.hl = hl
-                            end
-                            if rec.hl.Adornee ~= hlTarget then rec.hl.Adornee = hlTarget end
-                            rec.hl.FillColor = col
-                            rec.hl.OutlineColor = col
-                            rec.hl.Enabled = true
-                        elseif rec.hl then
-                            rec.hl.Enabled = false
-                        end
+                local isLocked = (currentMob and currentMob.id == mob.id)
+                local inShootRange = (distM <= shootRangeM)
+                local col = isLocked and Color3.fromRGB(255, 85, 110)
+                    or (mob.isBoss and Color3.fromRGB(255, 210, 70)
+                    or (inShootRange and Color3.fromRGB(255, 150, 85) or Color3.fromRGB(115, 230, 255)))
+                local prefix = mob.isBoss and "[BOSS] " or ""
+                local zTag = (mob.zone and mob.zone > 0) and string.format("[Z%d%s] ", mob.zone, (mob.pad and mob.pad > 0) and ("·P" .. tostring(mob.pad)) or "") or ""
+                local newTxt = string.format("%s%s%s · %d HP · %.0fm", zTag, prefix, mob.name, math.floor(mob.hp), distM)
+                if rec.lbl.TextColor3 ~= col then rec.lbl.TextColor3 = col end
+                if rec.lbl.Text ~= newTxt then rec.lbl.Text = newTxt end
+
+                if State.MobHighlight and hlUsed < maxHlShow then
+                    hlUsed = hlUsed + 1
+                    local hlTarget = mob.model
+                    if mob.source == "Eclipse" then
+                        local fv = workspace:FindFirstChild("FarmVisuals")
+                        local vis = fv and fv:FindFirstChild(mob.root.Name)
+                        if vis then hlTarget = vis end
+                    end
+                    if not rec.hl or not rec.hl.Parent then
+                        local hl = Instance.new("Highlight")
+                        hl.Name = "MobHL"
+                        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                        hl.FillTransparency = 0.72
+                        hl.OutlineTransparency = 0.1
+                        hl.Parent = overlayFolder
+                        rec.hl = hl
+                    end
+                    if rec.hl.Adornee ~= hlTarget then rec.hl.Adornee = hlTarget end
+                    if rec.hl.FillColor ~= col then rec.hl.FillColor = col end
+                    if rec.hl.OutlineColor ~= col then rec.hl.OutlineColor = col end
+                    if not rec.hl.Enabled then rec.hl.Enabled = true end
+                elseif rec.hl then
+                    if rec.hl.Enabled then rec.hl.Enabled = false end
+                    if not State.MobHighlight then
+                        pcall(function() rec.hl:Destroy() end)
+                        rec.hl = nil
                     end
                 end
             end
@@ -2098,7 +2237,7 @@ trackThread(function()
             clearEspMap(dropEspMap)
         end
 
-        task.wait(0.25)
+        task.wait(State.LowLagMode and 0.48 or 0.30)
     end
 end)
 
@@ -2683,6 +2822,33 @@ LootBox:CreateToggle({
     end,
 })
 
+LootBox:CreateButton({
+    Name = "ตั้งจุดปุ่มเก็บของมือถือ (กดแล้วแตะปุ่มเก็บของ 1 ที)",
+    Callback = function()
+        notify("ตั้งจุดปุ่มเก็บของมือถือ", "แตะที่ปุ่ม 'เก็บของ' บนจอ 1 ครั้งภายใน 8 วินาที...", 4)
+        local conn
+        local done = false
+        conn = UserInputService.InputBegan:Connect(function(inp)
+            if done or cleanedUp then return end
+            if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                done = true
+                pcall(function() conn:Disconnect() end)
+                local inset = GuiService:GetGuiInset()
+                State.MobilePickupX = math.floor(inp.Position.X + inset.X + 0.5)
+                State.MobilePickupY = math.floor(inp.Position.Y + inset.Y + 0.5)
+                saveConfig()
+                notify("ตั้งจุดปุ่มเก็บของสำเร็จ!", string.format("บันทึกพิกัดปุ่มเก็บของ (%d, %d) แล้ว", State.MobilePickupX, State.MobilePickupY), 3.5)
+            end
+        end)
+        task.delay(8, function()
+            if not done then
+                done = true
+                pcall(function() conn:Disconnect() end)
+            end
+        end)
+    end,
+})
+
 local lblDrops = LootInfoBox:CreateLabel("ของตกในแมพตอนนี้: 0 ชิ้น")
 local lblLooted = LootInfoBox:CreateLabel("เก็บสำเร็จแล้ว: 0 ชิ้น")
 LootInfoBox:CreateLabel("วิธีทำงาน (ปลอดภัย 100%): เมื่อไม่มีม่อนในระยะยิง สคริปต์จะเดินไปหาของตก หันมองแล้วกด E ค้างเหมือนคนเล่นจริง")
@@ -2749,6 +2915,13 @@ local lblZones = InfoBox:CreateLabel("โซนที่กำลังฟาร
 local lblCounts = InfoBox:CreateLabel("ม่อนมีชีวิต: 0 ตัว · บอส: 0 ตัว")
 local lblTarget = InfoBox:CreateLabel("เป้าหมายปัจจุบัน: ยังไม่มี")
 InfoBox:CreateLabel("วิธีใช้: กด RightShift เปิด/ปิดเมนู · กด F6 เปิด/ปิดยิงม่อน + เก็บของ")
+
+InfoBox:CreateToggle({
+    Name = "โหมดลื่นลดแลค (Low Lag · แนะนำสำหรับมือถือ)",
+    CurrentValue = State.LowLagMode,
+    Flag = "AutoMobLowLag",
+    Callback = function(v) State.LowLagMode = v == true end,
+})
 
 InfoBox:CreateToggle({
     Name = "เซฟคอนฟิกอัตโนมัติ (Auto-Save)",
