@@ -100,10 +100,12 @@ local State = {
     HumanBurst        = true, -- พักนิ้วสั้นๆ ช่วงยิงยาว + ดีเลย์รีแอคชันตอนเปลี่ยนเป้า
     HumanIdleLook     = true, -- หันมองซ้าย/ขวาเบาๆ ตอนรอม่อนเกิด
 
-    -- Zone Lock (เลือกโซนฟาร์มกันเดินมั่ว)
+    -- Zone Lock + Green Circle (ยิงม่อน + เก็บของเฉพาะในวงสีเขียว ไม่เดินออกนอกวง)
     FarmZone          = "โซนที่ยืนอยู่ตอนนี้ (Auto Zone)",
     FarmPad           = "ทุกจุดในโซน (All Pads)",
-    AnchorRadiusM     = 28, -- รัศมีเขตโซน/จุดปักหมุด (ไม่เดินออกนอกระยะนี้)
+    StrictCircleMode  = true,  -- บังคับยิงม่อน + เก็บของเฉพาะในวงสีเขียว (ไม่เดินออกนอกวง)
+    ShowGreenCircle   = true,  -- แสดงวงสีเขียว 3D บนพื้นรอบจุดฟาร์ม
+    AnchorRadiusM     = 18,    -- รัศมีวงสีเขียว / ขอบเขตโซน (เมตร)
     ReturnToZone      = false, -- ปิดไว้เป็นค่าเริ่มต้น (กันเดินชนราว/กำแพง · เปิดเฉพาะตอนยืนกลางลานโล่ง)
 
     -- Firing
@@ -751,8 +753,222 @@ local function getActiveZoneBounds()
     return nil, nil, "Auto Zone"
 end
 
+local function getGreenCircleCenterRadius()
+    local radiusM = math.clamp(tonumber(State.AnchorRadiusM) or 18, 3, 120)
+    local center = zoneState.customAnchorPos
+    if (not center) or ((not State.Enabled) and (not zoneState.userPinnedAnchor)) then
+        local ch = LocalPlayer.Character
+        local h = ch and ch:FindFirstChild("HumanoidRootPart")
+        if h then center = h.Position end
+    end
+    return center, radiusM
+end
+
+local function isPosInsideGreenCircle(pos, marginM)
+    if not pos then return false end
+    local center, radiusM = getGreenCircleCenterRadius()
+    if not center then return true end
+    local dM = (Vector3.new(pos.X - center.X, 0, pos.Z - center.Z)).Magnitude * STUDS_TO_METERS
+    return dM <= (radiusM + (marginM or 0))
+end
+
+local greenCircleViz = {
+    gui = nil,
+    segs = {},
+    dot = nil,
+    lbl = nil,
+    cos = {},
+    sin = {},
+    segCount = 28,
+    lastCol = nil,
+    lastRadText = "",
+    lastUpdateT = 0,
+    shown = false,
+}
+for i = 1, greenCircleViz.segCount do
+    local a = (i - 1) * (math.pi * 2 / greenCircleViz.segCount)
+    greenCircleViz.cos[i] = math.cos(a)
+    greenCircleViz.sin[i] = math.sin(a)
+end
+
+local function ensureGreenCircleViz()
+    if greenCircleViz.gui and greenCircleViz.gui.Parent then return true end
+    if not overlayFolder then return false end
+
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "_SupportS_GreenCircleGui"
+    sg.IgnoreGuiInset = true
+    sg.ResetOnSpawn = false
+    sg.DisplayOrder = 999985
+    sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    sg.Parent = overlayFolder
+
+    local segs = {}
+    for i = 1, greenCircleViz.segCount do
+        local f = Instance.new("Frame")
+        f.Name = "Seg" .. tostring(i)
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.BackgroundColor3 = Color3.fromRGB(45, 255, 115)
+        f.BackgroundTransparency = 0.10
+        f.BorderSizePixel = 0
+        f.Visible = false
+        f.ZIndex = 1
+        f.Parent = sg
+        segs[i] = f
+    end
+
+    local dot = Instance.new("Frame")
+    dot.Name = "CenterDot"
+    dot.AnchorPoint = Vector2.new(0.5, 0.5)
+    dot.Size = UDim2.fromOffset(10, 10)
+    dot.BackgroundColor3 = Color3.fromRGB(70, 255, 135)
+    dot.BackgroundTransparency = 0.1
+    dot.BorderSizePixel = 0
+    dot.Visible = false
+    dot.ZIndex = 2
+    dot.Parent = sg
+    local dc = Instance.new("UICorner")
+    dc.CornerRadius = UDim.new(1, 0)
+    dc.Parent = dot
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Name = "CenterLbl"
+    lbl.AnchorPoint = Vector2.new(0.5, 1)
+    lbl.Size = UDim2.fromOffset(140, 16)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 11
+    lbl.TextColor3 = Color3.fromRGB(85, 255, 145)
+    lbl.TextStrokeTransparency = 0.25
+    lbl.Text = ""
+    lbl.Visible = false
+    lbl.ZIndex = 2
+    lbl.Parent = sg
+
+    greenCircleViz.gui = sg
+    greenCircleViz.segs = segs
+    greenCircleViz.dot = dot
+    greenCircleViz.lbl = lbl
+    greenCircleViz.lastCol = nil
+    greenCircleViz.lastRadText = ""
+    greenCircleViz.shown = false
+    return true
+end
+
+local function hideGreenCircleViz()
+    if not greenCircleViz.shown then return end
+    greenCircleViz.shown = false
+    for i = 1, #greenCircleViz.segs do
+        local s = greenCircleViz.segs[i]
+        if s and s.Visible then s.Visible = false end
+    end
+    if greenCircleViz.dot and greenCircleViz.dot.Visible then greenCircleViz.dot.Visible = false end
+    if greenCircleViz.lbl and greenCircleViz.lbl.Visible then greenCircleViz.lbl.Visible = false end
+end
+
+local function updateGreenCircleVisual(force)
+    local wantShow = (State.ShowGreenCircle == true) and (not State.HideOverlay)
+    if not wantShow then
+        hideGreenCircleViz()
+        return
+    end
+    local now = os.clock()
+    if (not force) and State.LowLagMode and (now - greenCircleViz.lastUpdateT) < 0.028 then
+        return
+    end
+    greenCircleViz.lastUpdateT = now
+
+    local cam = workspace.CurrentCamera
+    local center, radiusM = getGreenCircleCenterRadius()
+    if not (cam and center) then
+        hideGreenCircleViz()
+        return
+    end
+    if not ensureGreenCircleViz() then return end
+
+    greenCircleViz.shown = true
+    local radiusStuds = math.max(2.0, radiusM / STUDS_TO_METERS)
+    local gy = center.Y - 2.7
+    local camCF = cam.CFrame
+    local vp = cam.ViewportSize
+    local n = greenCircleViz.segCount
+    local ringCol = State.StrictCircleMode and Color3.fromRGB(45, 255, 115) or Color3.fromRGB(115, 230, 175)
+    local colChanged = (greenCircleViz.lastCol ~= ringCol)
+    if colChanged then greenCircleViz.lastCol = ringCol end
+
+    local locPts = {}
+    for i = 1, n do
+        local wx = center.X + greenCircleViz.cos[i] * radiusStuds
+        local wz = center.Z + greenCircleViz.sin[i] * radiusStuds
+        locPts[i] = camCF:PointToObjectSpace(Vector3.new(wx, gy, wz))
+    end
+
+    local nearZ = -0.6
+    for i = 1, n do
+        local seg = greenCircleViz.segs[i]
+        local a = locPts[i]
+        local b = locPts[(i % n) + 1]
+        if a.Z >= nearZ and b.Z >= nearZ then
+            if seg.Visible then seg.Visible = false end
+        else
+            if a.Z >= nearZ then
+                local t = (nearZ - a.Z) / (b.Z - a.Z)
+                a = a:Lerp(b, t)
+            elseif b.Z >= nearZ then
+                local t = (nearZ - b.Z) / (a.Z - b.Z)
+                b = b:Lerp(a, t)
+            end
+            local pa = cam:WorldToViewportPoint(camCF:PointToWorldSpace(a))
+            local pb = cam:WorldToViewportPoint(camCF:PointToWorldSpace(b))
+            local offLeft = (pa.X < -300 and pb.X < -300)
+            local offRight = (pa.X > vp.X + 300 and pb.X > vp.X + 300)
+            local offTop = (pa.Y < -300 and pb.Y < -300)
+            local offBot = (pa.Y > vp.Y + 300 and pb.Y > vp.Y + 300)
+            if offLeft or offRight or offTop or offBot then
+                if seg.Visible then seg.Visible = false end
+            else
+                local dx = pb.X - pa.X
+                local dy = pb.Y - pa.Y
+                local len = math.sqrt(dx * dx + dy * dy)
+                if len >= 1 and len <= 3500 then
+                    seg.Size = UDim2.fromOffset(len + 2, 3)
+                    seg.Position = UDim2.fromOffset((pa.X + pb.X) * 0.5, (pa.Y + pb.Y) * 0.5)
+                    seg.Rotation = math.deg(math.atan2(dy, dx))
+                    if colChanged then seg.BackgroundColor3 = ringCol end
+                    if not seg.Visible then seg.Visible = true end
+                elseif seg.Visible then
+                    seg.Visible = false
+                end
+            end
+        end
+    end
+
+    -- จุดศูนย์กลางวง + ป้ายระยะรัศมี
+    local cPt, cOn = cam:WorldToViewportPoint(Vector3.new(center.X, gy + 0.15, center.Z))
+    if cPt.Z > 0 and cOn then
+        greenCircleViz.dot.Position = UDim2.fromOffset(cPt.X, cPt.Y)
+        if colChanged then greenCircleViz.dot.BackgroundColor3 = ringCol end
+        if not greenCircleViz.dot.Visible then greenCircleViz.dot.Visible = true end
+
+        local txt = string.format("วงฟาร์ม %dm", math.floor(radiusM + 0.5))
+        if greenCircleViz.lastRadText ~= txt then
+            greenCircleViz.lastRadText = txt
+            greenCircleViz.lbl.Text = txt
+        end
+        greenCircleViz.lbl.Position = UDim2.fromOffset(cPt.X, cPt.Y - 8)
+        if not greenCircleViz.lbl.Visible then greenCircleViz.lbl.Visible = true end
+    else
+        if greenCircleViz.dot.Visible then greenCircleViz.dot.Visible = false end
+        if greenCircleViz.lbl.Visible then greenCircleViz.lbl.Visible = false end
+    end
+end
+
 local function isPosInsideFarmZone(pos)
     if not pos then return false end
+    -- โหมดวงสีเขียวเข้มงวด: จำกัดทั้งม่อนและของตกให้อยู่ในวงสีเขียวเท่านั้น!
+    if State.StrictCircleMode then
+        return isPosInsideGreenCircle(pos, 0)
+    end
     local center, radiusM = getActiveZoneBounds()
     if not center or not radiusM then return true end
     local dM = (Vector3.new(pos.X - center.X, 0, pos.Z - center.Z)).Magnitude * STUDS_TO_METERS
@@ -760,6 +976,10 @@ local function isPosInsideFarmZone(pos)
 end
 
 local function passesZoneFilter(mob)
+    -- ถ้าเปิดโหมดวงสีเขียว: ยิงเฉพาะม่อนที่เดินเข้ามาอยู่ในวงสีเขียวแล้วเท่านั้น!
+    if State.StrictCircleMode and not isPosInsideGreenCircle(mob.root.Position, 0) then
+        return false
+    end
     local fz = tostring(State.FarmZone or "")
     if fz == "ทุกโซน (All Zones)" then
         return true
@@ -815,7 +1035,11 @@ local function evaluateMob(mob, cam, myPos, aimCenter)
     local distStuds = (mob.root.Position - myPos).Magnitude
     local distM = distStuds * STUDS_TO_METERS
     -- ม่อนอยู่นอกระยะที่ตั้งไว้ → ยังไม่หันและยังไม่ยิง รอจนเดินเข้ามาในระยะ!
-    if distM > (tonumber(State.ShootRangeM) or 35) then
+    local effShootRangeM = tonumber(State.ShootRangeM) or 35
+    if State.StrictCircleMode then
+        effShootRangeM = math.max(effShootRangeM, (tonumber(State.AnchorRadiusM) or 18) * 2.1)
+    end
+    if distM > effShootRangeM then
         return nil
     end
 
@@ -868,6 +1092,9 @@ local function pickBestMob(cam, myPos, aimCenter)
 
     -- กรองระยะทางแบบไวก่อน แล้วค่อยยิง Raycast เช็คกำแพงเฉพาะตัวที่ใกล้สุด 6 ตัว (ลดแลคกว่าเดิม 50 เท่า!)
     local maxRangeM = tonumber(State.ShootRangeM) or 35
+    if State.StrictCircleMode then
+        maxRangeM = math.max(maxRangeM, (tonumber(State.AnchorRadiusM) or 18) * 2.1)
+    end
     local bossFirst = (State.TargetFilter == "เน้นบอสก่อน (Boss First)")
     local pre = {}
 
@@ -1135,7 +1362,7 @@ local function isScreenPointClearOfGui(sx, sy)
             local sg = obj:FindFirstAncestorOfClass("ScreenGui")
             if sg and sg.Enabled then
                 local sgLow = sg.Name:lower()
-                if not sgLow:find("fovgui", 1, true) then
+                if not (sgLow:find("fovgui", 1, true) or sgLow:find("greencirclegui", 1, true)) then
                     if obj:IsA("GuiButton") or obj:IsA("TextBox") then
                         return false
                     end
@@ -1685,7 +1912,8 @@ end
 
 local function aimCameraAtWorldPos(cam, aimCenter, worldPos, dt, smoothOverride, humanJitter)
     local isHuman = (State.HumanLikeMode == true)
-    local smooth = math.clamp(tonumber(smoothOverride or State.AimSmooth) or 0.24, 0.02, 1.0)
+    local smooth = math.clamp(tonumber(smoothOverride or State.AimSmooth) or 0.18, 0.01, 1.0)
+    local turnCfg = math.clamp(tonumber(State.TurnSpeed) or 28, 3, 120)
     local targetPos = worldPos
 
     -- โหมดเนียนเหมือนคน: ใส่จังหวะขยับข้อมือช้าๆ เป็นคลื่นนุ่มนวล (ไม่ล็อคพิกเซลตายตัวเหมือนบอท)
@@ -1705,31 +1933,32 @@ local function aimCameraAtWorldPos(cam, aimCenter, worldPos, dt, smoothOverride,
     local useTouchLook = (not useMouse) and shouldUseMobileTouchLook()
     local didTouchOrMouse = false
 
+    -- ค่อยๆ เร่งความเร็วหันกล้องหลังเปลี่ยนเป้า 0.22 วิ (ไม่กระตุกฟลิคทันทีแบบบอท)
+    local ramp = 1.0
+    if isHuman and ctrlState.targetSwitchAt > 0 then
+        ramp = math.clamp((os.clock() - ctrlState.targetSwitchAt) / 0.22, 0.20, 1.0)
+    end
+
     if useMouse or useTouchLook then
         local rawX, rawY = 0, 0
-        local maxPx = isHuman and 46 or 160
-        local maxPy = isHuman and 34 or 140
-        -- ค่อยๆ เร่งความเร็วหันกล้องหลังเปลี่ยนเป้า 0.18 วิ (ไม่กระตุกฟลิคทันทีแบบบอท)
-        local ramp = 1.0
-        if isHuman and ctrlState.targetSwitchAt > 0 then
-            ramp = math.clamp((os.clock() - ctrlState.targetSwitchAt) / 0.18, 0.25, 1.0)
-        end
+        -- ผูกเพดานความเร็วต่อเฟรมเข้ากับ AimSmooth + TurnSpeed จริงๆ (ปรับลงต่ำแล้วช้าลงเห็นผลชัด!)
+        local maxPx = math.clamp(turnCfg * 0.45 + smooth * 65, 3, isHuman and 44 or 150)
+        local maxPy = math.clamp(turnCfg * 0.35 + smooth * 50, 2, isHuman and 34 or 130)
 
         if inFront and screenDist <= math.max(cam.ViewportSize.X * 0.48, 450) then
             local dx = screenPt.X - aimCenter.X
             local dy = screenPt.Y - aimCenter.Y
-            -- เดดโซนเล็กๆ 3.5px ในโหมดคน เพื่อไม่ให้เป้าสั่นจี๋เวลาตรงตัวม่อนแล้ว
             local dead = isHuman and 3.5 or 1.2
-            local gain = math.clamp(smooth * (isHuman and 0.42 or 0.72), 0.02, 0.78) * ramp
+            local gain = math.clamp(smooth * (isHuman and 0.38 or 0.68), 0.004, 0.78) * ramp
             rawX = (math.abs(dx) >= dead) and math.clamp(dx * gain, -maxPx, maxPx) or 0
             rawY = (math.abs(dy) >= dead) and math.clamp(dy * gain, -maxPy, maxPy) or 0
         else
             local localDir = cam.CFrame:VectorToObjectSpace((targetPos - cam.CFrame.Position).Unit)
             local yawRad = math.atan2(localDir.X, -localDir.Z)
             local pitchRad = math.asin(math.clamp(localDir.Y, -1, 1))
-            local turnMult = math.clamp(tonumber(State.TurnSpeed) or 28, 10, 120) * (isHuman and 0.65 or 1.0) * ramp
-            rawX = math.clamp(yawRad * turnMult * 4.0, -maxPx, maxPx)
-            rawY = math.clamp(-pitchRad * turnMult * 2.4, -maxPy, maxPy)
+            local turnMult = turnCfg * (0.35 + smooth * 1.1) * (isHuman and 0.65 or 1.0) * ramp
+            rawX = math.clamp(yawRad * turnMult * 3.0, -maxPx, maxPx)
+            rawY = math.clamp(-pitchRad * turnMult * 2.0, -maxPy, maxPy)
         end
         ctrlState.subX = ctrlState.subX + rawX
         ctrlState.subY = ctrlState.subY + rawY
@@ -1742,8 +1971,9 @@ local function aimCameraAtWorldPos(cam, aimCenter, worldPos, dt, smoothOverride,
                 pcall(mousemoverel, mx, my)
                 didTouchOrMouse = true
             else
-                -- มือถือ FreelanceZ: ลากนิ้วบนพื้นที่ว่างที่ตรวจแล้วว่าไม่ทับปุ่ม (ไม่โดนปักหมุดแน่นอน!)
-                didTouchOrMouse = stepMobileTouchLook(cam, math.clamp(mx * 0.75, -32, 32), math.clamp(my * 0.75, -22, 22))
+                local touchCapX = math.clamp(maxPx * 0.75, 2, 30)
+                local touchCapY = math.clamp(maxPy * 0.75, 2, 22)
+                didTouchOrMouse = stepMobileTouchLook(cam, math.clamp(mx * 0.70, -touchCapX, touchCapX), math.clamp(my * 0.70, -touchCapY, touchCapY))
             end
         else
             didTouchOrMouse = true
@@ -1756,20 +1986,27 @@ local function aimCameraAtWorldPos(cam, aimCenter, worldPos, dt, smoothOverride,
         if (targetPos - camPos).Magnitude > 0.5 then
             local goalCF = CFrame.lookAt(camPos, targetPos)
             local isPorZMob = isPorZMobileDevice() and (LocalPlayer.Character ~= nil and LocalPlayer.Character:GetAttribute("WeaponSlot") ~= nil)
-            if isPorZMob then
-                -- มือถือ FreelanceZ: รักษาทิศกล้องต่อเนื่องไม่ให้ TpsCamera ดีดกลับ + รีคำนวณระยะเป้าหลังหมุนทันที!
-                local baseCF = ctrlState.lastCamAimCF or cam.CFrame
-                local curCF = CFrame.lookAt(camPos, camPos + baseCF.LookVector)
-                local alpha = math.clamp(1 - math.pow(1 - math.max(smooth, 0.35), dt * 60), 0.12, 1)
-                local nextCF = (smooth >= 0.95 and not isHuman) and goalCF or curCF:Lerp(goalCF, alpha)
-                cam.CFrame = nextCF
-                ctrlState.lastCamAimCF = nextCF
-            elseif smooth >= 0.98 and not isHuman then
-                cam.CFrame = goalCF
+            local baseCF = (isPorZMob and ctrlState.lastCamAimCF) or cam.CFrame
+            local curCF = CFrame.lookAt(camPos, camPos + baseCF.LookVector)
+
+            local nextCF
+            if smooth >= 0.98 and not isHuman then
+                nextCF = goalCF
             else
-                local effSmooth = isHuman and math.min(smooth, 0.35) or smooth
-                local alpha = math.clamp(1 - math.pow(1 - effSmooth, dt * 60), 0.02, 1)
-                cam.CFrame = cam.CFrame:Lerp(goalCF, alpha)
+                -- ใช้ค่า Smooth จริงที่ผู้ใช้ปรับ (ตัดล็อคขั้นต่ำ 0.35 ออกแล้ว!) + จำกัดความเร็วหมุนสูงสุด (deg/s) ตาม TurnSpeed กันหันฟลิคไวเกิน!
+                local effSmooth = math.clamp(smooth * (isHuman and 0.65 or 1.0) * ramp, 0.004, 0.95)
+                local expAlpha = math.clamp(1 - math.pow(1 - effSmooth, math.min(dt, 0.05) * 60), 0.004, 1)
+                local dot = math.clamp(curCF.LookVector:Dot(goalCF.LookVector), -1, 1)
+                local ang = math.acos(dot)
+                local maxDegPerSec = turnCfg * (3.2 + smooth * 7.5) * (isHuman and 0.75 or 1.0) * ramp
+                local maxStepRad = math.rad(math.max(maxDegPerSec, 18)) * math.min(dt, 0.05)
+                local stepAlpha = (ang > 1e-4) and math.min(expAlpha, maxStepRad / ang) or 1
+                nextCF = curCF:Lerp(goalCF, math.clamp(stepAlpha, 0.004, 1))
+            end
+
+            cam.CFrame = nextCF
+            if isPorZMob then
+                ctrlState.lastCamAimCF = nextCF
             end
             -- คำนวณตำแหน่งเป้าบนจอใหม่หลังหันกล้องแล้ว เพื่อให้เช็ค readyToFire แล้วยิงออกได้จริง!
             screenPt, _ = cam:WorldToViewportPoint(targetPos)
@@ -1790,6 +2027,17 @@ walkRayParams.IgnoreWater = true
 
 local function isWalkPathClear(hrpPos, targetPos)
     if not (hrpPos and targetPos) then return false end
+    -- โหมดวงสีเขียว: ห้ามเดินออกนอกขอบวงสีเขียวเด็ดขาด! (ยกเว้นกรณีตัวละครอยู่นอกวงแล้วกำลังเดินกลับเข้าวง)
+    if State.StrictCircleMode then
+        local cPos, cRadM = getGreenCircleCenterRadius()
+        if cPos and cRadM then
+            local curDistM = (Vector3.new(hrpPos.X - cPos.X, 0, hrpPos.Z - cPos.Z)).Magnitude * STUDS_TO_METERS
+            local dstDistM = (Vector3.new(targetPos.X - cPos.X, 0, targetPos.Z - cPos.Z)).Magnitude * STUDS_TO_METERS
+            if dstDistM > cRadM and dstDistM >= curDistM then
+                return false
+            end
+        end
+    end
     -- ห้ามเดินหาเป้าที่อยู่คนละชั้น / ระดับความสูงต่างกันมาก (เช่น อยู่บนระเบียงแต่ม่อน/ของอยู่ด้านล่าง)
     if math.abs(targetPos.Y - hrpPos.Y) > 7.5 then
         return false
@@ -1851,6 +2099,9 @@ local function pickBestDrop(myPos)
     if not State.AutoLootEnabled then return nil end
     local now = os.clock()
     local maxRangeM = State.AutoWalkToLoot and (tonumber(State.LootRangeM) or 18) or 3.5
+    if State.StrictCircleMode and State.AutoWalkToLoot then
+        maxRangeM = math.max(maxRangeM, (tonumber(State.AnchorRadiusM) or 18) * 2.1)
+    end
     local rareOnly = (State.LootFilter == "เฉพาะของแรร์ (Rare Only)")
 
     -- ถ้ายังมีเป้าหมายเดิมอยู่และยังไม่หมดเวลา ยึดตัวเดิมก่อนจะได้ไม่ส่ายไปมา (ต้องอยู่ในโซนและอยู่ระดับเดียวกันด้วย!)
@@ -2017,6 +2268,9 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
     if not ctrlState.rawCamLook then
         ctrlState.rawCamLook = cam.CFrame.LookVector
     end
+
+    -- อัปเดตวงสีเขียว 3D บนพื้นแบบเรียลไทม์ (เห็นขอบเขตวงชัดเจนแม้ตอนยังปรับสไลเดอร์!)
+    updateGreenCircleVisual(false)
 
     local aimCenter = getAimCenter(cam)
     local showCircle = State.Enabled and State.ShowFOV and (not State.HideOverlay)
@@ -2687,17 +2941,43 @@ MainBox:CreateButton({
     Name = "ปักหมุดจุดฟาร์มตรงที่ยืนอยู่ (Set Farm Spot)",
     Callback = function()
         lockCurrentSpotOrZone(true)
+        updateGreenCircleVisual(true)
+    end,
+})
+
+MainBox:CreateToggle({
+    Name = "ยิงม่อน + เก็บของเฉพาะในวงสีเขียว (ไม่เดินออกนอกวง)",
+    CurrentValue = State.StrictCircleMode,
+    Flag = "AutoMobStrictCircle",
+    Callback = function(v)
+        State.StrictCircleMode = v == true
+        currentMob = nil
+        ctrlState.lootTarget = nil
+        updateGreenCircleVisual(true)
+    end,
+})
+
+MainBox:CreateToggle({
+    Name = "แสดงวงสีเขียวขอบเขตบนพื้น (Green Circle)",
+    CurrentValue = State.ShowGreenCircle,
+    Flag = "AutoMobShowGreenCircle",
+    Callback = function(v)
+        State.ShowGreenCircle = v == true
+        updateGreenCircleVisual(true)
     end,
 })
 
 MainBox:CreateSlider({
-    Name = "รัศมีขอบเขตโซน (ไม่เดินออกนอกเขตนี้)",
-    Range = { 8, 80 },
-    Increment = 2,
+    Name = "รัศมีวงสีเขียว / ขอบเขตโซน",
+    Range = { 3, 80 },
+    Increment = 1,
     CurrentValue = State.AnchorRadiusM,
     Suffix = " m",
     Flag = "AutoMobAnchorRadiusM",
-    Callback = function(v) State.AnchorRadiusM = v end,
+    Callback = function(v)
+        State.AnchorRadiusM = v
+        updateGreenCircleVisual(true)
+    end,
 })
 
 MainBox:CreateToggle({
@@ -2962,8 +3242,8 @@ AimBox:CreateDropdown({
 
 AimBox:CreateSlider({
     Name = "ความเร็วการดึงเป้า (Aim Smooth)",
-    Range = { 0.05, 1.00 },
-    Increment = 0.05,
+    Range = { 0.01, 1.00 },
+    Increment = 0.01,
     CurrentValue = State.AimSmooth,
     Suffix = "",
     Flag = "AutoMobSmooth",
@@ -2972,8 +3252,8 @@ AimBox:CreateSlider({
 
 AimBox:CreateSlider({
     Name = "ความเร็วหมุนกล้องหา 360°",
-    Range = { 10, 100 },
-    Increment = 2,
+    Range = { 3, 100 },
+    Increment = 1,
     CurrentValue = State.TurnSpeed,
     Suffix = "",
     Flag = "AutoMobTurnSpeed",
