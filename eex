@@ -772,100 +772,195 @@ local function isPosInsideGreenCircle(pos, marginM)
     return dM <= (radiusM + (marginM or 0))
 end
 
-local greenCircleViz = { ring = nil, fill = nil, dot = nil, lastKey = "" }
+local greenCircleViz = {
+    gui = nil,
+    segs = {},
+    dot = nil,
+    lbl = nil,
+    cos = {},
+    sin = {},
+    segCount = 28,
+    lastCol = nil,
+    lastRadText = "",
+    lastUpdateT = 0,
+    shown = false,
+}
+for i = 1, greenCircleViz.segCount do
+    local a = (i - 1) * (math.pi * 2 / greenCircleViz.segCount)
+    greenCircleViz.cos[i] = math.cos(a)
+    greenCircleViz.sin[i] = math.sin(a)
+end
 
 local function ensureGreenCircleViz()
-    if greenCircleViz.ring and greenCircleViz.ring.Parent then return true end
-    local terrain = workspace:FindFirstChildOfClass("Terrain")
-    if not (terrain and overlayFolder) then return false end
+    if greenCircleViz.gui and greenCircleViz.gui.Parent then return true end
+    if not overlayFolder then return false end
 
-    local ring = Instance.new("CylinderHandleAdornment")
-    ring.Name = "_SupportS_GreenCircleRing"
-    ring.Adornee = terrain
-    ring.Color3 = Color3.fromRGB(45, 255, 115)
-    ring.Transparency = 0.12
-    ring.Height = 0.18
-    ring.AlwaysOnTop = false
-    ring.ZIndex = 2
-    ring.Visible = false
-    ring.Parent = overlayFolder
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "_SupportS_GreenCircleGui"
+    sg.IgnoreGuiInset = true
+    sg.ResetOnSpawn = false
+    sg.DisplayOrder = 999985
+    sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    sg.Parent = overlayFolder
 
-    local fill = Instance.new("CylinderHandleAdornment")
-    fill.Name = "_SupportS_GreenCircleFill"
-    fill.Adornee = terrain
-    fill.Color3 = Color3.fromRGB(45, 255, 115)
-    fill.Transparency = 0.90
-    fill.Height = 0.04
-    fill.AlwaysOnTop = false
-    fill.ZIndex = 1
-    fill.Visible = false
-    fill.Parent = overlayFolder
+    local segs = {}
+    for i = 1, greenCircleViz.segCount do
+        local f = Instance.new("Frame")
+        f.Name = "Seg" .. tostring(i)
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.BackgroundColor3 = Color3.fromRGB(45, 255, 115)
+        f.BackgroundTransparency = 0.10
+        f.BorderSizePixel = 0
+        f.Visible = false
+        f.ZIndex = 1
+        f.Parent = sg
+        segs[i] = f
+    end
 
-    local dot = Instance.new("CylinderHandleAdornment")
-    dot.Name = "_SupportS_GreenCircleDot"
-    dot.Adornee = terrain
-    dot.Color3 = Color3.fromRGB(115, 255, 165)
-    dot.Transparency = 0.15
-    dot.Height = 0.16
-    dot.Radius = 0.65
-    dot.AlwaysOnTop = false
-    dot.ZIndex = 3
+    local dot = Instance.new("Frame")
+    dot.Name = "CenterDot"
+    dot.AnchorPoint = Vector2.new(0.5, 0.5)
+    dot.Size = UDim2.fromOffset(10, 10)
+    dot.BackgroundColor3 = Color3.fromRGB(70, 255, 135)
+    dot.BackgroundTransparency = 0.1
+    dot.BorderSizePixel = 0
     dot.Visible = false
-    dot.Parent = overlayFolder
+    dot.ZIndex = 2
+    dot.Parent = sg
+    local dc = Instance.new("UICorner")
+    dc.CornerRadius = UDim.new(1, 0)
+    dc.Parent = dot
 
-    greenCircleViz.ring = ring
-    greenCircleViz.fill = fill
+    local lbl = Instance.new("TextLabel")
+    lbl.Name = "CenterLbl"
+    lbl.AnchorPoint = Vector2.new(0.5, 1)
+    lbl.Size = UDim2.fromOffset(140, 16)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 11
+    lbl.TextColor3 = Color3.fromRGB(85, 255, 145)
+    lbl.TextStrokeTransparency = 0.25
+    lbl.Text = ""
+    lbl.Visible = false
+    lbl.ZIndex = 2
+    lbl.Parent = sg
+
+    greenCircleViz.gui = sg
+    greenCircleViz.segs = segs
     greenCircleViz.dot = dot
-    greenCircleViz.lastKey = ""
+    greenCircleViz.lbl = lbl
+    greenCircleViz.lastCol = nil
+    greenCircleViz.lastRadText = ""
+    greenCircleViz.shown = false
     return true
+end
+
+local function hideGreenCircleViz()
+    if not greenCircleViz.shown then return end
+    greenCircleViz.shown = false
+    for i = 1, #greenCircleViz.segs do
+        local s = greenCircleViz.segs[i]
+        if s and s.Visible then s.Visible = false end
+    end
+    if greenCircleViz.dot and greenCircleViz.dot.Visible then greenCircleViz.dot.Visible = false end
+    if greenCircleViz.lbl and greenCircleViz.lbl.Visible then greenCircleViz.lbl.Visible = false end
 end
 
 local function updateGreenCircleVisual(force)
     local wantShow = (State.ShowGreenCircle == true) and (not State.HideOverlay)
     if not wantShow then
-        if greenCircleViz.lastKey ~= "OFF" then
-            greenCircleViz.lastKey = "OFF"
-            if greenCircleViz.ring then greenCircleViz.ring.Visible = false end
-            if greenCircleViz.fill then greenCircleViz.fill.Visible = false end
-            if greenCircleViz.dot then greenCircleViz.dot.Visible = false end
-        end
+        hideGreenCircleViz()
         return
     end
+    local now = os.clock()
+    if (not force) and State.LowLagMode and (now - greenCircleViz.lastUpdateT) < 0.028 then
+        return
+    end
+    greenCircleViz.lastUpdateT = now
+
+    local cam = workspace.CurrentCamera
     local center, radiusM = getGreenCircleCenterRadius()
-    if not center then return end
+    if not (cam and center) then
+        hideGreenCircleViz()
+        return
+    end
     if not ensureGreenCircleViz() then return end
 
-    local gx = math.floor(center.X * 10 + 0.5) / 10
-    local gy = math.floor((center.Y - 2.75) * 10 + 0.5) / 10
-    local gz = math.floor(center.Z * 10 + 0.5) / 10
-    local key = string.format("%.1f|%.1f|%.1f|%.1f|%s", gx, gy, gz, radiusM, State.StrictCircleMode and "S" or "F")
-    if (not force) and key == greenCircleViz.lastKey then return end
-    greenCircleViz.lastKey = key
-
+    greenCircleViz.shown = true
     local radiusStuds = math.max(2.0, radiusM / STUDS_TO_METERS)
-    local flatCF = CFrame.new(gx, gy, gz) * CFrame.Angles(math.rad(90), 0, 0)
-    local ringCol = State.StrictCircleMode and Color3.fromRGB(45, 255, 115) or Color3.fromRGB(95, 225, 165)
+    local gy = center.Y - 2.7
+    local camCF = cam.CFrame
+    local vp = cam.ViewportSize
+    local n = greenCircleViz.segCount
+    local ringCol = State.StrictCircleMode and Color3.fromRGB(45, 255, 115) or Color3.fromRGB(115, 230, 175)
+    local colChanged = (greenCircleViz.lastCol ~= ringCol)
+    if colChanged then greenCircleViz.lastCol = ringCol end
 
-    local ring = greenCircleViz.ring
-    ring.Color3 = ringCol
-    ring.CFrame = flatCF
-    ring.Radius = radiusStuds
-    local okInner = pcall(function()
-        ring.InnerRadius = math.max(0.2, radiusStuds - 0.55)
-    end)
-    ring.Transparency = okInner and 0.12 or 0.82
-    ring.Visible = true
+    local locPts = {}
+    for i = 1, n do
+        local wx = center.X + greenCircleViz.cos[i] * radiusStuds
+        local wz = center.Z + greenCircleViz.sin[i] * radiusStuds
+        locPts[i] = camCF:PointToObjectSpace(Vector3.new(wx, gy, wz))
+    end
 
-    local fill = greenCircleViz.fill
-    fill.Color3 = ringCol
-    fill.CFrame = flatCF
-    fill.Radius = math.max(0.5, radiusStuds - 0.50)
-    fill.Visible = okInner
+    local nearZ = -0.6
+    for i = 1, n do
+        local seg = greenCircleViz.segs[i]
+        local a = locPts[i]
+        local b = locPts[(i % n) + 1]
+        if a.Z >= nearZ and b.Z >= nearZ then
+            if seg.Visible then seg.Visible = false end
+        else
+            if a.Z >= nearZ then
+                local t = (nearZ - a.Z) / (b.Z - a.Z)
+                a = a:Lerp(b, t)
+            elseif b.Z >= nearZ then
+                local t = (nearZ - b.Z) / (a.Z - b.Z)
+                b = b:Lerp(a, t)
+            end
+            local pa = cam:WorldToViewportPoint(camCF:PointToWorldSpace(a))
+            local pb = cam:WorldToViewportPoint(camCF:PointToWorldSpace(b))
+            local offLeft = (pa.X < -300 and pb.X < -300)
+            local offRight = (pa.X > vp.X + 300 and pb.X > vp.X + 300)
+            local offTop = (pa.Y < -300 and pb.Y < -300)
+            local offBot = (pa.Y > vp.Y + 300 and pb.Y > vp.Y + 300)
+            if offLeft or offRight or offTop or offBot then
+                if seg.Visible then seg.Visible = false end
+            else
+                local dx = pb.X - pa.X
+                local dy = pb.Y - pa.Y
+                local len = math.sqrt(dx * dx + dy * dy)
+                if len >= 1 and len <= 3500 then
+                    seg.Size = UDim2.fromOffset(len + 2, 3)
+                    seg.Position = UDim2.fromOffset((pa.X + pb.X) * 0.5, (pa.Y + pb.Y) * 0.5)
+                    seg.Rotation = math.deg(math.atan2(dy, dx))
+                    if colChanged then seg.BackgroundColor3 = ringCol end
+                    if not seg.Visible then seg.Visible = true end
+                elseif seg.Visible then
+                    seg.Visible = false
+                end
+            end
+        end
+    end
 
-    local dot = greenCircleViz.dot
-    dot.Color3 = ringCol
-    dot.CFrame = flatCF
-    dot.Visible = true
+    -- จุดศูนย์กลางวง + ป้ายระยะรัศมี
+    local cPt, cOn = cam:WorldToViewportPoint(Vector3.new(center.X, gy + 0.15, center.Z))
+    if cPt.Z > 0 and cOn then
+        greenCircleViz.dot.Position = UDim2.fromOffset(cPt.X, cPt.Y)
+        if colChanged then greenCircleViz.dot.BackgroundColor3 = ringCol end
+        if not greenCircleViz.dot.Visible then greenCircleViz.dot.Visible = true end
+
+        local txt = string.format("วงฟาร์ม %dm", math.floor(radiusM + 0.5))
+        if greenCircleViz.lastRadText ~= txt then
+            greenCircleViz.lastRadText = txt
+            greenCircleViz.lbl.Text = txt
+        end
+        greenCircleViz.lbl.Position = UDim2.fromOffset(cPt.X, cPt.Y - 8)
+        if not greenCircleViz.lbl.Visible then greenCircleViz.lbl.Visible = true end
+    else
+        if greenCircleViz.dot.Visible then greenCircleViz.dot.Visible = false end
+        if greenCircleViz.lbl.Visible then greenCircleViz.lbl.Visible = false end
+    end
 end
 
 local function isPosInsideFarmZone(pos)
@@ -1267,7 +1362,7 @@ local function isScreenPointClearOfGui(sx, sy)
             local sg = obj:FindFirstAncestorOfClass("ScreenGui")
             if sg and sg.Enabled then
                 local sgLow = sg.Name:lower()
-                if not sgLow:find("fovgui", 1, true) then
+                if not (sgLow:find("fovgui", 1, true) or sgLow:find("greencirclegui", 1, true)) then
                     if obj:IsA("GuiButton") or obj:IsA("TextBox") then
                         return false
                     end
