@@ -1390,28 +1390,61 @@ local function resolveMobileWalkPadXY()
     return math.floor(vp.X * 0.24 + 0.5), math.floor(vp.Y * 0.76 + 0.5)
 end
 
-local function setWalkForward(wantWalk)
+local function setWalkForward(wantWalk, targetWorldPos)
     if isPorZMobileDevice() then
-        -- มือถือ FreelanceZ: ใช้ลากจอยเดินฝั่งซ้ายขึ้นบน (touchId 7960) แทน Humanoid:MoveTo ที่เกมไม่รับ!
+        -- มือถือ FreelanceZ: ลากจอยเดินฝั่งซ้าย (touchId 7960) ตามทิศกล้องจริงของเกมไปยังเป้าหมายโดยตรง (ไม่เดินสวน/ไม่ถอยหลัง!)
         if not VIM then return end
         local down = (wantWalk == true)
-        if down == ctrlState.walkingW then return end
-        if down then
-            local padX, padY = resolveMobileWalkPadXY()
-            local ok = pcall(function()
-                VIM:SendTouchEvent(7960, 0, padX, padY)
-                VIM:SendTouchEvent(7960, 1, padX, padY - 54)
-            end)
-            if ok then
-                ctrlState.walkingW = true
-                ctrlState.walkPadPos = Vector2.new(padX, padY - 54)
-            end
-        else
+        if not down then
+            if not ctrlState.walkingW then return end
             local pos = ctrlState.walkPadPos
             ctrlState.walkingW = false
             ctrlState.walkPadPos = nil
+            ctrlState.walkPadOrigin = nil
             if pos then
                 pcall(function() VIM:SendTouchEvent(7960, 2, pos.X, pos.Y) end)
+            end
+            return
+        end
+
+        local joyX, joyY = 0, -1
+        if targetWorldPos then
+            local ch = LocalPlayer.Character
+            local myHrp = ch and ch:FindFirstChild("HumanoidRootPart")
+            local rawLook = ctrlState.rawCamLook
+            if myHrp and rawLook then
+                local flatDir = Vector3.new(targetWorldPos.X - myHrp.Position.X, 0, targetWorldPos.Z - myHrp.Position.Z)
+                local flatFwd = Vector3.new(rawLook.X, 0, rawLook.Z)
+                if flatDir.Magnitude > 0.2 and flatFwd.Magnitude > 0.05 then
+                    flatDir = flatDir.Unit
+                    flatFwd = flatFwd.Unit
+                    local flatRight = Vector3.new(-flatFwd.Z, 0, flatFwd.X)
+                    joyX = math.clamp(flatDir:Dot(flatRight), -1, 1)
+                    joyY = math.clamp(-flatDir:Dot(flatFwd), -1, 1)
+                end
+            end
+        end
+
+        if not ctrlState.walkingW then
+            local padX, padY = resolveMobileWalkPadXY()
+            local nx = math.floor(padX + joyX * 52 + 0.5)
+            local ny = math.floor(padY + joyY * 52 + 0.5)
+            local ok = pcall(function()
+                VIM:SendTouchEvent(7960, 0, padX, padY)
+                VIM:SendTouchEvent(7960, 1, nx, ny)
+            end)
+            if ok then
+                ctrlState.walkingW = true
+                ctrlState.walkPadOrigin = Vector2.new(padX, padY)
+                ctrlState.walkPadPos = Vector2.new(nx, ny)
+            end
+        elseif ctrlState.walkPadOrigin then
+            local ox, oy = ctrlState.walkPadOrigin.X, ctrlState.walkPadOrigin.Y
+            local nx = math.floor(ox + joyX * 52 + 0.5)
+            local ny = math.floor(oy + joyY * 52 + 0.5)
+            if (not ctrlState.walkPadPos) or (math.abs(nx - ctrlState.walkPadPos.X) >= 4 or math.abs(ny - ctrlState.walkPadPos.Y) >= 4) then
+                ctrlState.walkPadPos = Vector2.new(nx, ny)
+                pcall(function() VIM:SendTouchEvent(7960, 1, nx, ny) end)
             end
         end
         return
@@ -1472,45 +1505,45 @@ local function resolveMobilePickupXY()
     if btn then
         return getTouchCenterXY(btn)
     end
-    -- พิกัดมาตรฐานปุ่ม "เก็บของ" ของ FreelanceZ TouchHudClientConfig (1393/1920, 470/1080 · ไม่บวก inset)
-    local cam = workspace.CurrentCamera
-    local vp = cam and cam.ViewportSize or Vector2.new(844, 390)
-    return math.floor(vp.X * 0.7255 + 0.5), math.floor(vp.Y * 0.435 + 0.5)
+    -- คืน nil ถ้าไม่มีปุ่มเก็บของบนจอ (ไม่จิ้มพื้นว่างมั่ว! ใช้ปุ่ม E ผ่าน VIM แทน)
+    return nil, nil
 end
 
 local function setInteractHolding(wantHold)
-    if wantHold == ctrlState.holdingE then return end
+    local down = (wantHold == true)
+    if down == ctrlState.holdingE then return end
+    if not VIM then
+        ctrlState.holdingE = false
+        return
+    end
 
+    -- 1) ส่งปุ่ม E (Interact) เสมอทั้ง PC และมือถือ! (FreelanceZ InputController รับ KeyCode.E ในทุกอุปกรณ์แม้ไม่มีปุ่มเก็บของบนจอ)
+    local okKey = pcall(function() VIM:SendKeyEvent(down, Enum.KeyCode.E, false, game) end)
+
+    -- 2) บนมือถือ: ถ้ามีปุ่มเก็บของจริงโผล่อยู่บนจอ (หรือตั้งพิกัดไว้เอง) ให้กดค้างร่วมด้วย
+    local okTouch = false
     if isPorZMobileDevice() then
-        if not VIM then return end
-        if wantHold then
+        if down then
             local cx, cy = resolveMobilePickupXY()
-            if not (cx and cy and cx > 0 and cy > 0) then return end
-            local tid = nextTouchId()
-            if pcall(function() VIM:SendTouchEvent(tid, 0, cx, cy) end) then
-                ctrlState.holdingE = true
-                ctrlState.pickupTouchId = tid
-                ctrlState.pickupTouchPos = Vector2.new(cx, cy)
+            if cx and cy and cx > 0 and cy > 0 then
+                local tid = nextTouchId()
+                if pcall(function() VIM:SendTouchEvent(tid, 0, cx, cy) end) then
+                    okTouch = true
+                    ctrlState.pickupTouchId = tid
+                    ctrlState.pickupTouchPos = Vector2.new(cx, cy)
+                end
             end
         else
             local tid, pos = ctrlState.pickupTouchId, ctrlState.pickupTouchPos
-            ctrlState.holdingE = false
             ctrlState.pickupTouchId = nil
             ctrlState.pickupTouchPos = nil
             if tid and pos then
                 pcall(function() VIM:SendTouchEvent(tid, 2, pos.X, pos.Y) end)
             end
         end
-        return
     end
 
-    if VIM then
-        if pcall(function() VIM:SendKeyEvent(wantHold == true, Enum.KeyCode.E, false, game) end) then
-            ctrlState.holdingE = (wantHold == true)
-            return
-        end
-    end
-    ctrlState.holdingE = false
+    ctrlState.holdingE = down and (okKey or okTouch)
 end
 
 local function tapSingleShot()
@@ -1854,12 +1887,10 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
     if ctrlState.walkingA or ctrlState.walkingD then setStrafeKeys(0) end
 
     local itemPos = drop.part.Position
-    local inFront, screenDist = aimCameraAtWorldPos(cam, aimCenter, itemPos, dt, 0.55, false)
+    local inFront, screenDist = aimCameraAtWorldPos(cam, aimCenter, itemPos, dt, 0.95, false)
 
-    -- ถ้าอยู่ไกลกว่า 2.5m และเปิดเดินไปเก็บ: เช็คสิ่งกีดขวาง + หันหาแล้วเดินเข้าไป
-    -- (บนมือถือ: ถ้าหันกล้องจริงด้วย TouchDrag ไม่ได้ ห้ามลากจอยเดินมั่วเพราะจอยเดินตามทิศกล้องเดิมของเกม เดี๋ยวเดินถอยหลัง/ออกขอบเขต!)
-    local canWalkToDrop = State.AutoWalkToLoot and not (isPorZMobileDevice() and ctrlState.touchLookFailed)
-    if distM > 2.5 and canWalkToDrop then
+    -- ถ้าอยู่ไกลกว่า 2.0m และเปิดเดินไปเก็บ: เดินเข้าไปให้ถึงระยะเก็บชัวร์ๆ (มุมกล้อง FPS ของเกมเก็บได้แค่ <= 3.0m!)
+    if distM > 2.0 and State.AutoWalkToLoot then
         if ctrlState.holdingE then setInteractHolding(false) end
         ctrlState.lootHoldStartAt = 0
 
@@ -1871,8 +1902,9 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
             return false
         end
 
-        local wantW = inFront and screenDist <= 320
-        setWalkForward(wantW)
+        -- บนมือถือเดินด้วยจอย 2D ตรงไปหา itemPos ได้ทันทีไม่ว่าจะหันทางไหน; บน PC เดิน W เมื่อหันหน้าตรงของแล้ว
+        local wantW = isPorZMobileDevice() or (inFront and screenDist <= 320)
+        setWalkForward(wantW, itemPos)
         if not wantW then resetWalkStuckTracker() end
 
         if showCircle then
@@ -1893,15 +1925,15 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
 
     local sinceShot = now - ctrlState.lastShotAt
     local promptUp = isPickupPromptVisible()
-    -- กดเก็บทันทีเมื่อป้าย PorZPickup เด้งขึ้นบนจอ หรือของอยู่ใกล้ในระยะหยิบ (ไม่ต้องบังคับก้มสุด 140px!)
-    if sinceShot >= 0.52 and (promptUp or distM <= 3.6) then
+    -- กดเก็บทันทีเมื่อป้าย PorZPickup เด้งขึ้นบนจอ หรือของอยู่ใกล้ในระยะหยิบ (ส่ง KeyCode.E ทั้ง PC และมือถือ!)
+    if sinceShot >= 0.55 and (promptUp or distM <= 3.6) then
         if ctrlState.lootHoldStartAt == 0 then
             ctrlState.lootHoldStartAt = now
         end
         setInteractHolding(true)
 
-        -- HoldSeconds ของเกมคือ 0.4s: ถ้ากดค้างเกิน 1.15s แล้วยังไม่หาย (เช่น กระเป๋าเต็ม) ให้ข้ามชั่วคราว 8 วิ
-        if (now - ctrlState.lootHoldStartAt) > 1.15 then
+        -- HoldSeconds ของเกมคือ 0.4s: ถ้ากดค้างเกิน 1.45s แล้วยังไม่หาย (เช่น กระเป๋าเต็ม) ให้ข้ามชั่วคราว 8 วิ
+        if (now - ctrlState.lootHoldStartAt) > 1.45 then
             setInteractHolding(false)
             ctrlState.lootCooldown[drop.inst] = now + 8
             ctrlState.lootTarget = nil
@@ -1936,6 +1968,9 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
         stopAllAutoActions()
         return
     end
+
+    -- เก็บทิศกล้องจริงจาก TpsCamera ก่อนที่สคริปต์จะหันกล้อง (ใช้คำนวณทิศจอยเดิน 2D บนมือถือให้ตรงเป้าเสมอ!)
+    ctrlState.rawCamLook = cam.CFrame.LookVector
 
     local aimCenter = getAimCenter(cam)
     local showCircle = State.Enabled and State.ShowFOV and (not State.HideOverlay)
@@ -2000,7 +2035,7 @@ RunService:BindToRenderStep(RENDER_BIND_NAME, Enum.RenderPriority.Last.Value - 1
             end
         else
             local nearDrop, nearDropM = pickBestDrop(hrp.Position)
-            if nearDrop and nearDropM and nearDropM <= 3.8 then
+            if nearDrop and nearDropM and nearDropM <= 4.5 then
                 local closeMob = pickBestMob(cam, hrp.Position, aimCenter)
                 if (not closeMob) or closeMob.distM > 8.5 then
                     if stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle) then
