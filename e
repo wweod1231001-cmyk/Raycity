@@ -704,6 +704,9 @@ local function lockCurrentSpotOrZone(forceNotify)
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
     zoneState.customAnchorPos = hrp.Position
+    if forceNotify then
+        zoneState.userPinnedAnchor = true
+    end
     local nearZ = detectNearestZone(hrp.Position)
     if nearZ then
         zoneState.lockedAutoZone = nearZ
@@ -1153,15 +1156,14 @@ local function isScreenPointClearOfGui(sx, sy)
 end
 
 local SAFE_LOOK_RATIOS = {
+    -- จำกัดเฉพาะฝั่งขวาของจอ (x >= 0.53) เท่านั้น! ห้ามแตะฝั่งซ้ายเด็ดขาดเพราะฝั่งซ้ายเป็นจอยเดิน (กันเดินถอยหลังเอง!)
     { 0.55, 0.44 },
     { 0.57, 0.53 },
-    { 0.52, 0.52 },
+    { 0.54, 0.52 },
     { 0.56, 0.36 },
     { 0.61, 0.36 },
     { 0.61, 0.60 },
     { 0.75, 0.42 },
-    { 0.46, 0.44 },
-    { 0.42, 0.38 },
 }
 
 local function findSafeEmptyLookAnchor(cam)
@@ -1169,7 +1171,7 @@ local function findSafeEmptyLookAnchor(cam)
     for _, r in ipairs(SAFE_LOOK_RATIOS) do
         local ax = math.floor(vp.X * r[1] + 0.5)
         local ay = math.floor(vp.Y * r[2] + 0.5)
-        -- ตรวจทั้งจุดกลางและรอบๆ ±22px เพื่อรับประกัน 100% ว่าจะไม่ไปโดนปุ่ม ปักหมุด / รีโหลด / ตั้งโล่!
+        -- ตรวจทั้งจุดกลางและรอบๆ ±22px เพื่อรับประกัน 100% ว่าจะไม่ไปโดนปุ่ม ปักหมุด / รีโหลด / ตั้งโล่ / จอยเดิน!
         if isScreenPointClearOfGui(ax, ay)
             and isScreenPointClearOfGui(ax + 22, ay)
             and isScreenPointClearOfGui(ax - 22, ay)
@@ -1179,7 +1181,8 @@ local function findSafeEmptyLookAnchor(cam)
             return ax, ay
         end
     end
-    return math.floor(vp.X * 0.55 + 0.5), math.floor(vp.Y * 0.44 + 0.5)
+    -- ถ้าพื้นที่ว่างฝั่งขวาถูกเมนูบังหมด ให้คืน nil เพื่อไม่ไปแตะมั่วโดนปุ่มหรือจอยเดินฝั่งซ้าย!
+    return nil, nil
 end
 
 local function endMobileTouchLook()
@@ -1198,6 +1201,7 @@ local function stepMobileTouchLook(cam, dxPx, dyPx)
 
     if not ctrlState.lookTouchActive then
         local ax, ay = findSafeEmptyLookAnchor(cam)
+        if not (ax and ay) then return false end
         ctrlState.lookAnchorX = ax
         ctrlState.lookAnchorY = ay
         ctrlState.lookCurX = ax
@@ -1852,8 +1856,10 @@ local function stepAutoLoot(cam, hrp, hum, aimCenter, dt, showCircle)
     local itemPos = drop.part.Position
     local inFront, screenDist = aimCameraAtWorldPos(cam, aimCenter, itemPos, dt, 0.55, false)
 
-    -- ถ้าอยู่ไกลกว่า 2.5m และเปิดเดินไปเก็บ: เช็คสิ่งกีดขวาง + หันหาแล้วเดินเข้าไป (รองรับทั้ง PC และมือถือ!)
-    if distM > 2.5 and State.AutoWalkToLoot then
+    -- ถ้าอยู่ไกลกว่า 2.5m และเปิดเดินไปเก็บ: เช็คสิ่งกีดขวาง + หันหาแล้วเดินเข้าไป
+    -- (บนมือถือ: ถ้าหันกล้องจริงด้วย TouchDrag ไม่ได้ ห้ามลากจอยเดินมั่วเพราะจอยเดินตามทิศกล้องเดิมของเกม เดี๋ยวเดินถอยหลัง/ออกขอบเขต!)
+    local canWalkToDrop = State.AutoWalkToLoot and not (isPorZMobileDevice() and ctrlState.touchLookFailed)
+    if distM > 2.5 and canWalkToDrop then
         if ctrlState.holdingE then setInteractHolding(false) end
         ctrlState.lootHoldStartAt = 0
 
@@ -2527,6 +2533,9 @@ mainToggle = MainBox:CreateToggle({
         State.Enabled = v == true
         if not State.Enabled then
             stopAllAutoActions()
+        elseif not zoneState.userPinnedAnchor then
+            -- อัปเดตจุดยืนปัจจุบันใหม่ทุกครั้งที่กดเปิด (ถ้าไม่ได้กดปักหมุดจุดฟาร์มเอง) จะได้ไม่โดนดึงเดินกลับไปจุดเก่า!
+            lockCurrentSpotOrZone(false)
         end
     end,
 })
